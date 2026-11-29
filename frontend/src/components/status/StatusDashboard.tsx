@@ -31,6 +31,9 @@ import {
   PARENT_CONSENT_FILENAME,
   PARENT_CONSENT_NOTE,
   PARENT_CONSENT_PDF,
+  SCHEDULE_FILENAME,
+  SCHEDULE_PDF,
+  SCHEDULE_PDF_READY,
 } from '../../lib/camp-facts';
 import { NO_QR_NOTE, PAY_ACCOUNT, PAY_ACCOUNT_DIGITS, copyText, describePaymentDue, paymentDueMs } from '../../lib/payment';
 import {
@@ -891,6 +894,14 @@ export function StatusDashboard({
                     <span className="sd-spec__sub">
                       <Digits text={`วันลงทะเบียนเข้าค่าย ${CAMP_CHECKIN_TEXT}`} />
                     </span>
+                    {SCHEDULE_PDF_READY && (
+                      <span className="sd-spec__act">
+                        <a className="sd-btn sd-btn--ghost" href={SCHEDULE_PDF} download={SCHEDULE_FILENAME}>
+                          <Download aria-hidden="true" size={16} strokeWidth={1.5} />
+                          <span>ดาวน์โหลดหนังสือกำหนดการ (PDF)</span>
+                        </a>
+                      </span>
+                    )}
                   </dd>
                 </div>
                 <div className="sd-spec__row">

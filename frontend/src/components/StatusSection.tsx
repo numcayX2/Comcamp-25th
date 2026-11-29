@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import '../styles/status.css';
-import { ArrowUpRight, CircleCheck, Info, MapPin, Phone, TriangleAlert, X } from 'lucide-react';
+import { ArrowUpRight, CircleCheck, Download, Info, MapPin, Phone, TriangleAlert, X } from 'lucide-react';
 import {
   ApiHttpError,
   fetchPublicSettings,
@@ -31,7 +31,7 @@ import {
 } from './register/model';
 import { clearReceipt, loadReceipt } from './register/storage';
 import { WITHDRAW_MISMATCH_COPY, cleanPhoneInput, describeApiError as describeError } from '../lib/slip-upload';
-import { DOCS_READY } from '../lib/camp-facts';
+import { DOCS_READY, SCHEDULE_FILENAME, SCHEDULE_PDF, SCHEDULE_PDF_READY } from '../lib/camp-facts';
 import { StatusDashboard } from './status/StatusDashboard';
 import { HumanCheckDialog } from './slip/HumanCheckDialog';
 
@@ -795,6 +795,19 @@ export function StatusSection() {
               <span>ดูแผนที่เรือนพัก (Google Maps)</span>
               <ArrowUpRight aria-hidden="true" size={15} strokeWidth={1.75} />
             </a>
+            {SCHEDULE_PDF_READY && (
+              <div>
+                <a
+                  href={SCHEDULE_PDF}
+                  download={SCHEDULE_FILENAME}
+                  className={`mt-1 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold underline underline-offset-4 ${FOCUS_RING}`}
+                  style={{ color: INK }}
+                >
+                  <Download aria-hidden="true" size={15} strokeWidth={1.75} />
+                  <span>ดาวน์โหลดหนังสือกำหนดการ (PDF)</span>
+                </a>
+              </div>
+            )}
             <p className="mt-3 text-sm leading-7" style={{ color: INK_MUTED }}>
               <strong style={{ color: INK }}>สิทธิพิเศษ:</strong> หากผ่านการเข้าค่ายจะได้รับพิจารณาเป็นพิเศษเมื่อสมัครเรียนต่อที่สาขาวิชาวิทยาการคอมพิวเตอร์ มหาวิทยาลัยแม่โจ้
             </p>

@@ -272,7 +272,7 @@ const tocItems = [
                 เวลา <span class="font-mono tabular-nums">{CAMP_SCHEDULE_SUMMARY.arrival.time}</span> น. และเดินทางกลับวัน{CAMP_SCHEDULE_SUMMARY.departure.day.dow}{' '}
                 <span class="font-mono tabular-nums">{CAMP_SCHEDULE_SUMMARY.departure.day.date}</span> {CAMP_SCHEDULE_SUMMARY.departure.day.monthShort}{' '}
                 เวลา <span class="font-mono tabular-nums">{CAMP_SCHEDULE_SUMMARY.departure.timeRange}</span> น.{' '}
-                (<a class="gd-inline-link" href="/#experience">ดูกำหนดการตลอด <span class="font-mono tabular-nums">{CAMP_SCHEDULE_SUMMARY.daysCount}</span> วัน</a>)
+                (<a class="gd-inline-link" href="/#experience">ดูกำหนดการตลอด <span class="font-mono tabular-nums">{CAMP_SCHEDULE_SUMMARY.daysCount}</span> วัน</a>{SCHEDULE_PDF_READY && <> · <a class="gd-inline-link" href={SCHEDULE_PDF} download={SCHEDULE_FILENAME}>ดาวน์โหลดหนังสือกำหนดการ (PDF)</a></>})
               </p>
             </div>
           </li>

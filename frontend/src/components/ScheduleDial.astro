@@ -315,6 +315,7 @@ const shotSrc = (f: string) =>
   }
   .dl.is-dial .dl-btn:active { scale: 0.97; }
   .dl.is-dial .dl-btn:focus-visible { outline: 2px solid var(--blue-600); outline-offset: 3px; }
+  .dl.is-dial .dl-home[data-dl-quiet-focus] .dl-open:focus-visible { outline: none; }
   .dl.is-dial .dl-home {
     position: relative; container-type: size; width: min(1240px, calc(100% - 40px)); height: min(76svh, 680px);
     margin: 0 auto; border-radius: 28px; overflow: hidden; background: var(--sec-bg); box-shadow: var(--nm-out); cursor: pointer;
@@ -345,9 +346,9 @@ const shotSrc = (f: string) =>
     .dl-hint svg { flex: none; filter: drop-shadow(0 1px 2px rgba(18, 19, 22, 0.9)); }
     .dl.is-dial .dl-home:hover::after,
     .dl.is-dial .dl-home:hover .dl-hint,
-    .dl.is-dial .dl-home:has(:focus-visible)::after,
-    .dl.is-dial .dl-home:has(:focus-visible) .dl-hint { opacity: 1; }
-    .dl.is-dial .dl-home:has(:focus-visible) { outline: 2px solid var(--blue-600); outline-offset: 3px; }
+    .dl.is-dial .dl-home:not([data-dl-quiet-focus]):has(:focus-visible)::after,
+    .dl.is-dial .dl-home:not([data-dl-quiet-focus]):has(:focus-visible) .dl-hint { opacity: 1; }
+    .dl.is-dial .dl-home:not([data-dl-quiet-focus]):has(:focus-visible) { outline: 2px solid var(--blue-600); outline-offset: 3px; }
   }
 
   /* The preview shows the time, title and summary only; photos, facts and navigation belong to the full-screen view. */
@@ -964,6 +965,7 @@ const shotSrc = (f: string) =>
       const open = () => {
         if (isOpen) return;
         isOpen = true;
+        home.removeAttribute('data-dl-quiet-focus');
         targetChapter = -1;
         hydrateChapterImages(active);
         const frame = home.getBoundingClientRect();
@@ -1024,7 +1026,7 @@ const shotSrc = (f: string) =>
         targetChapter = -1;
       };
 
-      const close = () => {
+      const close = (byKeyboard = false) => {
         if (!isOpen || closing) return;
         closing = true;
         const clip = getComputedStyle(dialog).clipPath;
@@ -1068,6 +1070,7 @@ const shotSrc = (f: string) =>
         ];
         morph[0].finished.then(() => {
           finishClose();
+          home.toggleAttribute('data-dl-quiet-focus', !byKeyboard);
           openBtn.focus({ preventScroll: true });
         }, () => {});
       };
@@ -1079,8 +1082,12 @@ const shotSrc = (f: string) =>
       home.addEventListener('pointerenter', () => hydrateChapterImages(active), on);
       home.addEventListener('focusin', () => hydrateChapterImages(active), on);
       home.addEventListener('click', open, on);
-      closeBtn.addEventListener('click', close, on);
-      dialog.addEventListener('cancel', (e) => { e.preventDefault(); close(); }, on);
+      closeBtn.addEventListener('click', (e: MouseEvent) => close(e.detail === 0), on);
+      dialog.addEventListener('cancel', (e) => { e.preventDefault(); close(true); }, on);
+      openBtn.addEventListener('blur', () => home.removeAttribute('data-dl-quiet-focus'), on);
+      window.addEventListener('keydown', (e: KeyboardEvent) => {
+        if (e.key === 'Tab') home.removeAttribute('data-dl-quiet-focus');
+      }, on);
 
       // Reset programmatic target chapter when user takes over with wheel or touch.
       scroller.addEventListener('wheel', () => { targetChapter = -1; }, { passive: true, signal: ac.signal });
@@ -1196,6 +1203,7 @@ const shotSrc = (f: string) =>
       return () => {
         ac.abort();
         if (isOpen) finishClose();
+        home.removeAttribute('data-dl-quiet-focus');
         root.classList.remove('is-dial');
         rot.style.removeProperty('rotate');
         stage.removeAttribute('data-night');
