@@ -22,6 +22,10 @@ export const DOCS_READY = true;
 export const PARENT_CONSENT_PDF = '/assets/docs/parent-consent.pdf?v=2';
 /** Name the browser saves the consent letter under (the `download` attribute). */
 export const PARENT_CONSENT_FILENAME = 'ใบขออนุญาตผู้ปกครอง-ComCamp25.pdf';
+/** Separate official schedule PDF for /guide (#documents). Hidden until the real file is placed in public/assets/docs/. */
+export const SCHEDULE_PDF_READY = false;
+export const SCHEDULE_PDF = '/assets/docs/camp-schedule.pdf?v=1';
+export const SCHEDULE_FILENAME = 'กำหนดการ-ComCamp25.pdf';
 /**
  * How the letter is used, shown under every download button. Signed before paying because the fee
  * is not refunded, and self-withdrawal only works until a slip is sent (ApplicantService.Withdraw).

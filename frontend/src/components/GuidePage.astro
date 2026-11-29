@@ -19,11 +19,15 @@ import {
   PARENT_CONSENT_NOTE,
   PARENT_CONSENT_PDF,
   PARENT_CONSENT_WHERE,
+  SCHEDULE_FILENAME,
+  SCHEDULE_PDF,
+  SCHEDULE_PDF_READY,
   REGISTRATION_CLOSE_AT,
   REGISTRATION_OPEN_AT,
   formatBangkokTime,
   formatThaiDateFull,
 } from '../lib/camp-facts';
+import { CAMP_SCHEDULE_SUMMARY } from '../lib/camp-schedule';
 import {
   DORM_MAPS_URL,
   DORM_NAME,
@@ -45,7 +49,7 @@ const tocItems = [
   { id: 'steps', label: 'ขั้นตอนสมัครถึงวันค่าย' },
   { id: 'payment-deadline', label: 'ถ้าชำระไม่ทันกำหนด' },
   { id: 'checklist', label: 'สิ่งที่ต้องเตรียมมาค่าย' },
-  ...(DOCS_READY ? [{ id: 'documents', label: 'เอกสารดาวน์โหลด' }] : []),
+  ...(DOCS_READY || SCHEDULE_PDF_READY ? [{ id: 'documents', label: 'เอกสารดาวน์โหลด' }] : []),
   { id: 'faq', label: 'คำถามที่พบบ่อย' },
   { id: 'contact', label: 'ติดต่อพี่ค่าย' },
 ];
@@ -69,8 +73,8 @@ const tocItems = [
       <div class="gd-fact">
         <dt class="gd-fact__label">วันค่าย</dt>
         <dd class="gd-fact__value">
-          <span class="font-mono tabular-nums">5–7</span> ก.พ. <span class="font-mono tabular-nums">2570</span>{' '}
-          <span class="gd-fact__sub">(<span class="font-mono tabular-nums">3</span> วัน <span class="font-mono tabular-nums">2</span> คืน)</span>
+          <span class="font-mono tabular-nums">{CAMP_SCHEDULE_SUMMARY.dateRangeNum}</span> {CAMP_SCHEDULE_SUMMARY.monthShort} <span class="font-mono tabular-nums">{CAMP_SCHEDULE_SUMMARY.yearBE}</span>{' '}
+          <span class="gd-fact__sub">(<span class="font-mono tabular-nums">{CAMP_SCHEDULE_SUMMARY.daysCount}</span> วัน <span class="font-mono tabular-nums">{CAMP_SCHEDULE_SUMMARY.nightsCount}</span> คืน)</span>
         </dd>
       </div>
       <div class="gd-fact">
@@ -259,11 +263,16 @@ const tocItems = [
             <div class="gd-step__body">
               <h3 class="gd-h3">เข้าร่วมค่ายตามกำหนดการ</h3>
               <p>
-                เดินทางเข้าร่วมกิจกรรมวันที่ <span class="font-mono tabular-nums">5–7</span> กุมภาพันธ์{' '}
-                <span class="font-mono tabular-nums">2570</span>{' '}
-                (<span class="font-mono tabular-nums">3</span> วัน <span class="font-mono tabular-nums">2</span> คืน)
+                เดินทางเข้าร่วมกิจกรรมวันที่ <span class="font-mono tabular-nums">{CAMP_SCHEDULE_SUMMARY.dateRangeNum}</span> {CAMP_SCHEDULE_SUMMARY.monthFull}{' '}
+                <span class="font-mono tabular-nums">{CAMP_SCHEDULE_SUMMARY.yearBE}</span>{' '}
+                (<span class="font-mono tabular-nums">{CAMP_SCHEDULE_SUMMARY.daysCount}</span> วัน <span class="font-mono tabular-nums">{CAMP_SCHEDULE_SUMMARY.nightsCount}</span> คืน)
                 ณ อาคาร <span class="font-mono tabular-nums">60</span> ปี แม่โจ้ ชั้น <span class="font-mono tabular-nums">6</span>{' '}
-                มหาวิทยาลัยแม่โจ้ จ.เชียงใหม่ และเข้าพัก ณ {DORM_NAME}
+                มหาวิทยาลัยแม่โจ้ จ.เชียงใหม่ และเข้าพัก ณ {DORM_NAME} — ลงทะเบียนวัน{CAMP_SCHEDULE_SUMMARY.arrival.day.dow}{' '}
+                <span class="font-mono tabular-nums">{CAMP_SCHEDULE_SUMMARY.arrival.day.date}</span> {CAMP_SCHEDULE_SUMMARY.arrival.day.monthShort}{' '}
+                เวลา <span class="font-mono tabular-nums">{CAMP_SCHEDULE_SUMMARY.arrival.time}</span> น. และเดินทางกลับวัน{CAMP_SCHEDULE_SUMMARY.departure.day.dow}{' '}
+                <span class="font-mono tabular-nums">{CAMP_SCHEDULE_SUMMARY.departure.day.date}</span> {CAMP_SCHEDULE_SUMMARY.departure.day.monthShort}{' '}
+                เวลา <span class="font-mono tabular-nums">{CAMP_SCHEDULE_SUMMARY.departure.timeRange}</span> น.{' '}
+                (<a class="gd-inline-link" href="/#experience">ดูกำหนดการตลอด <span class="font-mono tabular-nums">{CAMP_SCHEDULE_SUMMARY.daysCount}</span> วัน</a>)
               </p>
             </div>
           </li>
@@ -315,7 +324,7 @@ const tocItems = [
       <!-- 6. สิ่งที่ต้องเตรียมมาค่าย -->
       <section id="checklist" class="gd-sec" aria-labelledby="checklist-title">
         <h2 id="checklist-title" class="gd-h2">
-          สิ่งที่ต้องเตรียมมาค่าย (<span class="font-mono tabular-nums">3</span> วัน <span class="font-mono tabular-nums">2</span> คืน)
+          สิ่งที่ต้องเตรียมมาค่าย (<span class="font-mono tabular-nums">{CAMP_SCHEDULE_SUMMARY.daysCount}</span> วัน <span class="font-mono tabular-nums">{CAMP_SCHEDULE_SUMMARY.nightsCount}</span> คืน)
         </h2>
 
         <div class="gd-bring">
@@ -361,16 +370,24 @@ const tocItems = [
         </div>
       </section>
 
-      <!-- 7. เอกสารดาวน์โหลด (only rendered when DOCS_READY is true) -->
-      {DOCS_READY && (
+      <!-- 7. เอกสารดาวน์โหลด (rendered when at least one document flag is ready) -->
+      {(DOCS_READY || SCHEDULE_PDF_READY) && (
         <section id="documents" class="gd-sec" aria-labelledby="documents-title">
           <h2 id="documents-title" class="gd-h2">เอกสารดาวน์โหลด</h2>
-          <p class="gd-sec-lead">{PARENT_CONSENT_NOTE} {PARENT_CONSENT_WHERE}</p>
+          {DOCS_READY && <p class="gd-sec-lead">{PARENT_CONSENT_NOTE} {PARENT_CONSENT_WHERE}</p>}
           <div class="gd-actions">
-            <a class="gd-btn gd-btn--secondary" href={PARENT_CONSENT_PDF} download={PARENT_CONSENT_FILENAME}>
-              <FileDown class="gd-ico" size={16} stroke-width={1.5} aria-hidden="true" />
-              <span>ใบขออนุญาตผู้ปกครอง (PDF)</span>
-            </a>
+            {DOCS_READY && (
+              <a class="gd-btn gd-btn--secondary" href={PARENT_CONSENT_PDF} download={PARENT_CONSENT_FILENAME}>
+                <FileDown class="gd-ico" size={16} stroke-width={1.5} aria-hidden="true" />
+                <span>ใบขออนุญาตผู้ปกครอง (PDF)</span>
+              </a>
+            )}
+            {SCHEDULE_PDF_READY && (
+              <a class="gd-btn gd-btn--secondary" href={SCHEDULE_PDF} download={SCHEDULE_FILENAME}>
+                <FileDown class="gd-ico" size={16} stroke-width={1.5} aria-hidden="true" />
+                <span>หนังสือกำหนดการ (PDF)</span>
+              </a>
+            )}
           </div>
         </section>
       )}

@@ -2,6 +2,7 @@
 import '../styles/fonts.css';
 import SiteNav from './SiteNav.astro';
 import HeroSection from './HeroSection.astro';
+import ScheduleDial from './ScheduleDial.astro';
 import BackToTop from './BackToTop.astro';
 import { FB_URL, PAYMENT_WINDOW_DAYS, PROJECT_ADVISOR, STAFF_CONTACTS } from './register/model';
 import thai400 from '@fontsource/ibm-plex-sans-thai/files/ibm-plex-sans-thai-thai-400-normal.woff2?url';
@@ -274,77 +275,12 @@ const ogImage = siteUrl ? `${siteUrl}/assets/og-cover.jpg` : '';
       </div>
     </section>
 
-    <!-- Section 02: Curriculum (merged "what you build" + "4 steps over 3 days") — central spine -->
-    <section id="experience" class="ed-sec ed-sec--curriculum" aria-labelledby="experience-title">
-      <p class="ed-index"><span class="ed-index__no">02</span><span class="ed-index__label">หลักสูตร</span></p>
-      <div class="wrap">
-        <header class="section-head">
-          <h2 id="experience-title" class="section-title">หลักสูตร <span class="font-mono tabular-nums">4</span> ขั้นตอน ตลอด <span class="font-mono tabular-nums">3</span> วัน <span class="font-mono tabular-nums">2</span> คืน</h2>
-          <p class="body">เรียนรู้จากการลงมือปฏิบัติจริงพร้อมชุดบอร์ดประจำตัว ตั้งแต่จำลองวงจร ต่อฮาร์ดแวร์ระดับไมโครคอนโทรลเลอร์ ไปจนถึงสร้างเว็บที่สั่งงานผ่านสมาร์ตโฟนได้โดยตรง</p>
-        </header>
-
-        <div id="journey" class="ed-anchor"></div>
-        <div class="journey journey--spine" role="list">
-          <div role="listitem" class="step">
-            <div class="step-aside">
-              <div class="step-big-num" aria-hidden="true">01</div>
-              <div class="day th-label">วันที่ <span class="font-mono tabular-nums">1</span></div>
-            </div>
-            <span class="step-node" aria-hidden="true"></span>
-            <div class="step-content">
-              <div class="step-num th-label">ขั้นที่ <span class="font-mono tabular-nums">1</span> · รับรู้และจำลอง</div>
-              <h3>ปูพื้นฐานและจำลองวงจร</h3>
-              <p>ทำความเข้าใจแนวคิด Input → Process → Output แล้วจำลองวงจรไฟกระพริบกับเซนเซอร์วัดแสง LDR บนคอมพิวเตอร์ก่อนต่อของจริงเพื่อป้องกันการลัดวงจร ไม่มีพื้นฐานก็เริ่มได้</p>
-              <p class="step-spec"><span class="step-spec__key th-label">เครื่องมือ</span><span class="step-spec__val">Autodesk Tinkercad Circuits</span></p>
-            </div>
-          </div>
-          <div role="listitem" class="step">
-            <div class="step-aside">
-              <div class="step-big-num" aria-hidden="true">02</div>
-              <div class="day th-label">วันที่ <span class="font-mono tabular-nums">1</span></div>
-            </div>
-            <span class="step-node" aria-hidden="true"></span>
-            <div class="step-content">
-              <div class="step-num th-label">ขั้นที่ <span class="font-mono tabular-nums">2</span> · ควบคุมด้วยวงจรจริง</div>
-              <h3>ต่อวงจรจริงและอ่านค่าเซนเซอร์</h3>
-              <p>ประกอบวงจรบน Breadboard อัปโหลดโค้ดภาษา C/C++ สั่งเซนเซอร์วัดระยะ และขับเสียงเตือนด้วย Active Buzzer</p>
-              <p class="step-spec"><span class="step-spec__key th-label">บอร์ดและเซนเซอร์</span><span class="step-spec__val">Arduino UNO R3 / HC-SR04 Ultrasonic</span></p>
-            </div>
-          </div>
-          <div role="listitem" class="step">
-            <div class="step-aside">
-              <div class="step-big-num" aria-hidden="true">03</div>
-              <div class="day th-label">วันที่ <span class="font-mono tabular-nums">2</span></div>
-            </div>
-            <span class="step-node" aria-hidden="true"></span>
-            <div class="step-content">
-              <div class="step-num th-label">ขั้นที่ <span class="font-mono tabular-nums">3</span> · IoT ไร้สาย</div>
-              <h3>ปล่อย Wi-Fi จากบอร์ดและสั่งงานผ่านเว็บ</h3>
-              <p>ตั้งค่าบอร์ดในโหมด Access Point ให้สมาร์ตโฟนเชื่อมต่อได้โดยตรงไม่ต้องพึ่งเราเตอร์ สร้าง Embedded Web Server บนชิป และใช้ AI ช่วยขึ้นโครงหน้า Mobile Dashboard เพื่อกดสั่งงานฮาร์ดแวร์ผ่านเครือข่ายท้องถิ่น</p>
-              <p class="step-spec"><span class="step-spec__key th-label">การเชื่อมต่อ</span><span class="step-spec__val">ESP8266 / SoftAP / 192.168.4.1</span></p>
-            </div>
-          </div>
-          <div role="listitem" class="step">
-            <div class="step-aside">
-              <div class="step-big-num" aria-hidden="true">04</div>
-              <div class="day th-label">วันที่ <span class="font-mono tabular-nums">2–3</span></div>
-            </div>
-            <span class="step-node" aria-hidden="true"></span>
-            <div class="step-content">
-              <div class="step-num th-label">ขั้นที่ <span class="font-mono tabular-nums">4</span> · ต้นแบบและนำเสนอ</div>
-              <h3>พัฒนาโปรเจกต์และนำเสนอ</h3>
-              <p>รวมทีมพัฒนาต้นแบบตามโจทย์ท้าทาย แล้วสาธิตผลงานสดบนเวที<span class="ed-nw">ทีมละ <span class="font-mono tabular-nums">3</span> นาที</span></p>
-              <p class="step-spec"><span class="step-spec__key th-label">รูปแบบ</span><span class="step-spec__val">Hackathon / Live Demo</span></p>
-            </div>
-          </div>
-        </div>
-        <p class="ed-journey-signoff"><span class="step-node step-node--end" aria-hidden="true"></span><span class="ed-signoff-note">ผู้เข้าร่วมทุกคนได้รับเกียรติบัตรจากสาขาวิชาวิทยาการคอมพิวเตอร์ มหาวิทยาลัยแม่โจ้</span></p>
-      </div>
-    </section>
+    <!-- Section 02: Schedule Dial (#experience + #journey anchor) -->
+    <ScheduleDial />
 
     <!-- Section 03: Camp Essentials — split masthead with stat stack + raised bento mosaic -->
     <section id="essentials" class="ed-sec ed-sec--essentials" aria-labelledby="essentials-title">
-      <p class="ed-index"><span class="ed-index__no">03</span><span class="ed-index__label">ข้อมูลก่อนสมัคร</span></p>
+      <p class="ed-index"><span class="ed-index__label">ข้อมูลก่อนสมัคร</span></p>
       <div class="wrap">
         <div class="ess-head">
           <div class="section-head">
@@ -512,7 +448,7 @@ const ogImage = siteUrl ? `${siteUrl}/assets/og-cover.jpg` : '';
 
     <!-- Section 04: Timeline & Parental Peace-of-Mind — horizontal track + raised care panel -->
     <section id="timeline" class="ed-sec ed-sec--timeline" aria-labelledby="timeline-title">
-      <p class="ed-index"><span class="ed-index__no">04</span><span class="ed-index__label">ไทม์ไลน์และการดูแล</span></p>
+      <p class="ed-index"><span class="ed-index__label">ไทม์ไลน์และการดูแล</span></p>
       <div class="wrap">
         <div class="section-head">
           <h2 id="timeline-title" class="section-title">ไทม์ไลน์การสมัครและการดูแลผู้เข้าร่วม</h2>
@@ -635,7 +571,7 @@ const ogImage = siteUrl ? `${siteUrl}/assets/og-cover.jpg` : '';
 
     <!-- Section 05: FAQ — sticky question index + stacked raised answers -->
     <section id="faq" class="ed-sec ed-sec--faq" aria-labelledby="faq-title">
-      <p class="ed-index"><span class="ed-index__no">05</span><span class="ed-index__label">คำถามที่พบบ่อย</span></p>
+      <p class="ed-index"><span class="ed-index__label">คำถามที่พบบ่อย</span></p>
       <div class="wrap">
         <div class="section-head">
           <h2 id="faq-title" class="section-title">คำถามที่พบบ่อย</h2>

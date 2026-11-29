@@ -1,0 +1,1218 @@
+---
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import Moon from '@lucide/astro/icons/moon';
+import Maximize2 from '@lucide/astro/icons/maximize-2';
+import X from '@lucide/astro/icons/x';
+import MessageCircleQuestionMark from '@lucide/astro/icons/message-circle-question-mark';
+import ChevronLeft from '@lucide/astro/icons/chevron-left';
+import ChevronRight from '@lucide/astro/icons/chevron-right';
+import {
+  CAMP_SCHEDULE_SUMMARY,
+  SCHEDULE_CHAPTERS,
+  SCHEDULE_DAYS,
+  SCHEDULE_FIRST_CHAPTER_BY_DAY,
+  formatChapterRange,
+} from '../lib/camp-schedule';
+
+const DAYS = SCHEDULE_DAYS;
+const chapters = SCHEDULE_CHAPTERS;
+
+// Dial geometry: one chapter every STEP degrees, with an extra gap where a new day starts.
+const STEP = 15;
+const DAY_GAP = 9;
+const angles: number[] = [];
+chapters.forEach((c, i) => {
+  angles.push(i === 0 ? 0 : angles[i - 1] + STEP + (c.day !== chapters[i - 1].day ? DAY_GAP : 0));
+});
+const last = angles[angles.length - 1];
+const minor: number[] = [];
+for (let a = -60; a <= last + 60; a += 3) if (!angles.includes(a)) minor.push(a);
+const dayMarks = chapters
+  .map((c, i) => (i > 0 && c.day !== chapters[i - 1].day ? { a: (angles[i - 1] + angles[i]) / 2, day: c.day } : null))
+  .filter((m): m is { a: number; day: number } => m !== null);
+const tick = (a: number, inner: number) => {
+  const r = (a * Math.PI) / 180;
+  const c = Math.cos(r);
+  const s = Math.sin(r);
+  return { x1: (1000 * c).toFixed(1), y1: (1000 * s).toFixed(1), x2: (inner * c).toFixed(1), y2: (inner * s).toFixed(1) };
+};
+// Content hash in the URL so a regenerated illustration is never served from the browser cache.
+const shotSrc = (f: string) =>
+  `/assets/schedule/${f}.webp?v=${createHash('sha256').update(readFileSync(join(process.cwd(), 'public/assets/schedule', `${f}.webp`))).digest('hex').slice(0, 10)}`;
+---
+
+<section
+  id="experience"
+  class="ed-sec ed-sec--curriculum dl"
+  data-dl
+  data-angles={JSON.stringify(angles)}
+  data-day-starts={JSON.stringify(SCHEDULE_FIRST_CHAPTER_BY_DAY)}
+  style={`--n: ${chapters.length}`}
+  aria-labelledby="experience-title"
+>
+  <p class="ed-index"><span class="ed-index__label">หลักสูตรและกำหนดการ</span></p>
+  <div class="wrap">
+    <div id="journey" class="ed-anchor"></div>
+    <header class="section-head">
+      <h2 id="experience-title" class="section-title">
+        จะได้ทำอะไร<span class="dl-title__end">ในค่ายบ้างนะ?<MessageCircleQuestionMark class="dl-title__icon" size={48} stroke-width={1.5} aria-hidden="true" /></span>
+      </h2>
+    </header>
+    <ul class="dl-summary" role="list" aria-label="สรุปเวลาสำหรับผู้ปกครอง">
+      <li class="dl-summary__item">
+        <span class="dl-summary__k">มาถึงค่าย</span>
+        <span class="dl-summary__v">
+          <span class="dl-summary__d">{CAMP_SCHEDULE_SUMMARY.arrival.day.dow} <span class="font-mono tabular-nums">{CAMP_SCHEDULE_SUMMARY.arrival.day.date}</span> {CAMP_SCHEDULE_SUMMARY.arrival.day.monthShort}</span>
+          <span class="dl-summary__t"><span class="font-mono tabular-nums">{CAMP_SCHEDULE_SUMMARY.arrival.time}</span> น.</span>
+        </span>
+      </li>
+      <li class="dl-summary__item">
+        <span class="dl-summary__k">เดินทางกลับ</span>
+        <span class="dl-summary__v">
+          <span class="dl-summary__d">{CAMP_SCHEDULE_SUMMARY.departure.day.dow} <span class="font-mono tabular-nums">{CAMP_SCHEDULE_SUMMARY.departure.day.date}</span> {CAMP_SCHEDULE_SUMMARY.departure.day.monthShort}</span>
+          <span class="dl-summary__t"><span class="font-mono tabular-nums">{CAMP_SCHEDULE_SUMMARY.departure.timeRange}</span> น.</span>
+        </span>
+      </li>
+    </ul>
+  </div>
+
+  <div class="dl-home" data-dl-home>
+    <button type="button" class="dl-btn dl-open" data-dl-open aria-haspopup="dialog">
+      <Maximize2 size={16} stroke-width={1.5} aria-hidden="true" />ดูกำหนดการเต็มจอ
+    </button>
+    <span class="dl-hint" aria-hidden="true">
+      <Maximize2 size={18} stroke-width={1.5} />ดูกำหนดการเต็มจอ
+    </span>
+    <div class="dl-stage" data-dl-stage>
+      <span class="dl-night" aria-hidden="true"></span>
+      <p class="dl-sr-only" aria-live="polite" aria-atomic="true" data-dl-live></p>
+
+      <div class="dl-dial" aria-hidden="true">
+        <div class="dl-dial__rot" data-dl-rot>
+          <svg class="dl-ticks" viewBox="-1010 -1010 2020 2020">
+            <circle class="dl-ticks__inner" r="760" />
+            <circle class="dl-ticks__ring" r="1000" />
+            {minor.map((a) => { const p = tick(a, 975); return <line class="mi" {...p} />; })}
+            {angles.map((a) => { const p = tick(a, 950); return <line class="ma" {...p} />; })}
+            {dayMarks.map((m) => { const p = tick(m.a, 900); return <line class="dy" {...p} />; })}
+          </svg>
+          {chapters.map((c, i) => (
+            <span class="dl-tag" style={`--a: ${angles[i]}deg`} data-dl-tag={i}><span class="font-mono tabular-nums">{c.t}</span></span>
+          ))}
+          {[{ a: -STEP * 1.4, day: 0 }, ...dayMarks].map((m) => (
+            <span class="dl-daylab" style={`--a: ${m.a}deg`}><span>{DAYS[m.day].short} <span class="font-mono tabular-nums">{DAYS[m.day].date}</span></span></span>
+          ))}
+        </div>
+      </div>
+      <span class="dl-needle" aria-hidden="true"></span>
+
+      <ol class="dl-panels" role="list">
+        {chapters.map((c, i) => (
+          <li
+            class="dl-panel"
+            data-dl-panel={i}
+            data-pos={i === 0 ? 'active' : 'after'}
+            data-night={c.night ? '' : undefined}
+            data-day-label={`${DAYS[c.day].dow} ${DAYS[c.day].date} ${DAYS[c.day].monthShort}`}
+            data-time-range={formatChapterRange(c)}
+          >
+            <p class="dl-panel__meta">
+              <span class="dl-chip">{DAYS[c.day].dow} <span class="font-mono tabular-nums">{DAYS[c.day].date}</span> {DAYS[c.day].monthShort}</span>
+              <span class="dl-panel__time"><span class="font-mono tabular-nums">{formatChapterRange(c)}</span> น.</span>
+              <span class="dl-panel__label">{c.label}</span>
+            </p>
+            <h3 class="dl-panel__title">{c.title}</h3>
+            <p class="dl-panel__desc">{c.desc}</p>
+            {c.night && <p class="dl-panel__night"><Moon size={16} stroke-width={1.5} aria-hidden="true" />กิจกรรมช่วงค่ำ มีพี่ค่ายดูแลตลอด</p>}
+            {c.shots && (
+              <div class="dl-story" data-count={c.shots.length}>
+                {c.shots.map((shot, j) => (
+                  <figure class="dl-shot" style={`--i: ${j}`}>
+                    <img
+                      src={shotSrc(shot.f)}
+                      width="960"
+                      height="640"
+                      loading="lazy"
+                      decoding="async"
+                      alt={shot.alt}
+                    />
+                    <figcaption>{shot.cap}</figcaption>
+                  </figure>
+                ))}
+              </div>
+            )}
+            {c.facts && (
+              <dl class="dl-facts">
+                {c.facts.map((f, j) => (
+                  <div class="dl-fact" style={`--i: ${j}`} data-todo={f.todo ? '' : undefined}>
+                    <dt>{f.k}</dt>
+                    <dd>{f.n && <span class="dl-fact__n font-mono tabular-nums">{f.n}</span>}{f.n && f.u ? ' ' : ''}{f.u}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </li>
+        ))}
+      </ol>
+
+      <nav class="dl-foot" aria-label="นำทางกำหนดการ" data-dl-foot>
+        <div class="dl-foot__bar">
+          <div class="dl-days" role="group" aria-label="เลือกวัน">
+            {DAYS.map((d, di) => (
+              <button
+                type="button"
+                class="dl-day-btn"
+                data-dl-day-btn={di}
+                aria-pressed={di === 0 ? 'true' : 'false'}
+                aria-label={`วัน${d.dow}ที่ ${d.date} ${d.monthShort}`}
+              >
+                <span class="dl-day-btn__pill">{d.short} <span class="font-mono tabular-nums">{d.date}</span></span>
+              </button>
+            ))}
+          </div>
+
+          <div class="dl-steps-wrap">
+            {DAYS.map((d, di) => (
+              <div class="dl-steps" data-dl-day={di} data-on={di === 0 ? '' : undefined}>
+                <span class="dl-steps__row">
+                  {chapters.map((c, i) => c.day === di && (
+                    <button
+                      type="button"
+                      class="dl-step font-mono tabular-nums"
+                      data-dl-step={i}
+                      aria-label={`วัน${d.dow} เวลา ${c.t} น. ${c.title}`}
+                    >
+                      <span class="dl-step__pill">{c.t}</span>
+                    </button>
+                  ))}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <button type="button" class="dl-next" data-dl-next-btn>
+          <span class="dl-next__k">ถัดไป</span>
+          <span class="dl-next__arrow" aria-hidden="true">→</span>
+          <span class="dl-next__title" data-dl-next></span>
+        </button>
+
+        <div class="dl-pager" role="group" aria-label="เลื่อนช่วงเวลา">
+          <button type="button" class="dl-pager__btn" data-dl-prev aria-label="ช่วงเวลาก่อนหน้า">
+            <ChevronLeft size={16} stroke-width={1.5} aria-hidden="true" />
+            <span>ก่อนหน้า</span>
+          </button>
+          <button type="button" class="dl-pager__btn dl-pager__btn--next" data-dl-mobile-next aria-label="ช่วงเวลาถัดไป">
+            <span>ถัดไป</span>
+            <ChevronRight size={16} stroke-width={1.5} aria-hidden="true" />
+          </button>
+        </div>
+      </nav>
+    </div>
+  </div>
+
+  <dialog class="dl-dialog" data-dl-dialog aria-label="กำหนดการ 3 วัน แบบเต็มจอ">
+    <button type="button" class="dl-btn dl-close" data-dl-close>
+      <X size={16} stroke-width={1.5} aria-hidden="true" />ปิด
+    </button>
+    <div class="dl-scroller" data-dl-scroller>
+      <div class="dl-track" data-dl-track></div>
+    </div>
+  </dialog>
+
+  <div class="wrap">
+    <p class="dl-note">กำหนดการอาจมีการเปลี่ยนแปลงตามความเหมาะสม · มีอาหารว่างระหว่างช่วงอบรม · ผู้เข้าร่วมทุกคนได้รับเกียรติบัตรจากสาขาวิชาวิทยาการคอมพิวเตอร์ มหาวิทยาลัยแม่โจ้</p>
+  </div>
+</section>
+
+<style is:global>
+  /* Without JS, with reduced motion, or with Save-Data: a plain, formal list of chapters.
+     The dial is progressive enhancement and only activates in .is-dial. */
+  .dl {
+    --dl-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --dl-colour: 0.5s var(--dl-ease-out);
+    /* Named aliases of the site's dark palette (DESIGN.md), used only by night chapters. */
+    --dl-night-bg: #0B0F19;
+    --dl-night-ink: #F5F4EF;
+    --dl-night-ink-2: #C3C4C7;
+    --dl-night-ink-3: #9A9CA1;
+    --dl-night-blue: #7FA8FF;
+    --dl-night-amber: #F5A524;
+    --dl-night-rule: rgba(245, 244, 239, 0.1);
+    --dl-night-rule-strong: rgba(245, 244, 239, 0.2);
+  }
+  .dl-sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
+  .dl .section-head { margin-bottom: 24px; }
+  .dl .section-title { max-width: none; }
+  /* The icon stays on the line of the last word, so it never wraps alone. */
+  .dl .dl-title__end { white-space: nowrap; }
+  .dl .dl-title__icon { display: inline-block; width: 0.9em; height: 0.9em; margin-left: 0.2em; vertical-align: -0.12em; color: var(--ink-3); rotate: -8deg; }
+
+  /* Arrival / departure as a flat editorial ledger: the framed dial is this section's only raised surface. */
+  .dl-summary {
+    display: grid; grid-template-columns: minmax(0, 1fr); max-width: 640px; margin: 0 0 clamp(20px, 3vw, 32px); padding: 0; list-style: none;
+    border-top: 1px solid var(--ink);
+  }
+  .dl-summary__item { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; padding: 10px 0; }
+  .dl-summary__item + .dl-summary__item { border-top: 1px solid var(--rule-strong); }
+  .dl-summary__k { color: var(--ink-3); font-size: 0.875rem; font-weight: 600; line-height: 1.5; white-space: nowrap; }
+  .dl-summary__v { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 0 10px; min-width: 0; }
+  .dl-summary__d { color: var(--ink-2); font-size: 0.9375rem; line-height: 1.6; white-space: nowrap; }
+  /* A time range never splits from "น.". */
+  .dl-summary__t { color: var(--ink); font-size: 1.0625rem; font-weight: 600; line-height: 1.55; white-space: nowrap; }
+  @media (min-width: 640px) {
+    .dl-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .dl-summary__item { display: block; padding: 16px 24px 12px 0; }
+    .dl-summary__item + .dl-summary__item { border-top: 0; border-left: 1px solid var(--rule-strong); padding: 16px 0 12px 24px; }
+    .dl-summary__v { display: block; margin-top: 6px; }
+    .dl-summary__d { display: block; }
+    .dl-summary__t { display: block; font-size: clamp(1.5rem, 1vw + 1.1rem, 1.875rem); font-weight: 700; line-height: 1.25; }
+  }
+  .dl-note { margin: 20px 0 0; color: var(--ink-3); font-size: 0.9rem; line-height: 1.72; letter-spacing: 0; }
+
+  .dl-night, .dl-dial, .dl-needle, .dl-foot { display: none; }
+  .dl-panels { list-style: none; margin: 0 auto; padding: 0 clamp(20px, 4vw, 48px); max-width: 1240px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .dl-panel { min-width: 0; padding: 22px 0; border-top: 1px solid var(--rule-strong); }
+  .dl-panel__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 10px; }
+  .dl-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 9999px; background: var(--ink); color: var(--canvas-0); font-size: 0.82rem; font-weight: 600; line-height: 1.5; letter-spacing: 0; transition: background-color var(--dl-colour), color var(--dl-colour); }
+  .dl-panel__time { color: var(--ink); font-size: 0.92rem; transition: color var(--dl-colour); }
+  .dl-panel__label { color: var(--ink-3); font-size: 0.88rem; line-height: 1.5; letter-spacing: 0; transition: color var(--dl-colour); }
+  .dl-panel__title { margin: 0; color: var(--ink); font-size: clamp(1.25rem, 1vw + 1rem, 1.6rem); font-weight: 700; line-height: 1.3; letter-spacing: 0; text-wrap: balance; transition: color var(--dl-colour); }
+  .dl-panel__desc { margin: 8px 0 0; max-width: 40em; color: var(--ink-2); font-size: 1rem; line-height: 1.75; letter-spacing: 0; transition: color var(--dl-colour); }
+  .dl-panel__night { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; color: var(--ink-3); font-size: 0.9rem; line-height: 1.6; letter-spacing: 0; transition: color var(--dl-colour); }
+  .dl-story { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; max-width: 720px; margin-top: 18px; }
+  .dl-shot { margin: 0; min-width: 0; }
+  .dl-shot img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 12px; background: var(--canvas-1); }
+  .dl-shot figcaption { margin-top: 6px; color: var(--ink-2); font-size: 0.85rem; line-height: 1.6; letter-spacing: 0; transition: color var(--dl-colour); }
+  .dl-story > .dl-shot:first-child { grid-column: 1 / -1; }
+  /* Chapters without illustrations: one hairline-ruled strip of key facts (no box). */
+  .dl-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 14px 28px; max-width: 720px; margin: 22px 0 0; padding: 16px 0; border-block: 1px solid var(--rule-strong); transition: border-color var(--dl-colour); }
+  .dl-fact { min-width: 0; }
+  .dl-fact dt { color: var(--ink-3); font-size: 0.85rem; line-height: 1.6; letter-spacing: 0; transition: color var(--dl-colour); }
+  .dl-fact dd { margin: 4px 0 0; color: var(--ink); font-size: 1.05rem; font-weight: 600; line-height: 1.5; letter-spacing: 0; transition: color var(--dl-colour); }
+  .dl-fact__n { color: var(--ink); font-size: clamp(1.35rem, 0.8vw + 1.05rem, 1.85rem); font-weight: 600; line-height: 1.2; transition: color var(--dl-colour); }
+  .dl-fact[data-todo] dd { color: var(--amber-text); }
+  @media (min-width: 640px) {
+    .dl-story { grid-template-columns: 1.5fr 1fr; }
+    .dl-story[data-count='2'] { grid-template-columns: 1fr 1fr; }
+    .dl-story > .dl-shot:first-child { grid-column: auto; }
+    .dl-story[data-count='3'] > .dl-shot:first-child { grid-row: span 2; }
+    .dl:not(.is-dial) .dl-story[data-count='3'] > .dl-shot:first-child { display: flex; flex-direction: column; }
+    .dl:not(.is-dial) .dl-story[data-count='3'] > .dl-shot:first-child img { flex: 1 1 0; min-height: 0; aspect-ratio: auto; }
+  }
+
+  /* ---------- Dial mode (JS + motion allowed + not Save-Data) ---------- */
+  .dl-btn, .dl-hint { display: none; }
+  .dl.is-dial .dl-btn {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 10px 18px; border: 0; border-radius: 9999px;
+    background: var(--ink); color: var(--canvas-0); font: inherit; font-size: 0.95rem; font-weight: 600; line-height: 1.2; letter-spacing: 0;
+    cursor: pointer; transition: scale 160ms var(--dl-ease-out), background-color var(--dl-colour), color var(--dl-colour);
+  }
+  .dl.is-dial .dl-btn:active { scale: 0.97; }
+  .dl.is-dial .dl-btn:focus-visible { outline: 2px solid var(--blue-600); outline-offset: 3px; }
+  .dl.is-dial .dl-home {
+    position: relative; container-type: size; width: min(1240px, calc(100% - 40px)); height: min(76svh, 680px);
+    margin: 0 auto; border-radius: 28px; overflow: hidden; background: var(--sec-bg); box-shadow: var(--nm-out); cursor: pointer;
+  }
+  @media (min-width: 768px) {
+    .dl.is-dial .dl-home { width: min(1240px, calc(100% - 48px)); }
+  }
+  .dl.is-dial .dl-open { position: absolute; top: 16px; right: 16px; z-index: 2; width: max-content; margin: 0; }
+
+  /* Hide the resting pill ONLY on desktop devices with a real mouse hover (touch tablets >=900px keep .dl-open visible). */
+  @media (min-width: 900px) and (hover: hover) and (pointer: fine) {
+    .dl.is-dial .dl-open { opacity: 0; pointer-events: none; }
+    .dl-dialog .dl-open { background: transparent; color: transparent; }
+    .dl.is-dial .dl-home::after {
+      content: '';
+      position: absolute; inset: 0; z-index: 1; border-radius: inherit;
+      background: rgba(18, 19, 22, 0.3);
+      opacity: 0; pointer-events: none; transition: opacity 160ms var(--dl-ease-out);
+    }
+    .dl.is-dial .dl-hint {
+      display: inline-flex; align-items: center; gap: 10px;
+      position: absolute; left: 50%; top: 50%; translate: -50% -50%; z-index: 2;
+      color: #FFFFFF;
+      font-size: clamp(1rem, 1vw + 0.8rem, 1.25rem); font-weight: 700; line-height: 1.5; letter-spacing: 0; white-space: nowrap;
+      text-shadow: 0 1px 2px rgba(18, 19, 22, 0.9), 0 2px 16px rgba(18, 19, 22, 0.85);
+      opacity: 0; pointer-events: none; transition: opacity 160ms var(--dl-ease-out);
+    }
+    .dl-hint svg { flex: none; filter: drop-shadow(0 1px 2px rgba(18, 19, 22, 0.9)); }
+    .dl.is-dial .dl-home:hover::after,
+    .dl.is-dial .dl-home:hover .dl-hint,
+    .dl.is-dial .dl-home:has(:focus-visible)::after,
+    .dl.is-dial .dl-home:has(:focus-visible) .dl-hint { opacity: 1; }
+    .dl.is-dial .dl-home:has(:focus-visible) { outline: 2px solid var(--blue-600); outline-offset: 3px; }
+  }
+
+  /* The preview shows the time, title and summary only; photos, facts and navigation belong to the full-screen view. */
+  .dl.is-dial .dl-home .dl-story,
+  .dl.is-dial .dl-home .dl-facts,
+  .dl.is-dial .dl-home .dl-foot { display: none; }
+
+  .dl-dialog {
+    position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+    margin: 0; padding: 0; border: 0; overflow: hidden; background: var(--sec-bg); color: var(--ink);
+  }
+  .dl-dialog::backdrop { background: transparent; }
+  .dl-close {
+    position: absolute;
+    top: max(12px, env(safe-area-inset-top));
+    right: max(16px, env(safe-area-inset-right));
+    z-index: 5;
+  }
+  @media (min-width: 900px) {
+    .dl-close {
+      top: max(16px, env(safe-area-inset-top));
+      right: max(24px, env(safe-area-inset-right));
+    }
+  }
+  /* No scrollbar inside the full-screen view: navigation bar shows progress. */
+  .dl-scroller { height: 100%; overflow-y: auto; overscroll-behavior: contain; container-type: size; scrollbar-width: none; }
+  .dl-scroller::-webkit-scrollbar { display: none; }
+  .dl.is-dial .dl-track { height: calc(var(--n) * 62svh + 100svh); }
+  .dl.is-dial .dl-stage {
+    --fw: min(1240px, calc(100vw - 48px));
+    --R: min(calc(50svh - 28px), 36vw, 600px);
+    --pw: min(680px, calc(var(--fw) - var(--R) - 208px));
+    --arcX: var(--R);
+    --base: 0deg;
+    --up: 0deg;
+    --on-accent: var(--canvas-0);
+    position: relative; height: 100%; overflow: hidden; isolation: isolate;
+  }
+  .dl.is-dial .dl-track .dl-stage { position: sticky; top: 0; height: 100cqh; }
+
+  /* Night chapters sync palette across both .dl-stage and .dl-dialog (including .dl-close & todo amber). */
+  .dl.is-dial .dl-stage[data-night],
+  .dl-dialog[data-night] {
+    --ink: var(--dl-night-ink); --ink-2: var(--dl-night-ink-2); --ink-3: var(--dl-night-ink-3);
+    --canvas-0: var(--dl-night-bg); --rule: var(--dl-night-rule); --rule-strong: var(--dl-night-rule-strong);
+    --blue-600: var(--dl-night-blue); --amber-text: var(--dl-night-amber);
+  }
+  .dl.is-dial .dl-night { display: block; position: absolute; inset: 0; z-index: -1; background: var(--forest); opacity: 0; transition: opacity var(--dl-colour); }
+  .dl.is-dial .dl-stage[data-night] .dl-night { opacity: 1; }
+
+  .dl.is-dial .dl-dial {
+    display: block; position: absolute; width: calc(var(--R) * 2); height: calc(var(--R) * 2);
+    left: calc(var(--arcX) - var(--R) * 2); top: calc(50% - var(--R));
+  }
+  .dl-dial__rot { position: absolute; inset: 0; transform: rotate(var(--base)); }
+  .dl-ticks { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .dl-ticks line, .dl-ticks circle { vector-effect: non-scaling-stroke; fill: none; transition: stroke var(--dl-colour); }
+  .dl-ticks__ring { stroke: var(--rule-strong); stroke-width: 3; }
+  .dl-ticks__inner { stroke: var(--rule-strong); stroke-width: 1; stroke-dasharray: 1 6; }
+  .dl-ticks .mi { stroke: var(--rule-strong); stroke-width: 1.5; }
+  .dl-ticks .ma { stroke: var(--ink-3); stroke-width: 2; }
+  .dl-ticks .dy { stroke: var(--ink); stroke-width: 2; }
+
+  .dl-tag, .dl-daylab { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+  .dl-tag { transform: rotate(var(--a)) translateX(calc(var(--R) * 0.95 - 16px)) rotate(var(--up)); }
+  .dl-tag > span {
+    position: absolute; left: 0; top: 0; translate: -100% -50%; transform-origin: 100% 50%;
+    color: var(--ink-3); font-size: 1.3rem; font-weight: 700; line-height: 1.2; white-space: nowrap;
+    transition: scale 0.35s var(--dl-ease-out), color var(--dl-colour);
+  }
+  .dl-tag[data-on] > span { color: var(--blue-600); scale: 1.3; }
+  .dl-daylab { transform: rotate(var(--a)) translateX(calc(var(--R) + 40px)) rotate(var(--up)); }
+  .dl-daylab > span { position: absolute; left: 0; top: 0; translate: -50% -50%; color: var(--ink); font-size: 0.9rem; font-weight: 700; line-height: 1.3; white-space: nowrap; transition: color var(--dl-colour); }
+
+  .dl.is-dial .dl-needle {
+    display: block; position: absolute; left: calc(var(--arcX) - var(--R)); top: 50%; width: max(48px, calc(var(--R) * 0.95 - 142px)); height: 10px; margin-top: -5px;
+    background: var(--ink); clip-path: polygon(0 0, 100% 50%, 0 100%); transition: background-color var(--dl-colour);
+  }
+
+  .dl.is-dial .dl-panels {
+    position: absolute; left: calc(var(--arcX) + 160px); width: var(--pw); top: 50%; translate: 0 -50%;
+    display: grid; padding: 0; max-width: 680px; margin: 0;
+  }
+  /* Inside the full-screen dialog on desktop/landscape, bound the panel zone cleanly between close button and .dl-foot
+     so 521–720px-tall viewports never overlap .dl-foot. */
+  .dl.is-dial .dl-dialog .dl-panels {
+    top: clamp(56px, 7svh, 76px);
+    bottom: clamp(128px, 18svh, 168px);
+    translate: none;
+    align-content: center;
+  }
+  .dl.is-dial .dl-panel {
+    grid-area: 1 / 1; padding: 0; border: 0; align-self: center; pointer-events: none;
+    opacity: 0; transform: translateY(24px);
+    transition: opacity 150ms var(--dl-ease-out), transform 150ms var(--dl-ease-out);
+  }
+  .dl.is-dial .dl-panel[data-pos='before'] { transform: translateY(-24px); }
+  .dl.is-dial .dl-panel[data-pos='active'] {
+    opacity: 1; transform: none; pointer-events: auto;
+    transition: opacity 0.5s var(--dl-ease-out) 0.1s, transform 0.9s var(--dl-ease-out) 0.1s;
+  }
+  .dl.is-dial .dl-panel__title {
+    font-size: clamp(1.75rem, 2.4vw + 0.55rem, 3.1rem); line-height: 1.22; letter-spacing: 0;
+  }
+  .dl.is-dial .dl-panel__desc { font-size: clamp(0.98rem, 0.35vw + 0.88rem, 1.125rem); line-height: 1.72; }
+  .dl.is-dial .dl-story { display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 12px; max-width: none; margin-top: 16px; }
+  .dl.is-dial .dl-story > .dl-shot:first-child { grid-column: auto; grid-row: auto; }
+  .dl.is-dial .dl-shot img { height: clamp(92px, 21svh, 185px); aspect-ratio: 3 / 2; }
+  .dl.is-dial .dl-shot figcaption { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Full-screen footer navigation: day switcher + 44px-tap pill steps + clickable "ถัดไป →" button. */
+  .dl.is-dial .dl-foot {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+    position: absolute; left: calc(var(--arcX) + 160px); right: clamp(24px, 5vw, 80px);
+    bottom: clamp(16px, 3.5svh, 40px); z-index: 3;
+  }
+  .dl-foot__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; max-width: 100%; }
+
+  /* Day switcher pills (DESIGN.md: Full Pill 9999px, >=44px tap target). */
+  .dl-days { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+  .dl-day-btn {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px;
+    padding: 6px 2px; border: 0; border-radius: 9999px; background: transparent; font: inherit; cursor: pointer;
+  }
+  .dl-day-btn__pill {
+    display: inline-flex; align-items: center; gap: 3px; padding: 5px 12px; border-radius: 9999px;
+    border: 1px solid var(--rule-strong); background: transparent; color: var(--ink-2);
+    font-size: 0.85rem; font-weight: 600; line-height: 1.3; letter-spacing: 0; white-space: nowrap;
+    transition: background-color var(--dl-colour), color var(--dl-colour), border-color var(--dl-colour), scale 160ms var(--dl-ease-out);
+  }
+  .dl-day-btn:active .dl-day-btn__pill { scale: 0.96; }
+  .dl-day-btn[aria-pressed='true'] .dl-day-btn__pill {
+    background: var(--ink); border-color: var(--ink); color: var(--canvas-0);
+  }
+  .dl-day-btn:focus-visible { outline: none; }
+  .dl-day-btn:focus-visible .dl-day-btn__pill { outline: 2px solid var(--blue-600); outline-offset: 3px; }
+  @media (hover: hover) and (pointer: fine) {
+    .dl-day-btn:not([aria-pressed='true']):hover .dl-day-btn__pill { border-color: var(--ink); color: var(--ink); }
+  }
+
+  /* Time steps (DESIGN.md: Full Pill 9999px, outer button >=44px tap target, sleek inner pill). */
+  .dl-steps-wrap { display: flex; align-items: center; min-width: 0; }
+  .dl-steps { display: none; align-items: center; }
+  .dl-steps[data-on] { display: flex; }
+  .dl-steps__row { display: flex; flex-wrap: wrap; align-items: center; }
+  .dl-step {
+    position: relative; display: inline-flex; align-items: center; justify-content: center;
+    min-height: 44px; min-width: 44px; padding: 6px 0; border: 0; border-radius: 9999px;
+    background: transparent; font: inherit; cursor: pointer;
+  }
+  .dl-step__pill {
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 5px 10px; border: 1.5px solid var(--rule-strong); border-radius: 9999px;
+    background: transparent; color: var(--ink-3);
+    font-size: 0.78rem; font-weight: 600; line-height: 1.2; white-space: nowrap;
+    transition: background-color var(--dl-colour), color var(--dl-colour), border-color var(--dl-colour), scale 160ms var(--dl-ease-out);
+  }
+  .dl-step:active .dl-step__pill { scale: 0.96; }
+  .dl-step + .dl-step { margin-left: 10px; }
+  .dl-step + .dl-step::before {
+    content: ''; position: absolute; right: 100%; top: 50%; width: 10px; height: 1.5px;
+    background: var(--rule-strong); transition: background-color var(--dl-colour);
+  }
+  .dl-step[data-done] .dl-step__pill { background: var(--ink); border-color: var(--ink); color: var(--canvas-0); }
+  .dl-step[data-done] + .dl-step::before { background: var(--ink); }
+  .dl-step[data-on] .dl-step__pill { background: var(--blue-600); border-color: var(--blue-600); color: var(--on-accent); }
+  .dl-step:focus-visible { outline: none; }
+  .dl-step:focus-visible .dl-step__pill { outline: 2px solid var(--blue-600); outline-offset: 3px; }
+  @media (hover: hover) and (pointer: fine) {
+    .dl-step:not([data-on]):hover .dl-step__pill { border-color: var(--blue-600); color: var(--blue-600); }
+    .dl-step[data-done]:hover .dl-step__pill { color: var(--canvas-0); }
+  }
+
+  /* Clickable "ถัดไป →" button */
+  .dl-next {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 44px; max-width: 100%;
+    padding: 6px 14px 6px 0; border: 0; border-radius: 9999px; background: transparent;
+    color: var(--ink); font: inherit; font-size: 0.92rem; font-weight: 500; line-height: 1.5; letter-spacing: 0;
+    text-align: left; cursor: pointer; transition: color var(--dl-colour);
+  }
+  .dl-next__k, .dl-next__arrow { color: var(--ink-3); flex: none; transition: color var(--dl-colour), transform 160ms var(--dl-ease-out); }
+  .dl-next__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dl-next:focus-visible { outline: 2px solid var(--blue-600); outline-offset: 3px; }
+  .dl-next:disabled { cursor: default; }
+  .dl-next:disabled .dl-next__k,
+  .dl-next:disabled .dl-next__arrow { display: none; }
+  @media (hover: hover) and (pointer: fine) {
+    .dl-next:not(:disabled):hover { color: var(--blue-600); }
+    .dl-next:not(:disabled):hover .dl-next__k,
+    .dl-next:not(:disabled):hover .dl-next__arrow { color: var(--blue-600); }
+    .dl-next:not(:disabled):hover .dl-next__arrow { transform: translateX(3px); }
+  }
+
+  /* Mobile prev/next buttons (hidden on desktop/landscape) */
+  .dl-pager { display: none; }
+
+  /* Shorter desktop viewports (521–720px tall): tighten type and photos so panels sit cleanly above .dl-foot. */
+  @media (min-width: 900px) and (max-height: 740px) {
+    .dl.is-dial .dl-dialog .dl-panels { top: 52px; bottom: 120px; }
+    .dl.is-dial .dl-panel__title { font-size: clamp(1.5rem, 2.2vw + 0.35rem, 2.35rem); }
+    .dl.is-dial .dl-panel__desc { margin-top: 6px; font-size: 0.95rem; line-height: 1.7; }
+    .dl.is-dial .dl-story { margin-top: 12px; }
+    .dl.is-dial .dl-shot img { height: clamp(82px, 16svh, 132px); }
+    .dl.is-dial .dl-facts { margin-top: 14px; padding: 12px 0; }
+    .dl.is-dial .dl-foot { bottom: 12px; gap: 0; }
+  }
+
+  /* Mobile portrait: dome dial at the bottom, day switcher at top-left, prev/next pills at bottom corners. */
+  @media (max-width: 899px) and (orientation: portrait) {
+    .dl.is-dial .dl-home { width: calc(100% - 24px); height: min(74svh, 540px); }
+    .dl.is-dial .dl-track { height: calc(var(--n) * 55svh + 100svh); }
+    /* Same --pw in both frame (336px at 360vw) and dialog (360px) so text never double-pads or re-wraps on morph. */
+    .dl.is-dial .dl-stage {
+      --R: min(max(180px, 56vw), 30svh);
+      --pw: min(560px, calc(100vw - 48px));
+      --base: -90deg;
+      --up: 90deg;
+    }
+    .dl.is-dial .dl-dial { left: calc(50% - var(--R)); top: calc(100% - var(--R)); }
+    .dl.is-dial .dl-needle {
+      left: 50%; top: calc(100% - var(--R) * 0.72); width: 10px; height: calc(var(--R) * 0.72);
+      margin: 0 0 0 -5px; clip-path: polygon(50% 0, 100% 100%, 0 100%);
+    }
+    .dl-tag { transform: rotate(var(--a)) translateX(calc(var(--R) * 0.95 - 10px)) rotate(var(--up)); }
+    .dl-tag > span { translate: -50% 0; transform-origin: 50% 0; font-size: clamp(0.68rem, 1.8svh, 0.88rem); }
+    .dl-tag[data-on] > span { scale: 1.15; }
+    .dl-daylab { transform: rotate(var(--a)) translateX(calc(var(--R) + 22px)) rotate(var(--up)); }
+    .dl-daylab > span { font-size: 0.82rem; }
+    .dl.is-dial .dl-panels { left: calc(50% - var(--pw) / 2); top: 72px; translate: none; }
+    .dl.is-dial .dl-dialog .dl-panels {
+      top: calc(max(12px, env(safe-area-inset-top)) + 54px);
+      bottom: calc(var(--R) + 40px);
+      align-content: start;
+    }
+    .dl.is-dial .dl-panel { align-self: start; }
+    .dl.is-dial .dl-panel__meta { gap: 6px 10px; margin-bottom: 6px; }
+    .dl.is-dial .dl-panel__title { font-size: clamp(1.35rem, 5.2vw, 1.95rem); line-height: 1.24; }
+    .dl.is-dial .dl-panel__desc { margin-top: 6px; font-size: 0.9375rem; line-height: 1.7; }
+    .dl.is-dial .dl-panel__night { margin-top: 8px; font-size: 0.85rem; }
+    .dl.is-dial .dl-story { margin-top: 10px; gap: 8px; }
+    .dl.is-dial .dl-shot img { height: min(14svh, 96px); }
+    .dl.is-dial .dl-shot figcaption { display: none; }
+    .dl.is-dial .dl-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; margin-top: 12px; padding: 10px 0; }
+    .dl.is-dial .dl-fact dt { font-size: 0.78rem; }
+    .dl.is-dial .dl-fact dd { font-size: 0.88rem; }
+    .dl.is-dial .dl-fact__n { font-size: 1.15rem; }
+
+    /* Mobile dialog navigation overlay: day switcher top-left (beside close), prev/next at bottom corners. */
+    .dl.is-dial .dl-dialog .dl-foot {
+      display: block; position: absolute; inset: 0; pointer-events: none; z-index: 4;
+    }
+    .dl.is-dial .dl-dialog .dl-foot__bar { display: block; }
+    .dl.is-dial .dl-dialog .dl-days {
+      position: absolute;
+      top: max(12px, env(safe-area-inset-top));
+      left: max(12px, env(safe-area-inset-left));
+      gap: 2px;
+      pointer-events: auto;
+    }
+    .dl.is-dial .dl-dialog .dl-day-btn__pill { padding: 5px 10px; font-size: 0.8rem; }
+    .dl.is-dial .dl-dialog .dl-steps-wrap,
+    .dl.is-dial .dl-dialog .dl-next { display: none; }
+    .dl.is-dial .dl-dialog .dl-pager {
+      display: flex; align-items: center; justify-content: space-between;
+      position: absolute;
+      left: max(12px, env(safe-area-inset-left));
+      right: max(12px, env(safe-area-inset-right));
+      bottom: max(12px, env(safe-area-inset-bottom));
+      pointer-events: none;
+    }
+    .dl-pager__btn {
+      display: inline-flex; align-items: center; gap: 4px; min-height: 44px; min-width: 44px;
+      padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 9999px;
+      background: var(--canvas-0); color: var(--ink);
+      font: inherit; font-size: 0.875rem; font-weight: 600; line-height: 1.2; letter-spacing: 0;
+      cursor: pointer; pointer-events: auto;
+      transition: background-color var(--dl-colour), color var(--dl-colour), border-color var(--dl-colour), opacity 160ms var(--dl-ease-out), scale 160ms var(--dl-ease-out);
+    }
+    .dl-pager__btn--next { background: var(--ink); border-color: var(--ink); color: var(--canvas-0); }
+    .dl-pager__btn:active:not(:disabled) { scale: 0.96; }
+    .dl-pager__btn:disabled { opacity: 0.38; cursor: default; }
+    .dl-pager__btn:focus-visible { outline: 2px solid var(--blue-600); outline-offset: 3px; }
+  }
+
+  /* Mobile landscape: side-by-side compact dial */
+  @media (max-width: 899px) and (orientation: landscape) {
+    .dl.is-dial .dl-stage { --R: min(36vw, 34svh, 600px); --pw: calc(var(--fw) - var(--R) - 110px); }
+    .dl.is-dial .dl-panels { left: calc(var(--arcX) + 64px); }
+    .dl.is-dial .dl-foot { left: calc(var(--arcX) + 64px); right: 20px; bottom: 8px; gap: 0; }
+    .dl-tag > span { transition: opacity 0.25s var(--dl-ease-out), scale 0.35s var(--dl-ease-out), color var(--dl-colour); }
+    .dl-tag:not([data-on]) > span { opacity: 0; }
+  }
+
+  @media (max-height: 520px) {
+    .dl.is-dial .dl-dialog .dl-panels { top: 44px; bottom: 88px; }
+    .dl.is-dial .dl-dialog .dl-shot img { height: min(15svh, 96px); }
+    .dl.is-dial .dl-dialog .dl-shot figcaption { display: none; }
+    .dl.is-dial .dl-dialog .dl-foot { bottom: 6px; }
+    .dl.is-dial .dl-dialog .dl-next { display: none; }
+  }
+
+  @media (max-height: 380px) {
+    .dl.is-dial .dl-dialog .dl-story { display: none; }
+  }
+
+  @media (max-height: 359px) {
+    .dl.is-dial .dl-dialog .dl-panel__label { display: none; }
+    .dl.is-dial .dl-dialog .dl-panels { bottom: 52px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .dl *, .dl *::before, .dl *::after { transition: none !important; animation: none !important; }
+    .dl.is-dial .dl-story .dl-shot, .dl.is-dial .dl-fact { opacity: 1 !important; transform: none !important; }
+  }
+</style>
+
+<script>
+  import { gsap } from 'gsap';
+  import { ScrollTrigger } from 'gsap/ScrollTrigger';
+  import type Lenis from 'lenis';
+
+  gsap.registerPlugin(ScrollTrigger);
+  ScrollTrigger.config({ ignoreMobileResize: true });
+
+  const root = document.querySelector<HTMLElement>('[data-dl]');
+  if (root) {
+    const angles: number[] = JSON.parse(root.dataset.angles ?? '[]');
+    const dayStarts: number[] = JSON.parse(root.dataset.dayStarts ?? '[]');
+    const n = angles.length;
+    const home = root.querySelector<HTMLElement>('[data-dl-home]')!;
+    const dialog = root.querySelector<HTMLDialogElement>('[data-dl-dialog]')!;
+    const scroller = root.querySelector<HTMLElement>('[data-dl-scroller]')!;
+    const track = root.querySelector<HTMLElement>('[data-dl-track]')!;
+    const openBtn = root.querySelector<HTMLButtonElement>('[data-dl-open]')!;
+    const closeBtn = root.querySelector<HTMLButtonElement>('[data-dl-close]')!;
+    const stage = root.querySelector<HTMLElement>('[data-dl-stage]')!;
+    const dialEl = stage.querySelector<HTMLElement>('.dl-dial')!;
+    const needleEl = stage.querySelector<HTMLElement>('.dl-needle')!;
+    const panelsEl = stage.querySelector<HTMLElement>('.dl-panels')!;
+    const footEl = stage.querySelector<HTMLElement>('[data-dl-foot]')!;
+    const rot = root.querySelector<HTMLElement>('[data-dl-rot]')!;
+    const liveEl = root.querySelector<HTMLElement>('[data-dl-live]')!;
+    const tags = [...root.querySelectorAll<HTMLElement>('[data-dl-tag]')];
+    const panels = [...root.querySelectorAll<HTMLElement>('[data-dl-panel]')];
+    const steps = [...root.querySelectorAll<HTMLButtonElement>('[data-dl-step]')];
+    const dayBtns = [...root.querySelectorAll<HTMLButtonElement>('[data-dl-day-btn]')];
+    const dayRows = [...root.querySelectorAll<HTMLElement>('[data-dl-day]')];
+    const nextBtn = root.querySelector<HTMLButtonElement>('[data-dl-next-btn]')!;
+    const nextEl = root.querySelector<HTMLElement>('[data-dl-next]')!;
+    const prevBtn = root.querySelector<HTMLButtonElement>('[data-dl-prev]')!;
+    const mobileNextBtn = root.querySelector<HTMLButtonElement>('[data-dl-mobile-next]')!;
+    const titles = panels.map((p) => p.querySelector('.dl-panel__title')?.textContent?.trim() ?? '');
+    const times = tags.map((t) => t.textContent?.trim() ?? '');
+    const dayOf = steps.reduce<number[]>((acc, b) => {
+      acc[Number(b.dataset.dlStep)] = Number(b.closest<HTMLElement>('[data-dl-day]')!.dataset.dlDay);
+      return acc;
+    }, []);
+
+    const supported =
+      typeof HTMLDialogElement === 'function' &&
+      'showModal' in HTMLDialogElement.prototype &&
+      CSS.supports('height: 1cqh');
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    const saveData = Boolean(conn?.saveData);
+    const html = document.documentElement;
+    const mm = gsap.matchMedia();
+
+    mm.add('(prefers-reduced-motion: no-preference)', () => {
+      if (!supported || saveData) return; // keep the plain list
+      root.classList.add('is-dial');
+
+      // Defer illustration fetches until preview hover/focus or dialog open, and load only active ±1 chapters.
+      const allImgs = [...root.querySelectorAll<HTMLImageElement>('.dl-shot img')];
+      allImgs.forEach((img) => {
+        const src = img.getAttribute('src');
+        if (src) {
+          img.dataset.dlSrc = src;
+          img.removeAttribute('src');
+        }
+      });
+
+      const hydrateChapterImages = (center: number) => {
+        for (let k = Math.max(0, center - 1); k <= Math.min(n - 1, center + 1); k++) {
+          const imgs = panels[k].querySelectorAll<HTMLImageElement>('.dl-shot img[data-dl-src]');
+          imgs.forEach((img) => {
+            const src = img.dataset.dlSrc;
+            if (!src) return;
+            img.loading = 'eager';
+            img.fetchPriority = k === center ? 'high' : 'low';
+            img.src = src;
+            delete img.dataset.dlSrc;
+            img.decode?.().catch(() => {});
+          });
+        }
+      };
+
+      let active = -1;
+      let targetChapter = -1;
+      let isOpen = false;
+      let closing = false;
+      let openGen = 0;
+      let intro: Animation[] = [];
+
+      const setActive = (i: number) => {
+        if (i === active) return;
+        active = i;
+        intro.forEach((a) => a.cancel());
+        intro = [];
+        panels.forEach((p, k) => {
+          const isAct = k === i;
+          p.setAttribute('data-pos', k < i ? 'before' : isAct ? 'active' : 'after');
+          p.inert = !isAct;
+          p.setAttribute('aria-hidden', isAct ? 'false' : 'true');
+        });
+        tags.forEach((t, k) => t.toggleAttribute('data-on', k === i));
+        steps.forEach((b) => {
+          const k = Number(b.dataset.dlStep);
+          b.toggleAttribute('data-on', k === i);
+          b.toggleAttribute('data-done', k < i);
+          if (k === i) b.setAttribute('aria-current', 'step');
+          else b.removeAttribute('aria-current');
+        });
+        const curDay = dayOf[i] ?? 0;
+        dayRows.forEach((r) => r.toggleAttribute('data-on', Number(r.dataset.dlDay) === curDay));
+        dayBtns.forEach((b) => {
+          const on = Number(b.dataset.dlDayBtn) === curDay;
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        const isNight = panels[i].hasAttribute('data-night');
+        stage.toggleAttribute('data-night', isNight);
+        if (isOpen) dialog.toggleAttribute('data-night', isNight);
+
+        const isLast = i >= n - 1;
+        nextBtn.disabled = isLast;
+        nextEl.textContent = !isLast ? `${times[i + 1]} ${titles[i + 1]}` : 'จบค่าย กลับบ้านพร้อมเกียรติบัตร';
+        prevBtn.disabled = i <= 0;
+        mobileNextBtn.disabled = isLast;
+
+        if (isOpen) {
+          hydrateChapterImages(i);
+          announce(i);
+        }
+      };
+
+      function announce(i: number) {
+        const dayLabel = panels[i].dataset.dayLabel ?? '';
+        const timeRange = panels[i].dataset.timeRange ?? times[i];
+        liveEl.textContent = `ช่วงที่ ${i + 1} จาก ${n}: ${dayLabel} ${timeRange} น. ${titles[i]}`;
+      }
+
+      const proxy = { p: 0 };
+      // Chapter held while the dialog resizes: the shrinking track clamps scrollTop and
+      // ScrollTrigger would otherwise render a wrong chapter before the re-sync runs.
+      let resyncKeep: number | null = null;
+      const render = () => {
+        if (resyncKeep !== null) return;
+        const raw = Math.min(Math.max(proxy.p, 0), n - 1);
+        const i = Math.min(Math.floor(raw), n - 2);
+        const f = raw - i;
+        rot.style.rotate = `${-(angles[i] + (angles[i + 1] - angles[i]) * f)}deg`;
+        setActive(f < 0.5 ? i : i + 1);
+      };
+      render();
+
+      let lenis: Lenis | undefined;
+      let tween: gsap.core.Tween | undefined;
+      const raf = (time: number) => lenis?.raf(time * 1000);
+      let morph: Animation[] = [];
+      let spin: gsap.core.Tween | undefined;
+      let resizeTimer = 0;
+      let lastDialogW = 0;
+      let lastDialogH = 0;
+
+      // Measure frame inset relative to the actual dialog rect (prevents drift with mobile browser toolbars).
+      const frameInset = (r: DOMRect) => {
+        const d = dialog.getBoundingClientRect();
+        const top = Math.max(0, r.top - d.top);
+        const right = Math.max(0, d.right - r.right);
+        const bottom = Math.max(0, d.bottom - r.bottom);
+        const left = Math.max(0, r.left - d.left);
+        return `inset(${top}px ${right}px ${bottom}px ${left}px round 28px)`;
+      };
+      const FULL = 'inset(0px 0px 0px 0px round 0px)';
+      const DRAWER = 'cubic-bezier(0.32, 0.72, 0, 1)';
+      const OPEN: KeyframeAnimationOptions = { duration: 620, easing: DRAWER };
+      const CLOSE: KeyframeAnimationOptions = { duration: 480, easing: DRAWER, fill: 'forwards' };
+      const slide = (x: number, y: number) => `translate(${x}px, ${y}px)`;
+      const shared = [dialEl, needleEl, panelsEl];
+      const sharedRects = () =>
+        [dialEl, needleEl, panels[active].firstElementChild as HTMLElement].map((el) => el.getBoundingClientRect());
+      const extras = () => [...panels[active].querySelectorAll<HTMLElement>('.dl-shot, .dl-facts'), footEl];
+
+      const ghost = openBtn.cloneNode(true) as HTMLElement;
+      ghost.removeAttribute('data-dl-open');
+      ghost.setAttribute('aria-hidden', 'true');
+      ghost.inert = true;
+      Object.assign(ghost.style, { right: 'auto', margin: '0', zIndex: '4', pointerEvents: 'none' });
+      const placeGhost = (r: DOMRect) => {
+        const d = dialog.getBoundingClientRect();
+        Object.assign(ghost.style, { top: `${r.top - d.top}px`, left: `${r.left - d.left}px` });
+        dialog.append(ghost);
+      };
+      const lockPage = () => {
+        const bar = innerWidth - html.clientWidth;
+        html.style.overflow = 'hidden';
+        if (bar > 0) html.style.paddingRight = `${bar}px`;
+      };
+      const unlockPage = () => {
+        html.style.removeProperty('overflow');
+        html.style.removeProperty('padding-right');
+      };
+
+      const goToChapter = (k: number, immediate = false) => {
+        const clamped = Math.max(0, Math.min(n - 1, k));
+        targetChapter = clamped;
+        const st = tween?.scrollTrigger;
+        if (!st) return;
+        const targetY = st.start + ((st.end - st.start) * clamped) / (n - 1);
+        if (lenis) {
+          lenis.scrollTo(targetY, { immediate });
+        } else {
+          scroller.scrollTo({ top: targetY, behavior: immediate ? 'auto' : 'smooth' });
+        }
+        if (immediate) {
+          proxy.p = clamped;
+          render();
+        }
+      };
+
+      const syncScrollToActive = () => {
+        if (!isOpen || closing) {
+          resyncKeep = null;
+          return;
+        }
+        const keep = resyncKeep ?? active;
+        if (resyncKeep === null) resyncKeep = keep;
+        ScrollTrigger.refresh();
+        const st = tween?.scrollTrigger;
+        if (!st) {
+          resyncKeep = null;
+          return;
+        }
+        const targetY = st.start + ((st.end - st.start) * keep) / (n - 1);
+        if (lenis) {
+          lenis.resize();
+          lenis.scrollTo(targetY, { immediate: true, force: true });
+        } else {
+          scroller.scrollTop = targetY;
+        }
+        proxy.p = keep;
+        resyncKeep = null;
+        render();
+      };
+
+      const startScroll = () => {
+        const gen = ++openGen;
+        const end = track.offsetHeight - scroller.clientHeight;
+        scroller.scrollTop = (end * active) / (n - 1);
+        proxy.p = active;
+        tween = gsap.fromTo(
+          proxy,
+          { p: 0 },
+          {
+            p: n - 1,
+            ease: 'none',
+            immediateRender: false,
+            onUpdate: render,
+            scrollTrigger: {
+              trigger: track,
+              scroller,
+              start: 'top top',
+              end: 'bottom bottom',
+              scrub: 0.5,
+            },
+          },
+        );
+        tween.progress(active / (n - 1));
+        const dr = dialog.getBoundingClientRect();
+        lastDialogW = dr.width;
+        lastDialogH = dr.height;
+
+        // Dynamically import Lenis only when the dialog opens so it never grows the homepage initial bundle.
+        import('lenis')
+          .then(({ default: LenisCtor }) => {
+            if (!isOpen || closing || gen !== openGen) return;
+            lenis = new LenisCtor({
+              wrapper: scroller,
+              content: track,
+              duration: 1.2,
+              easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+              smoothWheel: true,
+            });
+            lenis.on('scroll', ScrollTrigger.update);
+            gsap.ticker.add(raf);
+            gsap.ticker.lagSmoothing(0);
+          })
+          .catch(() => {
+            /* Native scroll on scroller continues to drive ScrollTrigger. */
+          });
+      };
+
+      const stopScroll = () => {
+        openGen++;
+        window.clearTimeout(resizeTimer);
+        tween?.scrollTrigger?.kill();
+        tween?.kill();
+        tween = undefined;
+        gsap.ticker.remove(raf);
+        gsap.ticker.lagSmoothing(500, 33);
+        lenis?.destroy();
+        lenis = undefined;
+      };
+
+      const open = () => {
+        if (isOpen) return;
+        isOpen = true;
+        targetChapter = -1;
+        hydrateChapterImages(active);
+        const frame = home.getBoundingClientRect();
+        const from = sharedRects();
+        const btn = openBtn.getBoundingClientRect();
+        lockPage();
+        dialog.toggleAttribute('data-night', panels[active].hasAttribute('data-night'));
+        track.appendChild(stage);
+        dialog.showModal();
+        startScroll();
+        // The opening chapter never passes through setActive, so announce it once the dialog label has been read.
+        window.setTimeout(() => {
+          if (isOpen && !closing) announce(active);
+        }, 400);
+        const to = sharedRects();
+        placeGhost(btn);
+        const c = closeBtn.getBoundingClientRect();
+
+        morph = [
+          dialog.animate([{ clipPath: frameInset(frame) }, { clipPath: FULL }], OPEN),
+          ...shared.map((el, k) =>
+            el.animate([{ transform: slide(from[k].left - to[k].left, from[k].top - to[k].top) }, { transform: 'none' }], OPEN),
+          ),
+          ghost.animate(
+            [{ opacity: 1, transform: 'none' }, { opacity: 0, offset: 0.4 }, { opacity: 0, transform: slide(c.right - btn.right, c.top - btn.top) }],
+            OPEN,
+          ),
+          closeBtn.animate(
+            [{ opacity: 0, transform: slide(btn.right - c.right, btn.top - c.top) }, { opacity: 0, offset: 0.15 }, { opacity: 1, offset: 0.55 }, { opacity: 1, transform: 'none' }],
+            OPEN,
+          ),
+        ];
+        intro = extras().map((el) =>
+          el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, delay: 260, easing: DRAWER, fill: 'backwards' }),
+        );
+        morph[0].finished.then(() => {
+          morph = [];
+          ghost.remove();
+        }, () => {});
+      };
+
+      const finishClose = () => {
+        spin?.kill();
+        spin = undefined;
+        stopScroll();
+        [...morph, ...intro].forEach((a) => a.cancel());
+        morph = [];
+        intro = [];
+        ghost.remove();
+        dialog.removeAttribute('data-night');
+        dialog.close();
+        unlockPage();
+        home.prepend(stage);
+        proxy.p = active;
+        render();
+        isOpen = false;
+        closing = false;
+        targetChapter = -1;
+      };
+
+      const close = () => {
+        if (!isOpen || closing) return;
+        closing = true;
+        const clip = getComputedStyle(dialog).clipPath;
+        const seen = sharedRects();
+        [...morph, ...intro].forEach((a) => a.cancel());
+        intro = [];
+        const keep = active;
+        const p0 = proxy.p;
+        stopScroll();
+        proxy.p = p0;
+        render();
+        spin = gsap.to(proxy, { p: keep, duration: (CLOSE.duration as number) / 1000, ease: 'power3.out', onUpdate: render });
+        const now = sharedRects();
+        home.prepend(stage);
+        const to = sharedRects();
+        const btn = openBtn.getBoundingClientRect();
+        const frame = home.getBoundingClientRect();
+        track.appendChild(stage);
+        placeGhost(btn);
+        const c = closeBtn.getBoundingClientRect();
+        morph = [
+          dialog.animate([{ clipPath: clip === 'none' ? FULL : clip }, { clipPath: frameInset(frame) }], CLOSE),
+          ...shared.map((el, k) =>
+            el.animate(
+              [
+                { transform: slide(seen[k].left - now[k].left, seen[k].top - now[k].top) },
+                { transform: slide(to[k].left - now[k].left, to[k].top - now[k].top) },
+              ],
+              CLOSE,
+            ),
+          ),
+          closeBtn.animate(
+            [{ opacity: 1, transform: 'none' }, { opacity: 0, offset: 0.45 }, { opacity: 0, transform: slide(btn.right - c.right, btn.top - c.top) }],
+            CLOSE,
+          ),
+          ghost.animate(
+            [{ opacity: 0, transform: slide(c.right - btn.right, c.top - btn.top) }, { opacity: 0, offset: 0.35 }, { opacity: 1, offset: 0.8 }, { opacity: 1, transform: 'none' }],
+            CLOSE,
+          ),
+          ...extras().map((el) => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: DRAWER, fill: 'forwards' })),
+        ];
+        morph[0].finished.then(() => {
+          finishClose();
+          openBtn.focus({ preventScroll: true });
+        }, () => {});
+      };
+
+      const ac = new AbortController();
+      const on = { signal: ac.signal };
+
+      // Preload active ±1 illustrations on preview hover or focus so opening the dialog never flashes blank images.
+      home.addEventListener('pointerenter', () => hydrateChapterImages(active), on);
+      home.addEventListener('focusin', () => hydrateChapterImages(active), on);
+      home.addEventListener('click', open, on);
+      closeBtn.addEventListener('click', close, on);
+      dialog.addEventListener('cancel', (e) => { e.preventDefault(); close(); }, on);
+
+      // Reset programmatic target chapter when user takes over with wheel or touch.
+      scroller.addEventListener('wheel', () => { targetChapter = -1; }, { passive: true, signal: ac.signal });
+      scroller.addEventListener('touchstart', () => { targetChapter = -1; }, { passive: true, signal: ac.signal });
+
+      // Step buttons (keyboard Enter/Space jumps immediately, pointer click smooth-scrolls).
+      steps.forEach((b) =>
+        b.addEventListener(
+          'click',
+          (e: MouseEvent) => goToChapter(Number(b.dataset.dlStep), e.detail === 0),
+          on,
+        ),
+      );
+
+      // Day switcher buttons (both mobile and desktop).
+      dayBtns.forEach((b) =>
+        b.addEventListener(
+          'click',
+          (e: MouseEvent) => {
+            const di = Number(b.dataset.dlDayBtn);
+            const firstIdx = dayStarts[di];
+            if (typeof firstIdx === 'number' && firstIdx >= 0) {
+              goToChapter(firstIdx, e.detail === 0);
+            }
+          },
+          on,
+        ),
+      );
+
+      // Clickable "ถัดไป →" button + mobile prev/next buttons.
+      nextBtn.addEventListener(
+        'click',
+        (e: MouseEvent) => {
+          const base = targetChapter >= 0 ? targetChapter : active;
+          if (base < n - 1) goToChapter(base + 1, e.detail === 0);
+        },
+        on,
+      );
+      prevBtn.addEventListener(
+        'click',
+        (e: MouseEvent) => {
+          const base = targetChapter >= 0 ? targetChapter : active;
+          if (base > 0) goToChapter(base - 1, e.detail === 0);
+        },
+        on,
+      );
+      mobileNextBtn.addEventListener(
+        'click',
+        (e: MouseEvent) => {
+          const base = targetChapter >= 0 ? targetChapter : active;
+          if (base < n - 1) goToChapter(base + 1, e.detail === 0);
+        },
+        on,
+      );
+
+      // Keyboard navigation inside the open dialog (Arrow keys, Home, End).
+      dialog.addEventListener(
+        'keydown',
+        (e: KeyboardEvent) => {
+          if (!isOpen || closing || e.ctrlKey || e.metaKey || e.altKey) return;
+          const base = targetChapter >= 0 ? targetChapter : active;
+          if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+            if (base < n - 1) {
+              e.preventDefault();
+              goToChapter(base + 1, true);
+            }
+          } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+            if (base > 0) {
+              e.preventDefault();
+              goToChapter(base - 1, true);
+            }
+          } else if (e.key === 'Home') {
+            e.preventDefault();
+            goToChapter(0, true);
+          } else if (e.key === 'End') {
+            e.preventDefault();
+            goToChapter(n - 1, true);
+          }
+        },
+        on,
+      );
+
+      // Re-sync scroll position to active chapter on resize or orientation change while dialog is open.
+      const onViewportChange = () => {
+        if (!isOpen || closing) return;
+        const dr = dialog.getBoundingClientRect();
+        const widthChanged = Math.abs(dr.width - lastDialogW) > 1;
+        const bigHeightChange = Math.abs(dr.height - lastDialogH) > 80;
+        if (!widthChanged && !bigHeightChange) return;
+        if (resyncKeep === null) resyncKeep = active;
+        lastDialogW = dr.width;
+        lastDialogH = dr.height;
+        window.clearTimeout(resizeTimer);
+        resizeTimer = window.setTimeout(syncScrollToActive, 80);
+      };
+      window.addEventListener('resize', onViewportChange, on);
+      window.addEventListener('orientationchange', () => {
+        if (!isOpen || closing) return;
+        if (resyncKeep === null) resyncKeep = active;
+        window.clearTimeout(resizeTimer);
+        resizeTimer = window.setTimeout(() => {
+          const dr = dialog.getBoundingClientRect();
+          lastDialogW = dr.width;
+          lastDialogH = dr.height;
+          syncScrollToActive();
+        }, 120);
+      }, on);
+
+      document.fonts.ready.then(() => {
+        if (isOpen) syncScrollToActive();
+      });
+
+      return () => {
+        ac.abort();
+        if (isOpen) finishClose();
+        root.classList.remove('is-dial');
+        rot.style.removeProperty('rotate');
+        stage.removeAttribute('data-night');
+        dialog.removeAttribute('data-night');
+        panels.forEach((p) => {
+          p.removeAttribute('data-pos');
+          p.inert = false;
+          p.removeAttribute('aria-hidden');
+        });
+        // Restore image src attributes for the plain-list fallback if reduced-motion toggles on.
+        allImgs.forEach((img) => {
+          if (img.dataset.dlSrc) {
+            img.src = img.dataset.dlSrc;
+            delete img.dataset.dlSrc;
+          }
+        });
+      };
+    });
+  }
+</script>

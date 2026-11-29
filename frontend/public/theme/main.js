@@ -681,8 +681,8 @@
           }
         }
 
-        // Line draws (CSS defaults --rule-p: 1): curriculum spine top → bottom, registration track along its axis
-        sec.querySelectorAll('.journey, .tm-bento--steps').forEach(function(box){
+        // Line draws (CSS defaults --rule-p: 1): registration track along its axis
+        sec.querySelectorAll('.tm-bento--steps').forEach(function(box){
           if (isInitiallyBypassed(box)) return;
           var rItem = { el: box, tween: null, done: false };
           rItem.tween = gsap.fromTo(box, { '--rule-p': 0 }, { '--rule-p': 1, duration: 0.95, ease: 'expo.out',
@@ -691,152 +691,9 @@
           ruleTweens.push(rItem);
         });
 
-        // Curriculum spine (#experience): a signal that travels the spine with the reader.
-        // The grey track draws once (--rule-p above); a blue fill then follows the same 60% reading line as the
-        // step spy, each step converges on the spine from its own side, and the mono spec line reads out like a terminal.
-        var journey = sec.querySelector('.journey');
-        if (journey) {
-          var jSteps = gsap.utils.toArray('.journey .step', sec);
-          var fill = document.createElement('span');
-          fill.className = 'spine-fill';
-          fill.setAttribute('aria-hidden', 'true');
-          journey.appendChild(fill);
-          injected.push(fill);
-          // The signal runs past the last step down to the centre of the end node, so the blue line meets the green dot
-          var endDot = sec.querySelector('.ed-journey-signoff .step-node--end');
-          var tailLen = 0;
-          var syncTail = function(){
-            if (!endDot) return;
-            var er = endDot.getBoundingClientRect();
-            tailLen = Math.max(0, er.top + er.height / 2 - journey.getBoundingClientRect().bottom);
-            fill.style.bottom = (-tailLen) + 'px';
-          };
-          syncTail();
-          ScrollTrigger.addEventListener('refreshInit', syncTail);
-          injected.push(function(){ ScrollTrigger.removeEventListener('refreshInit', syncTail); });
-          gsap.fromTo(fill, { scaleY: 0 }, { scaleY: 1, ease: 'none',
-            scrollTrigger: { trigger: journey, start: 'top 60%', end: function(){ return 'bottom+=' + tailLen + ' 60%'; }, scrub: 0.35, invalidateOnRefresh: true } });
-
-          var activeNow = -1;
-          var jNums = jSteps.map(function(s){ return s.querySelector('.step-big-num'); });
-          injected.push(function(){
-            jSteps.forEach(function(s){ s.classList.remove('is-active', 'is-done'); });
-            gsap.set(jNums.filter(Boolean), { clearProps: 'scale,rotation,transformOrigin' });
-          });
-          var setActiveStep = function(activeIdx){
-            jSteps.forEach(function(s, i){
-              var on = i === activeIdx;
-              var was = s.classList.contains('is-active');
-              s.classList.toggle('is-active', on);
-              s.classList.toggle('is-done', activeIdx >= 0 && i < activeIdx);
-              // The active numeral swells and tips slightly toward the spine (outer edge anchored); eased, not snapped
-              if (jNums[i] && on !== was) {
-                var lean = (isDesktop() && i % 2 === 0) ? -5 : 5;
-                gsap.to(jNums[i], {
-                  scale: on ? 1.14 : 1,
-                  rotation: on ? lean : 0,
-                  transformOrigin: (isDesktop() && i % 2 === 0) ? '100% 50%' : '0% 50%',
-                  duration: 0.7, ease: 'back.out(1.6)', overwrite: 'auto'
-                });
-              }
-            });
-            // The signal "lands" on a node when it becomes the active step (advancing only, not on scroll back)
-            if (activeIdx > activeNow && activeIdx < jSteps.length) {
-              var landed = jSteps[activeIdx].querySelector('.step-node');
-              if (landed) gsap.fromTo(landed, { scale: 1.7 }, { scale: 1, duration: 0.6, ease: 'expo.out', overwrite: 'auto', clearProps: 'transform' });
-            }
-            activeNow = activeIdx;
-          };
-          jSteps.forEach(function(step, idx){
-            var bigNum = step.querySelector('.step-big-num');
-            var tag = step.querySelector('.step-num');
-            var title = step.querySelector('h3');
-            var day = step.querySelector('.day');
-            var body = step.querySelector('p');
-            var aside = step.querySelector('.step-aside');
-            var card = step.querySelector('.step-content');
-            var specVal = step.querySelector('.step-spec__val');
-            // Odd steps (1st, 3rd) put the card on the right at >=900px, even steps on the left
-            var cardOnRight = idx % 2 === 0;
-            var side = function(px){ return function(){ return isDesktop() ? (cardOnRight ? px : -px) : 0; }; };
-
-            if (bigNum) {
-              gsap.fromTo(bigNum,
-                { y: function(){ return isDesktop() ? 18 : 10; } },
-                { y: function(){ return isDesktop() ? -18 : -10; }, ease: 'none',
-                  scrollTrigger: { trigger: step, start: 'top bottom', end: 'bottom top', scrub: 0.25, invalidateOnRefresh: true } });
-            }
-
-            if (!isInitiallyBypassed(step)) {
-              var stepItem = { el: step, tl: null, done: false };
-              var stepTl = gsap.timeline({
-                defaults: { ease: 'expo.out' },
-                onComplete: function(){ stepItem.done = true; },
-                scrollTrigger: { trigger: step, start: 'top 88%', once: true, fastScrollEnd: true }
-              });
-              // Card and numeral converge on the spine from opposite outer edges (desktop); on mobile the card rises
-              if (card) stepTl.from(card, { x: side(48), y: function(){ return isDesktop() ? 0 : 20; }, scale: 0.97, transformOrigin: function(){ return isDesktop() ? (cardOnRight ? '0% 50%' : '100% 50%') : '50% 0%'; }, opacity: 0, duration: 0.9, ease: 'power3.out', clearProps: 'transform,opacity' }, 0);
-              if (aside) stepTl.from(aside, { x: side(-28), opacity: 0, duration: 0.7, clearProps: 'transform,opacity' }, 0.08);
-              var inner = [tag, title, body].filter(Boolean);
-              if (inner.length) stepTl.from(inner, { y: 10, opacity: 0, duration: 0.5, stagger: 0.07, clearProps: 'transform,opacity' }, 0.22);
-              if (day) stepTl.from(day, { y: 8, scale: 0.8, opacity: 0, duration: 0.55, ease: 'back.out(2)', clearProps: 'transform,opacity' }, 0.3);
-              if (specVal) stepTl.from(specVal, { clipPath: 'inset(0 100% 0 0)', duration: 0.6, ease: 'steps(18)', clearProps: 'clipPath' }, 0.55);
-              // Numeral resolves digit by digit (glyph scramble, same language as the hero title); text is restored on cleanup
-              if (bigNum) {
-                var finalNum = bigNum.textContent;
-                var scr = { p: 0 };
-                var lastTick = -1;
-                stepTl.to(scr, { p: 1, duration: 0.75, ease: 'none',
-                  onUpdate: function(){
-                    if (scr.p >= 1) { bigNum.textContent = finalNum; return; }
-                    var tick = Math.floor(scr.p * 14);
-                    if (tick === lastTick) return;
-                    lastTick = tick;
-                    var out = '';
-                    for (var k = 0; k < finalNum.length; k++) {
-                      out += (scr.p >= (k + 1) / (finalNum.length + 0.6)) ? finalNum.charAt(k) : String(Math.floor(Math.random() * 10));
-                    }
-                    bigNum.textContent = out;
-                  },
-                  onComplete: function(){ bigNum.textContent = finalNum; }
-                }, 0.12);
-                injected.push(function(){ bigNum.textContent = finalNum; });
-              }
-              stepItem.tl = stepTl;
-              revealTimelines.push(stepItem);
-            }
-
-            ScrollTrigger.create({
-              trigger: step,
-              start: 'top 60%',
-              end: 'bottom 60%',
-              onEnter: function(){ setActiveStep(idx); },
-              onEnterBack: function(){ setActiveStep(idx); },
-              onLeave: function(){ if (idx === jSteps.length - 1) setActiveStep(jSteps.length); },
-              onLeaveBack: function(){ if (idx === 0) setActiveStep(-1); }
-            });
-          });
-
-          // Terminus: the end node lands when the signal reaches the certificate sign-off
-          var signoff = sec.querySelector('.ed-journey-signoff');
-          if (signoff && !isInitiallyBypassed(signoff)) {
-            var endNode = signoff.querySelector('.step-node--end');
-            var endNote = signoff.querySelector('.ed-signoff-note');
-            var endItem = { el: signoff, tl: null, done: false };
-            var endTl = gsap.timeline({
-              defaults: { ease: 'expo.out' },
-              onComplete: function(){ endItem.done = true; },
-              scrollTrigger: { trigger: signoff, start: 'top 88%', once: true, fastScrollEnd: true }
-            });
-            if (endNode) endTl.from(endNode, { scale: 0, duration: 0.7, clearProps: 'transform' }, 0);
-            if (endNote) endTl.from(endNote, { y: 12, opacity: 0, duration: 0.6, clearProps: 'transform,opacity' }, 0.15);
-            endItem.tl = endTl;
-            revealTimelines.push(endItem);
-          }
-        }
       });
 
-      // 4) Row reveals: batched so rows entering together cascade (curriculum steps use the spine choreography above)
+      // 4) Row reveals: batched so rows entering together cascade
       var rowEls = gsap.utils.toArray('.bento .card, .tm-tile, .faq-item');
       var revealRows = function(els){
         var pending = els.filter(function(el){ return el.dataset.ccRevealed !== '1'; });
