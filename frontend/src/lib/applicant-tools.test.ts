@@ -22,9 +22,14 @@ import {
   PAYMENT_WINDOW_DAYS,
   PAYMENT_WINDOW_HOURS,
   PAYMENT_WINDOW_MS,
+  PAYMENT_EXTENSION_MAX_DAYS,
+  bangkokLocalInputToIso,
   describeApplicantPaymentDeadline,
   describeStaffPaymentDeadline,
+  extensionTargetMs,
+  hasActivePaymentExtension,
   paymentDueMs,
+  toBangkokLocalInput,
 } from './payment.ts';
 
 function sampleApplication(overrides: Partial<ApplicantRecord> = {}): ApplicantRecord {
@@ -256,4 +261,73 @@ test('describeApplicantPaymentDeadline pins the 120h boundary and the 24h grace'
   assert.match(fresh.deadlineText, /24/);
   assert.match(fresh.deadlineText, /09:00/);
   assert.equal(fresh.remainingText, 'เหลือเวลาโอนอีก 5 วัน');
+});
+
+test('paymentDueMs honours a staff extension (4th argument) as an absolute deadline', () => {
+  const created = Date.parse('2026-11-19T02:00:00Z');
+  const iso = (ms: number) => new Date(ms).toISOString();
+  // A later extension wins outright, with no grace added on top.
+  assert.equal(paymentDueMs(iso(created), iso(created), null, iso(created + 200 * HOUR)), created + 200 * HOUR);
+  // An extension earlier than the normal rule changes nothing.
+  assert.equal(paymentDueMs(iso(created), iso(created), null, iso(created + 50 * HOUR)), created + 120 * HOUR);
+  // A rejected slip's grace still wins when it is later than the extension.
+  assert.equal(
+    paymentDueMs(iso(created), iso(created), iso(created + 130 * HOUR), iso(created + 140 * HOUR)),
+    created + 154 * HOUR,
+  );
+  // Missing / null / invalid extension behaves like the 3-argument call.
+  assert.equal(paymentDueMs(iso(created), iso(created), null, null), created + 120 * HOUR);
+  assert.equal(paymentDueMs(iso(created), iso(created), null, undefined), created + 120 * HOUR);
+  assert.equal(paymentDueMs(iso(created), iso(created), null, 'garbage'), created + 120 * HOUR);
+  // RFC3339 with the +07:00 offset the admin form sends.
+  assert.equal(paymentDueMs(iso(created), null, null, '2026-12-01T09:00:00+07:00'), Date.parse('2026-12-01T02:00:00Z'));
+  // Still NaN without a createdAt, even with an extension.
+  assert.ok(Number.isNaN(paymentDueMs(null, null, null, iso(created))));
+});
+
+test('describe*PaymentDeadline thread the extension through as the last argument', () => {
+  const now = Date.parse('2026-12-01T05:00:00Z');
+  const ago = (h: number) => new Date(now - h * HOUR).toISOString();
+  const ahead = (h: number) => new Date(now + h * HOUR).toISOString();
+  // Overdue by the normal rule, saved by an extension 48h ahead.
+  assert.equal(describeApplicantPaymentDeadline(ago(130), ago(130), now).isOverdue, true);
+  const ext = describeApplicantPaymentDeadline(ago(130), ago(130), now, ahead(48));
+  assert.equal(ext.isOverdue, false);
+  assert.equal(ext.remainingText, 'เหลือเวลาโอนอีก 2 วัน');
+  assert.equal(describeStaffPaymentDeadline(ago(130), ago(130), null, now, ahead(48)).isOverdue, false);
+  // An extension already in the past does not help.
+  assert.equal(describeStaffPaymentDeadline(ago(130), ago(130), null, now, ago(1)).isOverdue, true);
+  assert.equal(hasActivePaymentExtension(ahead(1), now), true);
+  assert.equal(hasActivePaymentExtension(ago(1), now), false);
+  assert.equal(hasActivePaymentExtension(null, now), false);
+});
+
+test('Bangkok datetime-local helpers ignore the browser timezone', () => {
+  // 02:00Z = 09:00 in Bangkok.
+  assert.equal(toBangkokLocalInput(Date.parse('2026-11-19T02:00:59Z')), '2026-11-19T09:00');
+  // Crosses midnight in Bangkok while still the previous day in UTC.
+  assert.equal(toBangkokLocalInput(Date.parse('2026-11-30T18:30:00Z')), '2026-12-01T01:30');
+  assert.equal(toBangkokLocalInput(Number.NaN), '');
+  assert.equal(bangkokLocalInputToIso('2026-12-01T01:30'), '2026-12-01T01:30:00+07:00');
+  assert.equal(Date.parse(bangkokLocalInputToIso('2026-12-01T01:30')!), Date.parse('2026-11-30T18:30:00Z'));
+  assert.equal(bangkokLocalInputToIso('2026-12-01T01:30:15'), '2026-12-01T01:30:15+07:00');
+  assert.equal(bangkokLocalInputToIso(''), null);
+  assert.equal(bangkokLocalInputToIso('2026-02-31T10:00'), null);
+  assert.equal(bangkokLocalInputToIso('2026-12-01T25:00'), null);
+  // Round trip.
+  const ms = Date.parse('2026-12-05T11:45:00Z');
+  assert.equal(Date.parse(bangkokLocalInputToIso(toBangkokLocalInput(ms))!), ms);
+});
+
+test('extensionTargetMs adds days to max(deadline, now) and caps at now + 30 days', () => {
+  const now = Date.parse('2026-12-01T05:00:00Z');
+  const DAY = 24 * HOUR;
+  assert.equal(PAYMENT_EXTENSION_MAX_DAYS, 30);
+  // Deadline still ahead: count from the deadline.
+  assert.equal(extensionTargetMs(now + 2 * DAY, now, 3), now + 5 * DAY);
+  // Deadline already passed: count from now.
+  assert.equal(extensionTargetMs(now - 5 * DAY, now, 1), now + DAY);
+  assert.equal(extensionTargetMs(Number.NaN, now, 7), now + 7 * DAY);
+  // Capped.
+  assert.equal(extensionTargetMs(now + 28 * DAY, now, 7), now + 30 * DAY);
 });

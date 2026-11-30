@@ -198,6 +198,7 @@ func NewRouter(svc Services, opt Options) http.Handler {
 				admin.With(editors).Post("/admin/applications/export-audit", appHandler.AdminExportAudit)
 				admin.With(editors).Patch("/admin/applications/{id}", appHandler.AdminUpdateStatus)
 				admin.With(editors).Patch("/admin/applications/{id}/profile", appHandler.AdminUpdateProfile)
+				admin.With(editors).Patch("/admin/applications/{id}/payment-deadline", appHandler.AdminSetPaymentDeadline)
 				admin.With(super).Delete("/admin/applications/{id}", appHandler.AdminDelete)
 				admin.With(payments).Get("/admin/applications/{id}/slip", paymentHandler.GetSlip)
 				admin.With(payments).Patch("/admin/applications/{id}/verify-slip", paymentHandler.VerifySlip)

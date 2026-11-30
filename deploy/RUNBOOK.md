@@ -85,7 +85,7 @@ chmod +x deploy/postgres-init/01-run-up-migrations.sh
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
 
-ตรวจสอบสถานะ Healthcheck และ Log การรัน Migration (`000001`–`000020`):
+ตรวจสอบสถานะ Healthcheck และ Log การรัน Migration (`000001`–`000021`):
 
 ```bash
 docker compose -f docker-compose.prod.yml --env-file .env.prod ps
@@ -291,7 +291,7 @@ curl -sS -o /dev/null -w "%{http_code}\n" http://127.0.0.1:${EDGE_HTTP_PORT:-808
 > ```
 > ถ้า `nginx -t` ไม่ผ่าน ห้ามสร้าง `edge-proxy` ใหม่ (container เดิมยังทำงานต่อด้วย config เก่า)
 
-> **ถ้าการอัปเดตมี Migration ใหม่ (เช่น `000011`, `000013`, `000014`, `000015`, `000016`, `000017`, `000018`, `000019`, `000020`) ห้ามใช้คำสั่งด้านบนตรงๆ** ให้ทำตามบล็อกของ migration นั้นด้านล่าง เพราะ `docker-entrypoint-initdb.d` ไม่รัน Migration บน Volume ที่มีข้อมูลอยู่แล้ว
+> **ถ้าการอัปเดตมี Migration ใหม่ (เช่น `000011`, `000013`, `000014`, `000015`, `000016`, `000017`, `000018`, `000019`, `000020`, `000021`) ห้ามใช้คำสั่งด้านบนตรงๆ** ให้ทำตามบล็อกของ migration นั้นด้านล่าง เพราะ `docker-entrypoint-initdb.d` ไม่รัน Migration บน Volume ที่มีข้อมูลอยู่แล้ว
 
 ### Phase 5 deploy (migration `000011`)
 
@@ -634,6 +634,39 @@ curl -fsS http://127.0.0.1:6000/api/health
 - หลัง deploy: `/admin` → ผู้สนับสนุน → แท็บ `ผู้สนับสนุนบนหน้าแรก` → `เพิ่มผู้สนับสนุน` กรอกเฉพาะชื่อ (ไม่เลือกไฟล์) → หน้าแรกต้องเห็นชื่อเป็นตัวหนังสือในแถวเดียวกับโลโก้ (ลบรายการทดสอบทิ้งหลังตรวจ) — **ขอความยินยอมจากผู้บริจาคก่อนแสดงชื่อบุคคลเสมอ**
 - **Build ใหม่บน Schema เก่า:** รายการที่มีโลโก้ทำงานปกติ แต่การเพิ่มผู้สนับสนุนแบบไม่มีโลโก้/ลบโลโก้ตอบ `500` — แก้โดยรันข้อ 2
 - **ย้อนกลับ:** deploy backend รุ่นก่อนหน้าก่อน แล้วจึงรัน `000020_sponsor_logo_optional.down.sql` — **ลบผู้สนับสนุนที่ไม่มีโลโก้ทิ้ง** (schema เดิมเก็บไม่ได้ และ backend รุ่นก่อนหน้าอ่านรายการที่ไม่มีโลโก้ไม่ได้ — แถบผู้สนับสนุนจะหายจนกว่าจะรัน down) แล้วจึงคืน `NOT NULL`
+
+### Migration `000021` (ขยายเวลาชำระเงินรายใบสมัคร)
+
+`000021_payment_extension.up.sql` **เพิ่มอย่างเดียว**: เพิ่มคอลัมน์ `applicants.payment_extended_until TIMESTAMPTZ NULL` — พี่ค่ายกำหนดเวลาชำระใหม่ให้ใบสมัครที่ยังไม่ชำระได้ที่ `/admin` (แผงรายละเอียดของแถว → `กำหนดชำระเงิน`, ไม่เกิน 30 วันจากตอนกด) ระบบจะไม่ตัดสิทธิ์ (`FORFEITED`) จนกว่าจะเลยเวลานี้ และ `/status` นับถอยหลังตามเวลาใหม่; ทุกการตั้ง/ยกเลิกบันทึก audit `application.payment_deadline.update`; ใบเดิมทั้งหมดเป็น `NULL` (กติกาเดิม 120 ชม. + grace 24 ชม.) backend รุ่นก่อนหน้าไม่อ่านคอลัมน์นี้ จึงรันขณะระบบเดิมทำงานอยู่ได้ — **แต่ backend ตัวใหม่อ่านคอลัมน์นี้ทุกครั้งที่โหลดใบสมัคร ต้องรันข้อ 2 ก่อน build เสมอ**
+
+```bash
+cd ~/comcamp25
+git pull --ff-only origin main
+set -a; . ./.env.prod; set +a
+C="docker compose -f docker-compose.prod.yml --env-file .env.prod"
+B="$HOME/cc25-backups/db"
+
+# 1. สำรองฐานข้อมูลก่อนเสมอ — ถ้าคำสั่งใดล้มเหลว ห้ามไปข้อ 2
+mkdir -p "$B"
+F="$B/cc25_db_pre000021_$(date +%Y%m%d_%H%M%S).dump"
+$C exec -T db pg_dump -U "$DB_USER" -d "$DB_NAME" -F c > "$F"
+chmod 600 "$F"; ls -l "$F"
+$C exec -T db pg_restore -l < "$F" | head
+
+# 2. รัน 000021 up ขณะ backend เดิมยังทำงาน
+$C exec -T db psql -v ON_ERROR_STOP=1 -U "$DB_USER" -d "$DB_NAME" < backend/migrations/000021_payment_extension.up.sql
+
+# 3. ตรวจ: ต้องได้ 1 บรรทัด payment_extended_until|YES
+$C exec db psql -U "$DB_USER" -d "$DB_NAME" -Atc "select column_name, is_nullable from information_schema.columns where table_name = 'applicants' and column_name = 'payment_extended_until'"
+
+# 4. Build และเปิด backend + frontend ตัวใหม่
+$C up -d --build backend frontend
+curl -fsS http://127.0.0.1:6000/api/health
+```
+
+- หลัง deploy: `/admin#applications` → เปิดรายละเอียดใบที่ `รอชำระเงิน` → `กำหนดชำระเงิน` → กด `+1 วัน` แล้ว `บันทึกกำหนดชำระใหม่` → ค้นใบนั้นด้วยรหัสที่ `/status` ตัวนับต้องเพิ่มขึ้นตาม แล้วกด `ยกเลิกการขยายเวลา` คืนค่าเดิม (ถ้าเป็นใบทดสอบ)
+- **Build ใหม่บน Schema เก่า:** ทุก endpoint ที่โหลดใบสมัคร (สมัคร, `/status`, `/admin`) ตอบ `500` — แก้โดยรันข้อ 2 ทันที
+- **ย้อนกลับ:** deploy backend รุ่นก่อนหน้าก่อน แล้วจึงรัน `000021_payment_extension.down.sql` — เวลาที่ขยายไว้หายทั้งหมด ใบที่เลย 120 ชม. + grace แล้วจะถูกตัดสิทธิ์ในรอบถัดไป: **ก่อนย้อนกลับให้ไล่ดูใบที่มี `payment_extended_until` และต่อเวลาด้วยวิธีแก้ข้อมูลใน `/admin` (ได้ 24 ชม. ต่อครั้ง) แทน**
 
 ### แทนไฟล์ใบขออนุญาตผู้ปกครอง (`parent-consent.pdf`)
 

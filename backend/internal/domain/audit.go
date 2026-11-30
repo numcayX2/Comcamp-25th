@@ -14,6 +14,9 @@ const (
 	AuditStatusUpdate    AuditAction = "application.status.update"
 	AuditPaymentExpired  AuditAction = "application.expire.unpaid"
 	AuditApplicantDelete AuditAction = "application.delete"
+	// AuditPaymentDeadlineUpdate: staff granted, changed or cleared an applicant's payment deadline
+	// extension (PATCH /api/admin/applications/{id}/payment-deadline).
+	AuditPaymentDeadlineUpdate AuditAction = "application.payment_deadline.update"
 	// Confirmation email lifecycle events (no admin; Details use maskedEmail only).
 	AuditEmailRegistrationSent   AuditAction = "application.email.registration.sent"
 	AuditEmailRegistrationFailed AuditAction = "application.email.registration.failed"

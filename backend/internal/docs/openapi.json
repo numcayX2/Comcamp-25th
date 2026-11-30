@@ -655,6 +655,41 @@
         }
       }
     },
+    "/admin/applications/{id}/payment-deadline": {
+      "patch": {
+        "tags": ["Admin Management"],
+        "summary": "Admin Extend Payment Deadline",
+        "description": "พี่ค่ายขยายกำหนดชำระเงินให้ผู้สมัครรายคน (ไม่คืนที่นั่ง) เฉพาะสถานะ PENDING / PASSED / RESERVE กำหนดที่บังคับใช้ = max(created_at + 120 ชม., updated_at + 24 ชม., สลิป REJECTED ล่าสุด + 24 ชม., paymentExtendedUntil) ระบบไม่ตัดสิทธิ์ (FORFEITED) ก่อน paymentExtendedUntil ส่ง extendedUntil เป็นเวลา RFC 3339 ที่อยู่หลังเวลาปัจจุบันและไม่เกิน 30 วัน หรือ null เพื่อยกเลิกการขยาย (ต้องส่ง key นี้เสมอ) ไม่เปลี่ยน updated_at บันทึก audit_logs (application.payment_deadline.update: old, new, reason, ip, status) ใน transaction เดียวกัน สิทธิ์: admin",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "รหัสใบสมัคร เช่น CC25-8A4B2C",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PaymentDeadlineRequest" },
+              "example": { "extendedUntil": "2026-12-05T23:59:00+07:00", "reason": "ผู้ปกครองขอเลื่อนการโอน" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "บันทึกสำเร็จ (ข้อมูลเต็มแบบเดียวกับ PATCH /admin/applications/{id}/profile พร้อม paymentExtendedUntil เมื่อมีการขยาย)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplicationResponse" } } } },
+          "400": { "description": "code VALIDATION_ERROR: ไม่มี key extendedUntil, รูปแบบไม่ใช่ RFC 3339, เวลาไม่อยู่ในอนาคต, เกิน 30 วัน หรือ reason ยาวเกิน 500 ตัวอักษร", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "401": { "description": "ไม่มี token, token หมดอายุ หรือบัญชีถูกระงับ", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "403": { "description": "บทบาทของบัญชีนี้ไม่มีสิทธิ์ (code FORBIDDEN) สิทธิ์: admin", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "404": { "description": "ไม่พบใบสมัคร", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "409": { "description": "code FORBIDDEN: สถานะไม่ใช่ PENDING / PASSED / RESERVE (เช่น CONFIRMED หรือ FORFEITED)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "413": { "description": "Request body เกิน 64 KB", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
     "/admin/applications/{id}/slip": {
       "get": {
         "tags": ["Admin Management"],
@@ -1698,7 +1733,8 @@
           "rejectionReason": { "type": "string", "nullable": true, "description": "เฉพาะ /api/admin/*: เหตุผลเมื่อปฏิเสธสลิปล่าสุด" },
           "verifiedAt": { "type": "string", "format": "date-time", "nullable": true, "description": "เฉพาะ /api/admin/*: เวลาที่ตรวจสลิปล่าสุด (RFC 3339)" },
           "createdAt": { "type": "string", "format": "date-time" },
-          "updatedAt": { "type": "string", "format": "date-time" }
+          "updatedAt": { "type": "string", "format": "date-time" },
+          "paymentExtendedUntil": { "type": "string", "format": "date-time", "nullable": true, "description": "กำหนดชำระเงินที่พี่ค่ายขยายให้ (RFC 3339, UTC) ไม่มี key นี้ = ไม่มีการขยาย ระบบไม่ตัดสิทธิ์ก่อนเวลานี้ ไม่ใช่ข้อมูลส่วนบุคคล จึงอยู่ในผลค้นด้วยรหัส ผลค้นด้วยเบอร์ และ /api/admin/* แต่ไม่อยู่ใน /applications/public" }
         }
       },
       "PhoneLookupResponse": {
@@ -1715,7 +1751,8 @@
           "hasSlip": { "type": "boolean", "example": false },
           "slipStatus": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"], "nullable": true },
           "createdAt": { "type": "string", "format": "date-time" },
-          "updatedAt": { "type": "string", "format": "date-time" }
+          "updatedAt": { "type": "string", "format": "date-time" },
+          "paymentExtendedUntil": { "type": "string", "format": "date-time", "nullable": true, "description": "กำหนดชำระเงินที่พี่ค่ายขยายให้ (RFC 3339, UTC) ไม่มี key นี้ = ไม่มีการขยาย ระบบไม่ตัดสิทธิ์ก่อนเวลานี้ ไม่ใช่ข้อมูลส่วนบุคคล จึงอยู่ในผลค้นด้วยรหัส ผลค้นด้วยเบอร์ และ /api/admin/* แต่ไม่อยู่ใน /applications/public" }
         }
       },
       "AttendanceConfirmRequest": {
@@ -1770,6 +1807,14 @@
           "referralSources": { "type": "array", "items": { "type": "string" }, "description": "แทนที่รายการทั้งหมดเมื่อส่งมา (array ว่าง = ล้าง)" },
           "referralOther": { "type": "string", "maxLength": 50 },
           "reason": { "type": "string", "maxLength": 500, "example": "ผู้ปกครองแจ้งว่ากรอกเบอร์โทรผิด" }
+        }
+      },
+      "PaymentDeadlineRequest": {
+        "type": "object",
+        "required": ["extendedUntil"],
+        "properties": {
+          "extendedUntil": { "type": "string", "format": "date-time", "nullable": true, "example": "2026-12-05T23:59:00+07:00", "description": "RFC 3339 หลังเวลาปัจจุบันและไม่เกิน 30 วัน (ตัดเศษวินาที) หรือ null = ยกเลิกการขยาย; ต้องส่ง key นี้เสมอ" },
+          "reason": { "type": "string", "maxLength": 500, "example": "ผู้ปกครองขอเลื่อนการโอน" }
         }
       },
       "SlipUploadResponse": {

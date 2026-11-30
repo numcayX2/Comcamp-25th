@@ -95,6 +95,9 @@ type Applicant struct {
 	ReferralOther   string   `db:"referral_other" json:"referralOther,omitempty"`
 	// DeletedReason is DeletedReasonSelfWithdrawn or DeletedReasonAdminDeleted on a deleted row.
 	DeletedReason string `db:"deleted_reason" json:"-"`
+	// PaymentExtendedUntil is a later payment deadline staff granted this applicant (migration
+	// 000021); nil = none. The unpaid sweep never forfeits the application before it.
+	PaymentExtendedUntil *time.Time `db:"payment_extended_until" json:"paymentExtendedUntil,omitempty"`
 }
 
 func (a *Applicant) FullName() string {
@@ -212,7 +215,14 @@ type ApplicantRepository interface {
 	// graceCutoff (now - UnpaidGraceWindow) and that have no PENDING/APPROVED slip to FORFEITED,
 	// writing status and audit logs atomically and returning the expired application_no list.
 	// Both cutoffs come from the service so the repositories never re-derive one from the other.
-	ExpireOverdueUnpaid(ctx context.Context, createdCutoff, graceCutoff time.Time, reason string) ([]string, error)
+	// An application whose payment_extended_until is after now is never expired.
+	ExpireOverdueUnpaid(ctx context.Context, createdCutoff, graceCutoff, now time.Time, reason string) ([]string, error)
+	// SetPaymentExtension sets (until non-nil) or clears (nil) payment_extended_until of a live
+	// application and writes the audit entry (with "old" and "status" added) in one transaction.
+	// The row is locked first; unless its status is PENDING, PASSED or RESERVE the write is refused
+	// with ErrStateConflict. It never touches updated_at (that would add the 24h grace).
+	// ErrNotFound when the application is missing or deleted.
+	SetPaymentExtension(ctx context.Context, id uuid.UUID, until *time.Time, audit *AuditEntry) error
 	// HasForfeitedIdentity reports whether a live FORFEITED application holds this phone or this
 	// (non-empty) email.
 	HasForfeitedIdentity(ctx context.Context, phone, email string) (bool, error)

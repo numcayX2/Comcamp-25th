@@ -1,7 +1,9 @@
 package handler
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -157,6 +159,51 @@ func (h *ApplicantHandler) AdminUpdateProfile(w http.ResponseWriter, r *http.Req
 		adminID = &claims.AdminID
 	}
 	app, err := h.appService.AdminUpdateProfile(r.Context(), id, body, adminID, middleware.RemoteIP(r))
+	if err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	response.OK(w, app)
+}
+
+// paymentDeadlineRequest is the body of PATCH /api/admin/applications/{id}/payment-deadline.
+// ExtendedUntil stays raw so an absent key (refused) is told apart from null (clears).
+type paymentDeadlineRequest struct {
+	ExtendedUntil json.RawMessage `json:"extendedUntil"`
+	Reason        string          `json:"reason"`
+}
+
+// AdminSetPaymentDeadline answers PATCH /api/admin/applications/{id}/payment-deadline:
+// { "extendedUntil": "<RFC3339>" | null, "reason": "..." } grants or clears a later payment deadline.
+func (h *ApplicantHandler) AdminSetPaymentDeadline(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if id == "" {
+		response.ErrorCode(w, http.StatusBadRequest, response.CodeValidation, "application id is required")
+		return
+	}
+	var body paymentDeadlineRequest
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	raw := bytes.TrimSpace(body.ExtendedUntil)
+	if len(raw) == 0 {
+		writeServiceError(w, r, service.ErrExtendedUntilRequired)
+		return
+	}
+	var extendedUntil *string
+	if !bytes.Equal(raw, []byte("null")) {
+		var v string
+		if err := json.Unmarshal(raw, &v); err != nil {
+			writeServiceError(w, r, service.ErrExtendedUntilFormat)
+			return
+		}
+		extendedUntil = &v
+	}
+	var adminID *int64
+	if claims := middleware.GetAdminClaims(r.Context()); claims != nil {
+		adminID = &claims.AdminID
+	}
+	app, err := h.appService.AdminSetPaymentDeadline(r.Context(), id, extendedUntil, body.Reason, adminID, middleware.RemoteIP(r))
 	if err != nil {
 		writeServiceError(w, r, err)
 		return

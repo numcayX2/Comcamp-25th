@@ -222,7 +222,7 @@ type Readout =
 /** The transfer deadline the server enforces, in whole days / hours / minutes left. Red once the
     slip was rejected or less than a day is left. */
 function deadlineReadout(app: Application, nowMs: number, rejected: boolean): Readout | null {
-  const due = paymentDueMs(app.createdAt, app.updatedAt);
+  const due = paymentDueMs(app.createdAt, app.updatedAt, null, app.paymentExtendedUntil);
   if (!Number.isFinite(due)) return null;
   const text = describePaymentDue(due, nowMs).deadlineText;
   const left = due - nowMs;

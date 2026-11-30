@@ -119,7 +119,7 @@ function PhoneLookupCard({
 }) {
   const slip = result.hasSlip ? (result.slipStatus ?? 'PENDING') : null;
   const showDeadline = result.status === 'PASSED' && (slip === null || slip === 'REJECTED');
-  const dl = showDeadline ? describeApplicantPaymentDeadline(result.createdAt, result.updatedAt, nowMs) : null;
+  const dl = showDeadline ? describeApplicantPaymentDeadline(result.createdAt, result.updatedAt, nowMs, result.paymentExtendedUntil) : null;
   const rows: { k: string; v: string; mono: boolean }[] = [
     { k: 'เบอร์โทรศัพท์ติดต่อ', v: result.phone, mono: true },
     ...(result.email ? [{ k: 'อีเมล', v: result.email, mono: false }] : []),

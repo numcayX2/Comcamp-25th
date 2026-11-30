@@ -424,8 +424,9 @@ func (m *MemoryApplicantRepo) UpdateAttendance(ctx context.Context, id uuid.UUID
 // ExpireOverdueUnpaid transitions active unpaid applications (PENDING, PASSED, RESERVE) created
 // at or before createdCutoff (now - 120h) whose updated_at and latest REJECTED slip timestamp are
 // at or before graceCutoff (now - 24h) and that have no PENDING or APPROVED slip to FORFEITED under
-// payments -> applicants lock ordering, writing both status logs and audit entries.
-func (m *MemoryApplicantRepo) ExpireOverdueUnpaid(ctx context.Context, createdCutoff, graceCutoff time.Time, reason string) ([]string, error) {
+// payments -> applicants lock ordering, writing both status logs and audit entries. An application
+// whose PaymentExtendedUntil is after now is skipped.
+func (m *MemoryApplicantRepo) ExpireOverdueUnpaid(ctx context.Context, createdCutoff, graceCutoff, now time.Time, reason string) ([]string, error) {
 	if p := m.payments; p != nil {
 		p.mu.Lock()
 		defer p.mu.Unlock()
@@ -444,6 +445,9 @@ func (m *MemoryApplicantRepo) ExpireOverdueUnpaid(ctx context.Context, createdCu
 			continue
 		}
 		if a.CreatedAt.UTC().After(utcCutoff) || a.UpdatedAt.UTC().After(graceCutoff) {
+			continue
+		}
+		if a.PaymentExtendedUntil != nil && a.PaymentExtendedUntil.UTC().After(now.UTC()) {
 			continue
 		}
 		if m.payments != nil && m.payments.blocksExpiryLocked(id, graceCutoff) {
@@ -466,12 +470,48 @@ func (m *MemoryApplicantRepo) ExpireOverdueUnpaid(ctx context.Context, createdCu
 				"graceCutoff": graceCutoff.Format(time.RFC3339),
 			},
 		}
+		if a.PaymentExtendedUntil != nil {
+			entry.Details["extendedUntil"] = a.PaymentExtendedUntil.UTC().Format(time.RFC3339)
+		}
 		if err := m.audit.Log(ctx, entry); err != nil {
 			return expired, err
 		}
 		expired = append(expired, a.ApplicationNo)
 	}
 	return expired, nil
+}
+
+// SetPaymentExtension mirrors the PostgreSQL version: only a live PENDING, PASSED or RESERVE
+// application, updated_at untouched, audit entry with "old" and "status" stored with the change.
+func (m *MemoryApplicantRepo) SetPaymentExtension(ctx context.Context, id uuid.UUID, until *time.Time, audit *domain.AuditEntry) error {
+	if err := checkAuditDetails(audit); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	a, ok := m.data[id]
+	if !ok || a.DeletedAt != nil {
+		return domain.ErrNotFound
+	}
+	if a.Status != domain.StatusPending && a.Status != domain.StatusPassed && a.Status != domain.StatusReserve {
+		return domain.ErrStateConflict
+	}
+	var oldValue any
+	if a.PaymentExtendedUntil != nil {
+		oldValue = a.PaymentExtendedUntil.UTC().Format(time.RFC3339)
+	}
+	if until != nil {
+		u := until.UTC()
+		a.PaymentExtendedUntil = &u // a fresh pointer: clones handed out earlier keep their own value
+	} else {
+		a.PaymentExtendedUntil = nil
+	}
+
+	if audit != nil {
+		return m.audit.Log(ctx, withDetail(withDetail(audit, "old", oldValue), "status", a.Status))
+	}
+	return nil
 }
 
 // SetTimestampsForTest overwrites an applicant's CreatedAt and UpdatedAt (used by tests).

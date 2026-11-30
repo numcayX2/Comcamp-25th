@@ -61,6 +61,7 @@ import {
   describeStaffPaymentDeadline,
   type PaymentDeadlineInfo,
 } from './register/model';
+import { hasActivePaymentExtension } from '../lib/payment';
 import { AdminProfileEditor } from './AdminProfileEditor';
 import { AdminSettingsPanel } from './AdminSettingsPanel';
 import { AdminSponsorHub } from './admin/AdminSponsorHub';
@@ -68,6 +69,7 @@ import { AdminOverview } from './admin/AdminOverview';
 import { AdminLogistics, isMeaningfulNote } from './admin/AdminLogistics';
 import { AdminSideMenu } from './admin/AdminSideMenu';
 import { AdminFilterTabs } from './admin/AdminFilterTabs';
+import { AdminPaymentDeadline, canExtendPaymentDeadline } from './admin/AdminPaymentDeadline';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { StatefulButton } from './admin/ui/StatefulButton';
 import { VanishSearchInput } from './admin/ui/VanishSearchInput';
@@ -245,8 +247,9 @@ function isAwaitingPayment(a: Application): boolean {
 /**
  * The transfer deadline the server actually enforces (ExpireOverdueUnpaid): 120h (5 days) after
  * registration, but never earlier than 24h after the last staff change (updatedAt, for example a
- * restored seat) or 24h after a slip was rejected (verifiedAt). Computing it from createdAt alone
- * would flag people the sweep deliberately leaves alone, so staff could reject someone who still has time.
+ * restored seat) or 24h after a slip was rejected (verifiedAt), and never earlier than a staff
+ * extension (paymentExtendedUntil). Computing it from createdAt alone would flag people the sweep
+ * deliberately leaves alone, so staff could reject someone who still has time.
  */
 function paymentDeadline(a: Application, nowMs: number): PaymentDeadlineInfo {
   return describeStaffPaymentDeadline(
@@ -254,6 +257,7 @@ function paymentDeadline(a: Application, nowMs: number): PaymentDeadlineInfo {
     a.updatedAt,
     a.slipStatus === 'REJECTED' ? a.verifiedAt : null,
     nowMs,
+    a.paymentExtendedUntil,
   );
 }
 
@@ -393,7 +397,11 @@ function PaymentDue({ app, nowMs }: { app: Application; nowMs: number }) {
       style={{ color: d.isOverdue ? DANGER : d.isUrgent ? AMBER_TEXT : INK_3 }}
       title={`ครบกำหนดโอน ${d.deadlineText}`}
     >
-      {d.isOverdue ? `เกินกำหนดโอน ${PAYMENT_WINDOW_DAYS} วันแล้ว` : d.remainingText.replace('เหลือเวลาโอนอีก', 'เหลือเวลาโอน')}
+      {d.isOverdue
+        ? app.paymentExtendedUntil
+          ? 'เกินกำหนดโอนที่ขยายไว้แล้ว'
+          : `เกินกำหนดโอน ${PAYMENT_WINDOW_DAYS} วันแล้ว`
+        : d.remainingText.replace('เหลือเวลาโอนอีก', 'เหลือเวลาโอน')}
     </span>
   );
 }
@@ -1199,6 +1207,11 @@ export function AdminSection() {
       setEditingId(a.id);
     };
     guardProfileEditSwitch(`สลับไปแก้ไขข้อมูลของ ${a.id}`, run);
+  }
+
+  /** The deadline editor keeps its own inline feedback, so only the row is replaced. */
+  function onPaymentDeadlineSaved(updated: Application) {
+    setApps((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
   }
 
   function onProfileSaved(updated: Application) {
@@ -2121,6 +2134,7 @@ export function AdminSection() {
                     const medicalText = a.medicalConditions?.trim();
                     const showAllergy = Boolean(allergyText) && isMeaningfulNote(allergyText);
                     const showMedical = Boolean(medicalText) && isMeaningfulNote(medicalText);
+                    const showExtended = canExtendPaymentDeadline(a) && hasActivePaymentExtension(a.paymentExtendedUntil, nowMs);
                     // Any panel open under the row lifts it out of the ledger as a raised card.
                     const rowExpanded = Boolean(pendingChange) || detailOpen || editing || (open && can.viewSlip);
 
@@ -2160,7 +2174,7 @@ export function AdminSection() {
                             <p className="mt-0.5 font-mono text-xs leading-5 tabular-nums" style={{ color: INK_2 }}>
                               {a.phone}
                             </p>
-                            {(showAllergy || showMedical) && (
+                            {(showAllergy || showMedical || showExtended) && (
                               <div className="mt-1.5 flex flex-wrap gap-1.5">
                                 {showAllergy && (
                                   <span
@@ -2178,6 +2192,15 @@ export function AdminSection() {
                                     title={`โรคประจำตัว: ${medicalText}`}
                                   >
                                     <span className="truncate">โรคประจำตัว: {medicalText}</span>
+                                  </span>
+                                )}
+                                {showExtended && (
+                                  <span
+                                    className="inline-flex max-w-full items-center rounded-full border px-2 py-0.5 text-[11px] font-medium leading-4"
+                                    style={{ borderColor: RULE, color: INK_2, backgroundColor: SURFACE_SUBTLE }}
+                                    title={`ขยายเวลาชำระถึง ${formatBangkokDateTime(a.paymentExtendedUntil)}`}
+                                  >
+                                    ขยายเวลา
                                   </span>
                                 )}
                               </div>
@@ -2546,6 +2569,16 @@ export function AdminSection() {
                             </p>
                           </div>
                         </div>
+                        {can.changeStatus && token && canExtendPaymentDeadline(a) && (
+                          <AdminPaymentDeadline
+                            key={a.id}
+                            app={a}
+                            token={token}
+                            nowMs={nowMs}
+                            onSaved={onPaymentDeadlineSaved}
+                            onAuthError={handleAuthError}
+                          />
+                        )}
                         <div className="mt-6 flex flex-wrap items-center gap-3">
                           <button
                             type="button"

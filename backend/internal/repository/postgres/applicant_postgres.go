@@ -330,6 +330,54 @@ func (r *ApplicantPostgresRepo) UpdateProfile(ctx context.Context, id uuid.UUID,
 	return tx.Commit(ctx)
 }
 
+// SetPaymentExtension locks the applicant row, checks that it is still unpaid-active (PENDING,
+// PASSED or RESERVE), writes payment_extended_until (nil clears it) without touching updated_at,
+// and stores the audit entry with the previous value ("old") and the status, all in one
+// transaction.
+func (r *ApplicantPostgresRepo) SetPaymentExtension(ctx context.Context, id uuid.UUID, until *time.Time, audit *domain.AuditEntry) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	var (
+		status domain.ApplicationStatus
+		old    *time.Time
+	)
+	err = tx.QueryRow(ctx, `SELECT status, payment_extended_until FROM applicants WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, id).Scan(&status, &old)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("lock applicant: %w", err)
+	}
+	if status != domain.StatusPending && status != domain.StatusPassed && status != domain.StatusReserve {
+		return domain.ErrStateConflict
+	}
+
+	var value *time.Time
+	if until != nil {
+		u := until.UTC()
+		value = &u
+	}
+	if _, err := tx.Exec(ctx, `UPDATE applicants SET payment_extended_until = $1 WHERE id = $2`, value, id); err != nil {
+		return fmt.Errorf("set payment extension: %w", err)
+	}
+
+	if audit != nil {
+		var oldValue any
+		if old != nil {
+			oldValue = old.UTC().Format(time.RFC3339)
+		}
+		entry := withAuditDetail(withAuditDetail(audit, "old", oldValue), "status", status)
+		if err := insertAudit(ctx, tx, entry); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
 // setStatusTx updates applicants.status and appends the status log inside an open transaction.
 // Transitioning to CONFIRMED also marks attendance_confirmed = true atomically. The WHERE clause
 // keeps an optimistic status check on top of the caller's FOR UPDATE lock.
@@ -480,13 +528,15 @@ func (r *ApplicantPostgresRepo) UpdateAttendance(ctx context.Context, id uuid.UU
 // ExpireOverdueUnpaid transitions active unpaid applications (PENDING, PASSED, RESERVE) created
 // at or before createdCutoff (now - 120h) without a PENDING or APPROVED slip to FORFEITED, while
 // granting a grace period up to graceCutoff (now - 24h) from applicants.updated_at and from any
-// REJECTED payment's verified_at (or uploaded_at when verified_at is null). Each candidate runs in its own
+// REJECTED payment's verified_at (or uploaded_at when verified_at is null), and never before a
+// staff-granted payment_extended_until (skipped while it is after now). Each candidate runs in its own
 // transaction acquiring lockApplicantSlips before the applicant row lock (matching SoftDelete /
-// CreateReplacingPending lock order) and re-checks both deadlines and payment presence so
+// CreateReplacingPending lock order) and re-checks every deadline and payment presence so
 // concurrent slip uploads or parallel sweeps never clash or double-expire.
-func (r *ApplicantPostgresRepo) ExpireOverdueUnpaid(ctx context.Context, createdCutoff, graceCutoff time.Time, reason string) ([]string, error) {
+func (r *ApplicantPostgresRepo) ExpireOverdueUnpaid(ctx context.Context, createdCutoff, graceCutoff, now time.Time, reason string) ([]string, error) {
 	utcCutoff := createdCutoff.UTC()
 	graceCutoff = graceCutoff.UTC()
+	now = now.UTC()
 	rows, err := r.pool.Query(ctx, `
 		SELECT id
 		FROM applicants
@@ -494,6 +544,7 @@ func (r *ApplicantPostgresRepo) ExpireOverdueUnpaid(ctx context.Context, created
 		  AND status IN ('PENDING', 'PASSED', 'RESERVE')
 		  AND created_at <= $1
 		  AND updated_at <= $2
+		  AND (payment_extended_until IS NULL OR payment_extended_until <= $3)
 		  AND NOT EXISTS (
 			  SELECT 1 FROM payments p
 			  WHERE p.applicant_id = applicants.id
@@ -504,7 +555,7 @@ func (r *ApplicantPostgresRepo) ExpireOverdueUnpaid(ctx context.Context, created
 			    )
 		  )
 		ORDER BY created_at ASC
-	`, utcCutoff, graceCutoff)
+	`, utcCutoff, graceCutoff, now)
 	if err != nil {
 		return nil, fmt.Errorf("list overdue unpaid applicants: %w", err)
 	}
@@ -524,7 +575,7 @@ func (r *ApplicantPostgresRepo) ExpireOverdueUnpaid(ctx context.Context, created
 
 	var expired []string
 	for _, id := range candidateIDs {
-		appNo, ok, err := r.expireSingleUnpaid(ctx, id, utcCutoff, graceCutoff, reason)
+		appNo, ok, err := r.expireSingleUnpaid(ctx, id, utcCutoff, graceCutoff, now, reason)
 		if err != nil {
 			return expired, err
 		}
@@ -535,7 +586,7 @@ func (r *ApplicantPostgresRepo) ExpireOverdueUnpaid(ctx context.Context, created
 	return expired, nil
 }
 
-func (r *ApplicantPostgresRepo) expireSingleUnpaid(ctx context.Context, id uuid.UUID, cutoff, graceCutoff time.Time, reason string) (string, bool, error) {
+func (r *ApplicantPostgresRepo) expireSingleUnpaid(ctx context.Context, id uuid.UUID, cutoff, graceCutoff, now time.Time, reason string) (string, bool, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return "", false, err
@@ -547,17 +598,18 @@ func (r *ApplicantPostgresRepo) expireSingleUnpaid(ctx context.Context, id uuid.
 	}
 
 	var (
-		appNo     string
-		oldStatus domain.ApplicationStatus
-		createdAt time.Time
-		updatedAt time.Time
+		appNo         string
+		oldStatus     domain.ApplicationStatus
+		createdAt     time.Time
+		updatedAt     time.Time
+		extendedUntil *time.Time
 	)
 	err = tx.QueryRow(ctx, `
-		SELECT application_no, status, created_at, updated_at
+		SELECT application_no, status, created_at, updated_at, payment_extended_until
 		FROM applicants
 		WHERE id = $1 AND deleted_at IS NULL
 		FOR UPDATE
-	`, id).Scan(&appNo, &oldStatus, &createdAt, &updatedAt)
+	`, id).Scan(&appNo, &oldStatus, &createdAt, &updatedAt, &extendedUntil)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", false, nil
 	}
@@ -568,6 +620,9 @@ func (r *ApplicantPostgresRepo) expireSingleUnpaid(ctx context.Context, id uuid.
 		return "", false, nil
 	}
 	if createdAt.UTC().After(cutoff) || updatedAt.UTC().After(graceCutoff) {
+		return "", false, nil
+	}
+	if extendedUntil != nil && extendedUntil.UTC().After(now) {
 		return "", false, nil
 	}
 
@@ -605,6 +660,9 @@ func (r *ApplicantPostgresRepo) expireSingleUnpaid(ctx context.Context, id uuid.
 			"cutoff":      cutoff.Format(time.RFC3339),
 			"graceCutoff": graceCutoff.Format(time.RFC3339),
 		},
+	}
+	if extendedUntil != nil {
+		audit.Details["extendedUntil"] = extendedUntil.UTC().Format(time.RFC3339)
 	}
 	if err := insertAudit(ctx, tx, audit); err != nil {
 		return "", false, err
@@ -749,7 +807,7 @@ const applicantColumns = `
 	shirt_size, allergies, medical_conditions, has_laptop, motivation, portfolio_url,
 	parent_permission_url, status, attendance_confirmed, certificate_url,
 	idempotency_key, created_at, updated_at, deleted_at,
-	referral_sources, referral_other, deleted_reason
+	referral_sources, referral_other, deleted_reason, payment_extended_until
 `
 
 func (r *ApplicantPostgresRepo) scanSingle(row pgx.Row) (*domain.Applicant, error) {
@@ -770,7 +828,7 @@ func scanApplicant(s scannable) (*domain.Applicant, error) {
 		&a.ShirtSize, &a.Allergies, &a.MedicalConditions, &a.HasLaptop, &a.Motivation, &a.PortfolioURL,
 		&a.ParentPermissionURL, &a.Status, &a.AttendanceConfirmed, &a.CertificateURL,
 		&a.IdempotencyKey, &a.CreatedAt, &a.UpdatedAt, &a.DeletedAt,
-		&a.ReferralSources, &a.ReferralOther, &a.DeletedReason,
+		&a.ReferralSources, &a.ReferralOther, &a.DeletedReason, &a.PaymentExtendedUntil,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

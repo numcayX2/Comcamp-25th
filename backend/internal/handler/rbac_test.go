@@ -212,6 +212,21 @@ func TestRBAC_EveryAdminRouteForEveryRole(t *testing.T) {
 			},
 		},
 		{
+			name: "PATCH /api/admin/applications/{id}/payment-deadline", allowed: editors, setup: newApplication,
+			call: func(t *testing.T, token, id string) *httptest.ResponseRecorder {
+				body := fmt.Sprintf(`{"extendedUntil":%q,"reason":"rbac"}`, time.Now().Add(48*time.Hour).Format(time.RFC3339))
+				return app.do(t, http.MethodPatch, "/api/admin/applications/"+id+"/payment-deadline",
+					bytes.NewBufferString(body), bearer(token))
+			},
+			changed: func(t *testing.T, id string) bool {
+				a, err := app.applicant(t, id)
+				if err != nil {
+					t.Fatalf("load %s: %v", id, err)
+				}
+				return a.PaymentExtendedUntil != nil
+			},
+		},
+		{
 			name: "DELETE /api/admin/applications/{id}", allowed: super, setup: newApplication,
 			call: func(t *testing.T, token, id string) *httptest.ResponseRecorder {
 				return app.do(t, http.MethodDelete, "/api/admin/applications/"+id,
@@ -312,6 +327,7 @@ func TestRBAC_UnknownRoleIsDeniedEverywhere(t *testing.T) {
 		{http.MethodGet, "/api/admin/applications/CC25-000000/slip"},
 		{http.MethodPatch, "/api/admin/applications/CC25-000000"},
 		{http.MethodPatch, "/api/admin/applications/CC25-000000/profile"},
+		{http.MethodPatch, "/api/admin/applications/CC25-000000/payment-deadline"},
 		{http.MethodPatch, "/api/admin/applications/CC25-000000/verify-slip"},
 		{http.MethodDelete, "/api/admin/applications/CC25-000000"},
 		{http.MethodPost, "/api/admin/applications/export-audit"},
@@ -333,6 +349,7 @@ func TestRBAC_NoTokenIs401OnEveryAdminRoute(t *testing.T) {
 		{http.MethodGet, "/api/admin/applications/CC25-000000/slip"},
 		{http.MethodPatch, "/api/admin/applications/CC25-000000"},
 		{http.MethodPatch, "/api/admin/applications/CC25-000000/profile"},
+		{http.MethodPatch, "/api/admin/applications/CC25-000000/payment-deadline"},
 		{http.MethodPatch, "/api/admin/applications/CC25-000000/verify-slip"},
 		{http.MethodDelete, "/api/admin/applications/CC25-000000"},
 		{http.MethodPost, "/api/admin/applications/export-audit"},

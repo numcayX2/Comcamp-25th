@@ -259,6 +259,12 @@ export interface ApplicantRecord {
   adminNote?: string | null;
   rejectionReason?: string | null;
   verifiedAt?: string | null;
+  /**
+   * Staff-set payment deadline extension (RFC3339), or null/absent when none. The enforced deadline
+   * is max(created + 120h, updated + 24h, rejected slip + 24h, paymentExtendedUntil). Sent on admin
+   * responses and on the public code lookup; never on /applications/public.
+   */
+  paymentExtendedUntil?: string | null;
   createdAt: string;
   updatedAt?: string;
 }
@@ -281,6 +287,8 @@ export interface PhoneLookupResult {
   status: ApplicationStatus;
   hasSlip: boolean;
   slipStatus?: SlipStatus | null;
+  /** Staff-set payment deadline extension (RFC3339), or null/absent when none. */
+  paymentExtendedUntil?: string | null;
   createdAt: string;
   updatedAt?: string;
 }
@@ -1081,6 +1089,27 @@ export async function updateApplicationStatus(
     method: 'PATCH',
     headers: authHeader(token),
     body: JSON.stringify(overCapacity ? { status, reason, overCapacity: true } : { status, reason }),
+  });
+  return { data, source: 'LIVE GO API' };
+}
+
+/**
+ * PATCH /admin/applications/:id/payment-deadline — body { extendedUntil: RFC3339 | null, reason? }.
+ * null clears the extension. A new deadline must be in the future and at most 30 days ahead
+ * (400 VALIDATION_ERROR); only PENDING / PASSED / RESERVE may be extended (409). Answers with the
+ * updated admin application; updatedAt is left unchanged. A mutation: no offline fallback.
+ */
+export async function updatePaymentDeadline(
+  token: string,
+  id: string,
+  extendedUntil: string | null,
+  reason?: string,
+): Promise<ApiResult<Application>> {
+  const trimmed = reason?.trim();
+  const data = await fetchJson<Application>(`/admin/applications/${encodeURIComponent(id)}/payment-deadline`, {
+    method: 'PATCH',
+    headers: authHeader(token),
+    body: JSON.stringify(trimmed ? { extendedUntil, reason: trimmed } : { extendedUntil }),
   });
   return { data, source: 'LIVE GO API' };
 }

@@ -55,7 +55,9 @@ export async function copyText(text: string): Promise<boolean> {
 /**
  * The unpaid-seat rule the server enforces (backend ExpireOverdueUnpaid, UnpaidExpiryWindow and
  * UnpaidGraceWindow): a seat without a slip is released at
- *   max(created + PAYMENT_WINDOW_HOURS, updated + PAYMENT_GRACE_HOURS, last rejected slip + PAYMENT_GRACE_HOURS).
+ *   max(created + PAYMENT_WINDOW_HOURS, updated + PAYMENT_GRACE_HOURS,
+ *       last rejected slip + PAYMENT_GRACE_HOURS, paymentExtendedUntil)
+ * where paymentExtendedUntil is an explicit later deadline staff may set per applicant in /admin.
  * Keep these two numbers in step with backend/internal/service/applicant_service.go.
  */
 export const PAYMENT_WINDOW_HOURS = 120;
@@ -76,13 +78,17 @@ export interface PaymentDeadlineInfo {
 const parseMs = (iso?: string | null): number => (iso ? Date.parse(iso) : Number.NaN);
 
 /**
- * The enforced transfer deadline in epoch ms: max(created + 120h, updated + 24h, rejected slip + 24h).
- * NaN when createdAt is missing or invalid; a missing updatedAt / rejectedAt simply adds no grace.
+ * The enforced transfer deadline in epoch ms:
+ *   max(created + 120h, updated + 24h, rejected slip + 24h, staff extension).
+ * NaN when createdAt is missing or invalid; a missing updatedAt / rejectedAt adds no grace, and a
+ * missing or invalid extension (paymentExtendedUntil) adds nothing. The extension is an absolute
+ * deadline, so it is compared as-is (no grace on top).
  */
 export function paymentDueMs(
   createdAtIso?: string | null,
   updatedAtIso?: string | null,
   slipRejectedAtIso?: string | null,
+  extendedUntilIso?: string | null,
 ): number {
   const created = parseMs(createdAtIso);
   if (!Number.isFinite(created)) return Number.NaN;
@@ -90,7 +96,15 @@ export function paymentDueMs(
   for (const t of [parseMs(updatedAtIso), parseMs(slipRejectedAtIso)]) {
     if (Number.isFinite(t)) due = Math.max(due, t + PAYMENT_GRACE_MS);
   }
+  const extended = parseMs(extendedUntilIso);
+  if (Number.isFinite(extended)) due = Math.max(due, extended);
   return due;
+}
+
+/** True when a staff extension exists and is still ahead of nowMs. */
+export function hasActivePaymentExtension(extendedUntilIso?: string | null, nowMs: number = Date.now()): boolean {
+  const t = parseMs(extendedUntilIso);
+  return Number.isFinite(t) && t > nowMs;
 }
 
 /** Formats a deadline (epoch ms) in Asia/Bangkok time with the time left before auto-expiry. */
@@ -154,29 +168,78 @@ export function describePaymentDeadline(createdAtIso?: string | null, nowMs: num
 /**
  * The deadline the server enforces for an unpaid seat, as far as the public response shows it:
  * 120h after registration, but never earlier than 24h after the last staff change to the
- * application (updatedAt, e.g. a restored seat). A slip rejected by staff adds a further 24h that
- * is not part of the public response, so for that case the real deadline can be later than shown
- * here, never earlier.
+ * application (updatedAt, e.g. a restored seat), nor earlier than a staff extension
+ * (paymentExtendedUntil, on the code and phone lookups). A slip rejected by staff adds a further
+ * 24h that is not part of the public response, so for that case the real deadline can be later
+ * than shown here, never earlier.
+ * The extension is the optional last argument so older (created, updated, nowMs) calls still work.
  */
 export function describeApplicantPaymentDeadline(
   createdAtIso?: string | null,
   updatedAtIso?: string | null,
   nowMs: number = Date.now(),
+  extendedUntilIso?: string | null,
 ): PaymentDeadlineInfo {
-  const due = paymentDueMs(createdAtIso, updatedAtIso);
+  const due = paymentDueMs(createdAtIso, updatedAtIso, null, extendedUntilIso);
   return Number.isFinite(due) ? describePaymentDue(due, nowMs) : describePaymentDeadline(null, nowMs);
 }
 
 /**
  * The full enforced deadline for staff, including the 24h grace after a rejected slip
- * (slipRejectedAtIso = the rejection time, or null when the latest slip is not REJECTED).
+ * (slipRejectedAtIso = the rejection time, or null when the latest slip is not REJECTED) and a
+ * staff extension (extendedUntilIso = paymentExtendedUntil).
+ * The extension is the optional last argument so older calls still work.
  */
 export function describeStaffPaymentDeadline(
   createdAtIso?: string | null,
   updatedAtIso?: string | null,
   slipRejectedAtIso?: string | null,
   nowMs: number = Date.now(),
+  extendedUntilIso?: string | null,
 ): PaymentDeadlineInfo {
-  const due = paymentDueMs(createdAtIso, updatedAtIso, slipRejectedAtIso);
+  const due = paymentDueMs(createdAtIso, updatedAtIso, slipRejectedAtIso, extendedUntilIso);
   return Number.isFinite(due) ? describePaymentDue(due, nowMs) : describePaymentDeadline(createdAtIso, nowMs);
+}
+
+/* ───────────────────── Staff deadline extension (/admin) ───────────────────── */
+
+/** The furthest the server lets staff push a deadline: now + 30 days (PATCH .../payment-deadline). */
+export const PAYMENT_EXTENSION_MAX_DAYS = 30;
+const DAY_MS = 24 * HOUR_MS;
+/** Asia/Bangkok is UTC+7 all year (no DST), so the offset is a constant. */
+const BANGKOK_OFFSET_MS = 7 * HOUR_MS;
+
+/**
+ * Epoch ms -> "YYYY-MM-DDTHH:mm" for <input type="datetime-local">, in Asia/Bangkok wall time
+ * whatever the browser's own timezone is. Seconds are dropped (floored to the minute).
+ */
+export function toBangkokLocalInput(ms: number): string {
+  if (!Number.isFinite(ms)) return '';
+  return new Date(Math.floor((ms + BANGKOK_OFFSET_MS) / 60_000) * 60_000).toISOString().slice(0, 16);
+}
+
+/**
+ * "YYYY-MM-DDTHH:mm" (seconds optional) read as Asia/Bangkok wall time -> RFC3339 with +07:00,
+ * e.g. "2026-12-03T18:30:00+07:00". null when the value is not a complete, real date-time.
+ */
+export function bangkokLocalInputToIso(value: string): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value.trim());
+  if (!m) return null;
+  const [, y, mo, d, h, mi, sec = '00'] = m;
+  const utc = Date.UTC(+y, +mo - 1, +d, +h, +mi, +sec);
+  const back = new Date(utc);
+  // Rejects 31 Feb, 25:00 and the like (Date.UTC would roll them over silently).
+  if (back.getUTCMonth() !== +mo - 1 || back.getUTCDate() !== +d || back.getUTCHours() !== +h || back.getUTCMinutes() !== +mi) {
+    return null;
+  }
+  return `${y}-${mo}-${d}T${h}:${mi}:${sec}+07:00`;
+}
+
+/**
+ * Quick "+N days" target: N days after the later of the current enforced deadline and now,
+ * capped at now + PAYMENT_EXTENSION_MAX_DAYS (the server rejects anything later).
+ */
+export function extensionTargetMs(currentDueMs: number, nowMs: number, days: number): number {
+  const base = Number.isFinite(currentDueMs) ? Math.max(currentDueMs, nowMs) : nowMs;
+  return Math.min(base + days * DAY_MS, nowMs + PAYMENT_EXTENSION_MAX_DAYS * DAY_MS);
 }

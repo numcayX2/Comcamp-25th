@@ -254,6 +254,7 @@ export function Receipt({
   const [appStatus, setAppStatus] = useState<ApplicationStatus | null>(null);
   const [createdAt, setCreatedAt] = useState<string>(() => new Date().toISOString());
   const [updatedAt, setUpdatedAt] = useState<string | undefined>(undefined);
+  const [extendedUntil, setExtendedUntil] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [synced, setSynced] = useState(false);
   const [notFound, setNotFound] = useState(false);
@@ -272,6 +273,7 @@ export function Receipt({
         setSlip(hasSlip(d) ? (d.slipStatus ?? 'PENDING') : null);
         if (d.createdAt) setCreatedAt(d.createdAt);
         setUpdatedAt(d.updatedAt);
+        setExtendedUntil(d.paymentExtendedUntil ?? null);
       })
       .catch((err) => {
         if (!alive) return;
@@ -291,7 +293,7 @@ export function Receipt({
 
   // A slip waiting for review or approved (or a confirmed seat) blocks self-withdrawal: the server answers 409.
   const slipLocksWithdraw = slip === 'PENDING' || slip === 'APPROVED' || appStatus === 'CONFIRMED';
-  const deadline = describeApplicantPaymentDeadline(createdAt, updatedAt, nowMs);
+  const deadline = describeApplicantPaymentDeadline(createdAt, updatedAt, nowMs, extendedUntil);
 
   useEffect(() => {
     if (slipLocksWithdraw) return;

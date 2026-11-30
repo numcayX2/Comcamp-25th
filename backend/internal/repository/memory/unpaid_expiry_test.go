@@ -28,8 +28,10 @@ func TestMemoryExpireOverdueUnpaid_HonoursBothCutoffs(t *testing.T) {
 		updated    time.Time
 		slip       domain.PaymentStatus
 		slipAt     time.Time
+		extended   *time.Time
 		wantExpire bool
 	}
+	at := func(t time.Time) *time.Time { return &t }
 	cases := []tc{
 		{name: "created at createdCutoff", status: domain.StatusPassed, created: createdCutoff, updated: createdCutoff, wantExpire: true},
 		{name: "created 1m after createdCutoff", status: domain.StatusPassed, created: createdCutoff.Add(time.Minute), updated: createdCutoff.Add(time.Minute), wantExpire: false},
@@ -40,6 +42,12 @@ func TestMemoryExpireOverdueUnpaid_HonoursBothCutoffs(t *testing.T) {
 		{name: "PENDING slip", status: domain.StatusPassed, created: now.Add(-130 * time.Hour), updated: now.Add(-130 * time.Hour), slip: domain.PaymentPending, slipAt: now.Add(-129 * time.Hour), wantExpire: false},
 		{name: "APPROVED slip", status: domain.StatusPassed, created: now.Add(-130 * time.Hour), updated: now.Add(-130 * time.Hour), slip: domain.PaymentApproved, slipAt: now.Add(-129 * time.Hour), wantExpire: false},
 		{name: "CONFIRMED", status: domain.StatusConfirmed, created: now.Add(-130 * time.Hour), updated: now.Add(-130 * time.Hour), wantExpire: false},
+		// A staff-granted extension (migration 000021) holds the seat until it passes, even though
+		// created + 120h and updated + 24h are both long gone.
+		{name: "extension 1h after now", status: domain.StatusPassed, created: now.Add(-130 * time.Hour), updated: now.Add(-130 * time.Hour), extended: at(now.Add(time.Hour)), wantExpire: false},
+		{name: "extension at now", status: domain.StatusPassed, created: now.Add(-130 * time.Hour), updated: now.Add(-130 * time.Hour), extended: at(now), wantExpire: true},
+		{name: "extension 1h before now", status: domain.StatusPassed, created: now.Add(-130 * time.Hour), updated: now.Add(-130 * time.Hour), extended: at(now.Add(-time.Hour)), wantExpire: true},
+		{name: "extension does not shorten the 120h window", status: domain.StatusPassed, created: createdCutoff.Add(time.Minute), updated: createdCutoff.Add(time.Minute), extended: at(now.Add(-time.Hour)), wantExpire: false},
 	}
 
 	byNo := map[string]tc{}
@@ -58,10 +66,15 @@ func TestMemoryExpireOverdueUnpaid_HonoursBothCutoffs(t *testing.T) {
 		if err := apps.SetTimestampsForTest(a.ID, c.created, c.updated); err != nil {
 			t.Fatal(err)
 		}
+		if c.extended != nil {
+			if err := apps.SetPaymentExtension(ctx, a.ID, c.extended, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
 		byNo[a.ApplicationNo] = c
 	}
 
-	expired, err := apps.ExpireOverdueUnpaid(ctx, createdCutoff, graceCutoff, "test")
+	expired, err := apps.ExpireOverdueUnpaid(ctx, createdCutoff, graceCutoff, now, "test")
 	if err != nil {
 		t.Fatal(err)
 	}

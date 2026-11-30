@@ -164,6 +164,9 @@ type ApplicationResponse struct {
 	VerifiedAt      *string `json:"verifiedAt,omitempty"`
 	CreatedAt       string  `json:"createdAt"`
 	UpdatedAt       string  `json:"updatedAt,omitempty"`
+	// PaymentExtendedUntil (RFC3339) is the later payment deadline staff granted, when there is one.
+	// Not personal data: /status needs it to count down to the right deadline.
+	PaymentExtendedUntil *string `json:"paymentExtendedUntil,omitempty"`
 }
 
 type ApplicantService struct {
@@ -204,7 +207,8 @@ const (
 	// UnpaidGraceWindow is the minimum 24h window granted after updated_at or a slip rejection
 	// so applicants rejected or restored late in (or after) the 5-day window are not re-expired
 	// before they can re-upload. The enforced deadline is
-	// max(created + UnpaidExpiryWindow, updated_at + UnpaidGraceWindow, latest REJECTED slip + UnpaidGraceWindow).
+	// max(created + UnpaidExpiryWindow, updated_at + UnpaidGraceWindow, latest REJECTED slip + UnpaidGraceWindow,
+	// payment_extended_until), the last one only when staff granted an extension.
 	UnpaidGraceWindow = 24 * time.Hour
 	// UnpaidExpiryReason is recorded in applicant_status_logs and audit_logs when auto-expired.
 	UnpaidExpiryReason = "ตัดสิทธิ์อัตโนมัติเนื่องจากไม่ชำระเงินและแนบสลิปภายใน 5 วัน (120 ชั่วโมง) หลังสมัคร"
@@ -397,7 +401,7 @@ func (s *ApplicantService) ExpireOverdueUnpaid(ctx context.Context, now time.Tim
 		}
 		return nil, nil
 	}
-	expired, err := s.appRepo.ExpireOverdueUnpaid(ctx, utcNow.Add(-UnpaidExpiryWindow), utcNow.Add(-UnpaidGraceWindow), UnpaidExpiryReason)
+	expired, err := s.appRepo.ExpireOverdueUnpaid(ctx, utcNow.Add(-UnpaidExpiryWindow), utcNow.Add(-UnpaidGraceWindow), utcNow, UnpaidExpiryReason)
 	if len(expired) > 0 {
 		s.notifySeatChange()
 	}
@@ -825,6 +829,8 @@ type PhoneLookupResponse struct {
 	SlipStatus *domain.PaymentStatus    `json:"slipStatus,omitempty"`
 	CreatedAt  string                   `json:"createdAt"`
 	UpdatedAt  string                   `json:"updatedAt,omitempty"`
+	// PaymentExtendedUntil (RFC3339) is the staff-granted payment deadline, when there is one.
+	PaymentExtendedUntil *string `json:"paymentExtendedUntil,omitempty"`
 }
 
 // StatusLookup is the answer of QueryStatus: exactly one of ByCode and ByPhone is set.
@@ -1408,19 +1414,20 @@ func (s *ApplicantService) baseResponse(a *domain.Applicant) *ApplicationRespons
 		fullName += " " + a.LastName
 	}
 	return &ApplicationResponse{
-		ID:                  a.ApplicationNo,
-		FullName:            fullName,
-		Nickname:            a.Nickname,
-		Phone:               a.Phone,
-		Email:               a.Email,
-		School:              a.School,
-		Grade:               a.Grade,
-		ShirtSize:           a.ShirtSize,
-		Province:            a.Province,
-		Status:              a.Status,
-		AttendanceConfirmed: a.AttendanceConfirmed,
-		CreatedAt:           a.CreatedAt.Format(time.RFC3339),
-		UpdatedAt:           a.UpdatedAt.Format(time.RFC3339),
+		ID:                   a.ApplicationNo,
+		FullName:             fullName,
+		Nickname:             a.Nickname,
+		Phone:                a.Phone,
+		Email:                a.Email,
+		School:               a.School,
+		Grade:                a.Grade,
+		ShirtSize:            a.ShirtSize,
+		Province:             a.Province,
+		Status:               a.Status,
+		AttendanceConfirmed:  a.AttendanceConfirmed,
+		CreatedAt:            a.CreatedAt.Format(time.RFC3339),
+		UpdatedAt:            a.UpdatedAt.Format(time.RFC3339),
+		PaymentExtendedUntil: formatOptionalTime(a.PaymentExtendedUntil),
 	}
 }
 
@@ -1452,6 +1459,8 @@ func (s *ApplicantService) toPhoneLookup(ctx context.Context, a *domain.Applican
 		Status:       a.Status,
 		CreatedAt:    a.CreatedAt.Format(time.RFC3339),
 		UpdatedAt:    a.UpdatedAt.Format(time.RFC3339),
+
+		PaymentExtendedUntil: formatOptionalTime(a.PaymentExtendedUntil),
 	}
 	if p, _ := s.latestPayment(ctx, a.ID); p != nil {
 		res.HasSlip = true
