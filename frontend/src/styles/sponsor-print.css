@@ -122,10 +122,6 @@
   padding-left: 12mm;
 }
 
-.sponsor-sheet__row--sub {
-  padding-left: 19mm;
-}
-
 .sponsor-sheet__nw {
   flex: none;
   white-space: nowrap;

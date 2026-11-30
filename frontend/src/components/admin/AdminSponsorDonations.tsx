@@ -599,7 +599,13 @@ export function AdminSponsorDonations({ token, canEdit, onAuthError, prefill }: 
           fromInquiryId !== null && input.kind === 'money' ? { ...input, fromInquiryId } : input,
         );
         setItems((prev) => [created, ...(prev ?? [])]);
-        setNotice({ kind: 'ok', text: `บันทึกรายการบริจาคของ “${created.donorName}” แล้ว พิมพ์ฟอร์มให้ผู้บริจาคเซ็นได้จากรายการด้านล่าง` });
+        setNotice({
+          kind: 'ok',
+          text:
+            created.kind === 'money'
+              ? `บันทึกรายการบริจาคของ “${created.donorName}” แล้ว พิมพ์ฟอร์มให้ผู้บริจาคเซ็นได้จากรายการด้านล่าง`
+              : `บันทึกรายการบริจาคของ “${created.donorName}” แล้ว`,
+        });
         closeForm(false);
         bumpSave();
         focusLater(`donation-print-${created.id}`, 'donation-add-button');
@@ -726,6 +732,7 @@ export function AdminSponsorDonations({ token, canEdit, onAuthError, prefill }: 
 
   function onPrint(d: SponsorDonation | null) {
     if (printing !== undefined) return;
+    if (d !== null && d.kind !== 'money') return;
     setPrinting(d);
   }
 
@@ -1269,9 +1276,9 @@ export function AdminSponsorDonations({ token, canEdit, onAuthError, prefill }: 
       </div>
 
       <p className="max-w-[72ch] text-xs leading-6" style={{ color: INK_3 }}>
-        ขั้นตอน: บันทึกรายการ → พิมพ์ฟอร์มให้ผู้บริจาคเซ็น (บริจาคเงิน: หากกรอกเลขผู้เสียภาษีและที่อยู่ไว้จะพิมพ์ลงฟอร์มให้อัตโนมัติ
-        ถ้าเว้นว่างจะเว้นบรรทัดให้เขียนเอง · สิ่งของ: ฟอร์มไม่มีช่องเลขผู้เสียภาษี เพราะนำไปลดหย่อนภาษีไม่ได้) →
-        อัปโหลดฟอร์มที่เซ็นแล้วและสลิปโอน → ส่งคณะแล้วกด “ส่งคณะแล้ว”
+        ขั้นตอน: บันทึกรายการ → บริจาคเงิน: พิมพ์ฟอร์มให้ผู้บริจาคเซ็น (หากกรอกเลขผู้เสียภาษีและที่อยู่ไว้จะพิมพ์ลงฟอร์มให้อัตโนมัติ
+        ถ้าเว้นว่างจะเว้นบรรทัดให้เขียนเอง) → อัปโหลดฟอร์มที่เซ็นแล้วและสลิปโอน → ส่งคณะแล้วกด “ส่งคณะแล้ว”
+        (สิ่งของ: นำไปลดหย่อนภาษีไม่ได้ จึงไม่ต้องใช้แบบฟอร์มบริจาค)
       </p>
 
       {loadError && (
@@ -1400,19 +1407,21 @@ export function AdminSponsorDonations({ token, canEdit, onAuthError, prefill }: 
                       <Pencil aria-hidden="true" size={16} strokeWidth={1.5} />
                       แก้ไข
                     </button>
-                    <button
-                      id={`donation-print-${d.id}`}
-                      type="button"
-                      disabled={printing !== undefined}
-                      aria-busy={printing === d || undefined}
-                      aria-label={`พิมพ์ฟอร์มของ ${d.donorName}`}
-                      onClick={() => onPrint(d)}
-                      className={`${PILL_GHOST} gap-1.5`}
-                      style={{ borderColor: RULE, color: INK }}
-                    >
-                      <Printer aria-hidden="true" size={16} strokeWidth={1.5} />
-                      {printing === d ? 'กำลังเปิดหน้าพิมพ์…' : 'พิมพ์ฟอร์ม'}
-                    </button>
+                    {d.kind === 'money' && (
+                      <button
+                        id={`donation-print-${d.id}`}
+                        type="button"
+                        disabled={printing !== undefined}
+                        aria-busy={printing === d || undefined}
+                        aria-label={`พิมพ์ฟอร์มของ ${d.donorName}`}
+                        onClick={() => onPrint(d)}
+                        className={`${PILL_GHOST} gap-1.5`}
+                        style={{ borderColor: RULE, color: INK }}
+                      >
+                        <Printer aria-hidden="true" size={16} strokeWidth={1.5} />
+                        {printing === d ? 'กำลังเปิดหน้าพิมพ์…' : 'พิมพ์ฟอร์ม'}
+                      </button>
+                    )}
                     <StatefulButton
                       type="button"
                       disabled={busy}

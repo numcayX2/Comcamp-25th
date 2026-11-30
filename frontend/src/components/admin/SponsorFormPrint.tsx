@@ -7,9 +7,9 @@ import { formatAmount, formatPhone } from './sponsor-ui';
 import '../../styles/sponsor-print.css';
 
 /**
- * The donation fields printed on the faculty form. On a money form, taxId and structured address
+ * The donation fields printed on the faculty money-donation form. Tax ID and structured address
  * are printed when present and left blank for handwriting when empty (same for a blank form).
- * A goods donation cannot be claimed as a tax deduction, so its form omits the tax ID line.
+ * Goods donations cannot be claimed as a tax deduction and do not use this form.
  */
 export type PrintableDonation = Pick<
   SponsorDonation,
@@ -18,7 +18,6 @@ export type PrintableDonation = Pick<
   | 'phone'
   | 'kind'
   | 'amount'
-  | 'goodsDescription'
   | 'donatedOn'
   | 'taxId'
   | 'addressLine'
@@ -71,10 +70,10 @@ function Box({ checked }: { checked: boolean }) {
 }
 
 /**
- * Prints the faculty donation form ("แบบฟอร์มบริจาคเงินหรือสิ่งของ…") on one A4 page, pre-filled
- * from a donation record or blank. Mount it to print: it portals the sheet into <body>, waits for
- * the header image and fonts, shrinks the type if the record would overflow the page, flags <html>
- * so print CSS hides the app, calls window.print() and cleans up on `afterprint`.
+ * Prints the faculty money-donation form ("แบบฟอร์มบริจาคเงินเพื่อสนับสนุน…") on one A4 page,
+ * pre-filled from a money donation record or blank. Mount it to print: it portals the sheet into
+ * <body>, waits for the header image and fonts, shrinks the type if the record would overflow the
+ * page, flags <html> so print CSS hides the app, calls window.print() and cleans up on `afterprint`.
  */
 export function SponsorFormPrint({ donation, onDone }: Props) {
   const imgRef = useRef<HTMLImageElement | null>(null);
@@ -132,12 +131,10 @@ export function SponsorFormPrint({ donation, onDone }: Props) {
 
   const d = donation;
   const isMoney = d?.kind === 'money';
-  const isGoods = d?.kind === 'goods';
   const amount = d?.amount ?? '';
   const moneyAmount = isMoney && amount ? formatAmount(amount) : '';
-  const goodsValue = isGoods && amount ? formatAmount(amount) : '';
   const dateText = d ? formatThaiLongDate(d.donatedOn) : '';
-  const addressText = d ? (isMoney ? formatThaiAddress(d) || d.address : d.address) : '';
+  const addressText = d ? formatThaiAddress(d) || d.address : '';
   const taxIdText = isMoney && d?.taxId ? formatThaiTaxId(d.taxId) : '';
 
   return createPortal(
@@ -153,7 +150,7 @@ export function SponsorFormPrint({ donation, onDone }: Props) {
           alt=""
         />
         <div className="sponsor-sheet__title">
-          <span>แบบฟอร์มบริจาคเงินหรือสิ่งของเพื่อสนับสนุน</span>
+          <span>แบบฟอร์มบริจาคเงินเพื่อสนับสนุน</span>
           <span>การดำเนินงานของหลักสูตรวิทยาศาสตรบัณฑิต</span>
           <span>สาขาวิชาวิทยาการคอมพิวเตอร์ คณะวิทยาศาสตร์ มหาวิทยาลัยแม่โจ้</span>
         </div>
@@ -164,7 +161,7 @@ export function SponsorFormPrint({ donation, onDone }: Props) {
 
         <p className="sponsor-sheet__line">
           <span className="sponsor-sheet__label">เรื่อง</span>
-          ขอบริจาคเงินหรือสิ่งของเพื่อสนับสนุนการดำเนินงานของหลักสูตรฯ สาขาวิชาวิทยาการคอมพิวเตอร์
+          ขอบริจาคเงินเพื่อสนับสนุนการดำเนินงานของหลักสูตรฯ สาขาวิชาวิทยาการคอมพิวเตอร์
         </p>
         <p className="sponsor-sheet__line">
           <span className="sponsor-sheet__label">เรียน</span>
@@ -184,12 +181,10 @@ export function SponsorFormPrint({ donation, onDone }: Props) {
             <span className="sponsor-sheet__nw">หมายเลขโทรศัพท์มือถือ</span>
             <Fill value={d?.phone ? formatPhone(d.phone) : undefined} min={14} />
           </p>
-          {!isGoods && (
-            <p className="sponsor-sheet__row">
-              <span className="sponsor-sheet__nw">เลขประจำตัวผู้เสียภาษี/เลขบัตรประชาชน</span>
-              <Rule value={taxIdText} mono={Boolean(taxIdText)} />
-            </p>
-          )}
+          <p className="sponsor-sheet__row">
+            <span className="sponsor-sheet__nw">เลขประจำตัวผู้เสียภาษี/เลขบัตรประชาชน</span>
+            <Rule value={taxIdText} mono={Boolean(taxIdText)} />
+          </p>
         </div>
 
         <p className="sponsor-sheet__para">
@@ -202,17 +197,6 @@ export function SponsorFormPrint({ donation, onDone }: Props) {
           <Fill value={moneyAmount} min={7} />
           <span className="sponsor-sheet__nw">บาท (ตัวอักษร)</span>
           <Rule value={moneyAmount ? bahtText(amount) : ''} />
-        </p>
-        <p className="sponsor-sheet__row sponsor-sheet__row--choice">
-          <Box checked={isGoods} />
-          <span className="sponsor-sheet__nw">สิ่งของ ได้แก่</span>
-          <Rule value={isGoods ? d?.goodsDescription : ''} />
-        </p>
-        <p className="sponsor-sheet__row sponsor-sheet__row--sub">
-          <span className="sponsor-sheet__nw">มูลค่าโดยประมาณ</span>
-          <Fill value={goodsValue} min={7} />
-          <span className="sponsor-sheet__nw">บาท (ตัวอักษร)</span>
-          <Rule value={goodsValue ? bahtText(amount) : ''} />
         </p>
 
         <div className="sponsor-sheet__sign">
