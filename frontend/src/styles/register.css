@@ -434,12 +434,12 @@ html[data-theme="dark"] .rw .rw-input::placeholder { opacity: 0.7; }
 .rw-chips {
   position: relative; /* offsetParent for the sliding pill */
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr)); /* 7 sizes: 4 + 3 */
   gap: 10px;
   margin-top: 10px;
 }
 @media (min-width: 560px) {
-  .rw-chips { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+  .rw-chips { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
 }
 /* The selected pill: one element that GSAP slides between chips (SizeChips.tsx). Hidden until JS places it. */
 .rw-chips__thumb {
