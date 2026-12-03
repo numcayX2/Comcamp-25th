@@ -103,8 +103,9 @@ func normalizeFacebookURL(raw string) (string, error) {
 	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
 		host, tail = rest[:i], rest[i:]
 	}
-	// User info ("a@") and ports (":443") never match the set.
-	if !facebookHosts[strings.ToLower(host)] {
+	// User info ("a@") and ports (":443") never match the set. Only ASCII letters are folded, so a
+	// look-alike such as the Kelvin sign (which strings.ToLower maps to "k") is refused.
+	if !facebookHosts[asciiLower(host)] {
 		return "", errFacebookURL
 	}
 	if i := strings.IndexByte(tail, '#'); i >= 0 {
@@ -123,7 +124,7 @@ func normalizeFacebookURL(raw string) (string, error) {
 
 	var out string
 	switch {
-	case len(segs) == 1 && strings.EqualFold(segs[0], "profile.php"):
+	case len(segs) == 1 && asciiLower(segs[0]) == "profile.php":
 		id := facebookQueryID(query)
 		if !facebookIDRe.MatchString(id) {
 			return "", errFacebookURL
@@ -134,12 +135,12 @@ func normalizeFacebookURL(raw string) (string, error) {
 			return "", errFacebookURL
 		}
 		out = "/" + segs[0]
-	case len(segs) == 2 && strings.EqualFold(segs[0], "share"):
+	case len(segs) == 2 && asciiLower(segs[0]) == "share":
 		if !facebookTokenRe.MatchString(segs[1]) {
 			return "", errFacebookURL
 		}
 		out = "/share/" + segs[1] + "/"
-	case len(segs) == 3 && strings.EqualFold(segs[0], "people"):
+	case len(segs) == 3 && asciiLower(segs[0]) == "people":
 		name, ok := facebookPeopleName(segs[1])
 		if !ok || !facebookIDRe.MatchString(segs[2]) {
 			return "", errFacebookURL
@@ -156,10 +157,23 @@ func normalizeFacebookURL(raw string) (string, error) {
 	return full, nil
 }
 
+// asciiLower lowercases A–Z only. Unicode case mapping would let "ſ" (long s) match "s" in
+// strings.EqualFold and the Kelvin sign become "k", and JavaScript's toLowerCase differs from Go's
+// on characters such as "İ"; ASCII-only folding keeps the two validators identical.
+func asciiLower(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if 'A' <= c && c <= 'Z' {
+			b[i] = c + ('a' - 'A')
+		}
+	}
+	return string(b)
+}
+
 // isFacebookUsername accepts a vanity name: letters, digits, ".", "_" and "-" with at least one
 // letter or digit, not a reserved Facebook page and not a *.php script.
 func isFacebookUsername(seg string) bool {
-	lower := strings.ToLower(seg)
+	lower := asciiLower(seg)
 	return facebookUsernameRe.MatchString(seg) && facebookAlnumRe.MatchString(seg) &&
 		!facebookReservedPaths[lower] && !strings.HasSuffix(lower, ".php")
 }

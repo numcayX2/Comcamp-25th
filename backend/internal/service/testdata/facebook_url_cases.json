@@ -92,7 +92,12 @@
     { "in": "https://facebook.com/people/Som%2Fchai/100089999999999", "error": true },
     { "in": "https://facebook.com/people/%E0%B8/100089999999999", "error": true },
     { "in": "https://facebook.com/people/%ZZ/100089999999999", "error": true },
-    { "in": "https://facebook.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "error": true }
+    { "in": "https://facebook.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "error": true },
+    { "in": "\u0085facebook.com/somchai\u3000", "out": "https://www.facebook.com/somchai" },
+    { "in": "faceboo\u212a.com/somchai", "error": true },
+    { "in": "facebook.com/\u017fhare/AbCdEfGhJ", "error": true },
+    { "in": "facebook.com/prof\u0130le.php?id=4", "error": true },
+    { "in": "facebook.com/PE\u212aPLE/x/1", "error": true }
   ],
   "name": [
     { "in": "", "out": "" },
