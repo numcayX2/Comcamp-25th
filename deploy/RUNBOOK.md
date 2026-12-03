@@ -85,7 +85,7 @@ chmod +x deploy/postgres-init/01-run-up-migrations.sh
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
 
-ตรวจสอบสถานะ Healthcheck และ Log การรัน Migration (`000001`–`000021`):
+ตรวจสอบสถานะ Healthcheck และ Log การรัน Migration (`000001`–`000022`):
 
 ```bash
 docker compose -f docker-compose.prod.yml --env-file .env.prod ps
@@ -291,7 +291,7 @@ curl -sS -o /dev/null -w "%{http_code}\n" http://127.0.0.1:${EDGE_HTTP_PORT:-808
 > ```
 > ถ้า `nginx -t` ไม่ผ่าน ห้ามสร้าง `edge-proxy` ใหม่ (container เดิมยังทำงานต่อด้วย config เก่า)
 
-> **ถ้าการอัปเดตมี Migration ใหม่ (เช่น `000011`, `000013`, `000014`, `000015`, `000016`, `000017`, `000018`, `000019`, `000020`, `000021`) ห้ามใช้คำสั่งด้านบนตรงๆ** ให้ทำตามบล็อกของ migration นั้นด้านล่าง เพราะ `docker-entrypoint-initdb.d` ไม่รัน Migration บน Volume ที่มีข้อมูลอยู่แล้ว
+> **ถ้าการอัปเดตมี Migration ใหม่ (เช่น `000011`, `000013`, `000014`, `000015`, `000016`, `000017`, `000018`, `000019`, `000020`, `000021`, `000022`) ห้ามใช้คำสั่งด้านบนตรงๆ** ให้ทำตามบล็อกของ migration นั้นด้านล่าง เพราะ `docker-entrypoint-initdb.d` ไม่รัน Migration บน Volume ที่มีข้อมูลอยู่แล้ว
 
 ### Phase 5 deploy (migration `000011`)
 
@@ -667,6 +667,53 @@ curl -fsS http://127.0.0.1:6000/api/health
 - หลัง deploy: `/admin#applications` → เปิดรายละเอียดใบที่ `รอชำระเงิน` → `กำหนดชำระเงิน` → กด `+1 วัน` แล้ว `บันทึกกำหนดชำระใหม่` → ค้นใบนั้นด้วยรหัสที่ `/status` ตัวนับต้องเพิ่มขึ้นตาม แล้วกด `ยกเลิกการขยายเวลา` คืนค่าเดิม (ถ้าเป็นใบทดสอบ)
 - **Build ใหม่บน Schema เก่า:** ทุก endpoint ที่โหลดใบสมัคร (สมัคร, `/status`, `/admin`) ตอบ `500` — แก้โดยรันข้อ 2 ทันที
 - **ย้อนกลับ:** deploy backend รุ่นก่อนหน้าก่อน แล้วจึงรัน `000021_payment_extension.down.sql` — เวลาที่ขยายไว้หายทั้งหมด ใบที่เลย 120 ชม. + grace แล้วจะถูกตัดสิทธิ์ในรอบถัดไป: **ก่อนย้อนกลับให้ไล่ดูใบที่มี `payment_extended_until` และต่อเวลาด้วยวิธีแก้ข้อมูลใน `/admin` (ได้ 24 ชม. ต่อครั้ง) แทน**
+
+### Migration `000022` (ตารางไซส์เสื้อใหม่ S–4XL)
+
+`000022_shirt_size_chart_v2.up.sql` เปลี่ยนตารางไซส์เป็นตารางที่โรงงานผลิตจริง (S–4XL, 7 ไซส์) ป้ายเดิมทุกไซส์ได้เสื้อรอบอกเล็กลง 2–4 นิ้ว จึง**ย้ายไซส์ของทุกใบตามรอบอก** (`SSS→S`, `SS→S`, `S→M`, `M→L`, `L→XL`, `XL→2XL`, `2XL→3XL`, `3XL→4XL`, `4XL→4XL`, `XS→S`) เก็บป้ายเดิมไว้ในคอลัมน์ใหม่ `applicants.shirt_size_legacy` และเปลี่ยน CHECK เหลือ 7 ไซส์ — `/status` บอกน้องว่าไซส์ถูกปรับ, `/admin#logistics` แสดงรายชื่อที่ต้องติดต่อ (SSS, SS, 4XL ซึ่งรอบอกไม่ตรง) ไม่มีอีเมลอัตโนมัติ; รันซ้ำได้โดยไม่ย้ายซ้ำ (ย้ายเฉพาะตอนที่ยังไม่มีคอลัมน์)
+
+**ห้ามรันขณะ backend เดิมรับสมัครอยู่:** backend รุ่นก่อนเขียนไซส์ตามตารางเก่า ใบที่เข้ามาหลังรัน migration แต่ก่อน backend ใหม่ขึ้นจะได้ป้ายผิดความหมาย (หรือ `500` ถ้าเป็น SSS/SS) จึงต้องปิดรับฉุกเฉินระหว่างสลับ
+
+```bash
+cd ~/comcamp25
+git pull --ff-only origin main
+set -a; . ./.env.prod; set +a
+C="docker compose -f docker-compose.prod.yml --env-file .env.prod"
+B="$HOME/cc25-backups/db"
+
+# 0. ดูว่ามีใครเลือกไซส์ไหนบ้าง (เก็บผลไว้เทียบ; XS ไม่ควรมี — ถ้ามีจะถูกย้ายเป็น S โดยไม่มีข้อความแจ้ง)
+$C exec db psql -U "$DB_USER" -d "$DB_NAME" -Atc "select shirt_size, count(*) from applicants group by 1 order by 1"
+
+# 1. สำรองฐานข้อมูลก่อนเสมอ — ถ้าคำสั่งใดล้มเหลว ห้ามไปข้อ 2
+mkdir -p "$B"
+F="$B/cc25_db_pre000022_$(date +%Y%m%d_%H%M%S).dump"
+$C exec -T db pg_dump -U "$DB_USER" -d "$DB_NAME" -F c > "$F"
+chmod 600 "$F"; ls -l "$F"
+$C exec -T db pg_restore -l < "$F" | head
+
+# 2. เปิด "ปิดรับสมัครฉุกเฉิน" ที่ /admin#settings แล้วยืนยันว่า /register ขึ้นว่าปิดรับ
+#    (และบอกพี่ค่ายทุกคนว่าอย่าแก้ไซส์เสื้อใน /admin ระหว่างนี้)
+
+# 3. Build image ใหม่ล่วงหน้า ขณะของเดิมยังทำงาน
+$C build backend frontend
+
+# 4. รัน 000022 up
+$C exec -T db psql -v ON_ERROR_STOP=1 -U "$DB_USER" -d "$DB_NAME" < backend/migrations/000022_shirt_size_chart_v2.up.sql
+
+# 5. เปิด backend + frontend ตัวใหม่ทันที
+$C up -d backend frontend
+curl -fsS http://127.0.0.1:6000/api/health
+
+# 6. ตรวจ: ทุกแถวต้องมีป้ายใหม่ตาม mapping และ legacy = ป้ายเดิม
+$C exec db psql -U "$DB_USER" -d "$DB_NAME" -Atc "select coalesce(shirt_size_legacy, '-'), shirt_size, count(*) from applicants group by 1, 2 order by 1"
+```
+
+7. ค้นใบหนึ่งด้วยรหัสที่ `/status` ต้องเห็นข้อความ "ระบบเปลี่ยนไซส์ของน้องจาก … เป็น …" และ `/admin#logistics` มีการ์ด `ต้องติดต่อเรื่องไซส์เสื้อ` (ถ้ามีใบ SSS/SS/4XL)
+8. ปิด "ปิดรับสมัครฉุกเฉิน" ที่ `/admin#settings` แล้วเปิด `/register` Step 03 ต้องเห็นชิป 7 ไซส์ S–4XL
+
+- หลังพี่ค่ายโทรยืนยันกับน้องแล้ว: `/admin#applications` → แก้ไขข้อมูล → เลือกไซส์ที่ตกลง หรือติ๊ก `ยืนยันไซส์กับน้องแล้ว` → บันทึก (ล้างไซส์เดิม; น้องหายจากรายชื่อที่ต้องติดต่อ และ `/status` ไม่แสดงข้อความอีก)
+- **Build ใหม่บน Schema เก่า:** ทุก endpoint ที่โหลดใบสมัครตอบ `500` (ไม่มีคอลัมน์ `shirt_size_legacy`) — แก้โดยรันข้อ 4 ทันที
+- **ย้อนกลับ:** เปิดปิดรับฉุกเฉิน → deploy backend/frontend รุ่นก่อนหน้า → รัน `000022_shirt_size_chart_v2.down.sql` (คืนป้ายเดิมจาก `shirt_size_legacy` และ CHECK ของ `000009`) → ปิดปิดรับฉุกเฉิน; ใบที่สมัครหลัง `000022` คงป้ายใหม่ไว้ (จะถูกอ่านตามตารางเก่า) และไซส์ที่พี่ค่ายแก้หลัง `000022` ของใบที่ยังมีไซส์เดิมจะหาย — ถ้าจำเป็นให้กู้จากไฟล์สำรองข้อ 1 แทน
 
 ### แทนไฟล์ใบขออนุญาตผู้ปกครอง (`parent-consent.pdf`)
 
