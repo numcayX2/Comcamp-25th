@@ -2,36 +2,50 @@
 /**
  * HeroSection.astro — ComCamp #25 Hero Section
  *
- * Usage:
- *   <HeroSection />                      → Clean bold sans title (Swiss editorial)
- *   <HeroSection titleStyle="pixel" />   → Pixel / dot-matrix title (Figma draft)
+ * The hero title is the real logo, server-rendered as one inline SVG built from
+ * `lib/logo-glyphs.ts` (16 traced polygons in 11 character groups). It is in the
+ * HTML at first paint — the mosaic intro only enhances it (see scripts/intro/).
  */
 import '@fontsource/space-grotesk/700.css';
 import BookOpen from '@lucide/astro/icons/book-open';
 import { CAMP_FEE_TEXT, REGISTRATION_OPEN_AT, formatBangkokTime, formatThaiDateShort } from '../lib/camp-facts';
+import { LOGO, LOGO_CHARS } from '../lib/logo-glyphs';
 
 interface Props {
-  titleStyle?: 'sans' | 'pixel';
   registerHref?: string;
   statusHref?: string;
   guideHref?: string;
 }
 
 const {
-  titleStyle = 'sans',
   registerHref = '/register',
   statusHref = '/status',
   guideHref = '/guide',
 } = Astro.props;
 ---
 
-<section class="hero" id="sec-hero" data-title-style={titleStyle} aria-labelledby="hero-title">
+<section class="hero" id="sec-hero" aria-labelledby="hero-title">
   <div class="hero__grid">
     <div class="hero__copy">
       <p class="hero__eyebrow"><span>มหาวิทยาลัยแม่โจ้</span><i aria-hidden="true"></i></p>
 
       <h1 class="hero__title" id="hero-title" aria-label="Comcamp 25th">
-        <span>Comcamp</span> <span>25th</span>
+        <svg
+          class="hero__mark"
+          viewBox={`0 0 ${LOGO.w} ${LOGO.h}`}
+          role="img"
+          aria-hidden="true"
+          focusable="false"
+          preserveAspectRatio="xMinYMid meet"
+        >
+          {LOGO_CHARS.map((char, i) => (
+            <g class="glyph" data-i={i}>
+              {char.glyphs.map((gi) => (
+                <path d={LOGO.glyphs[gi].d} fill="currentColor" fill-rule="evenodd" />
+              ))}
+            </g>
+          ))}
+        </svg>
       </h1>
 
       <p class="hero__edition"><span>ComCamp #25</span> · <span>จัดค่าย 5–7 ก.พ. 2570</span></p>
@@ -201,41 +215,20 @@ const {
       });
     }
 
-    // 2) Hero title scramble + SplitText subtitle reveal (zero CLS, instant static under reduced motion)
+    // 2) SplitText subtitle reveal (zero CLS, instant static under reduced motion).
+    // The title is server-rendered SVG — nothing to scramble and nothing to pin.
     const reduceMQ = window.matchMedia?.('(prefers-reduced-motion: reduce)') ?? null;
     if (!reduceMQ?.matches) {
-      const title = document.getElementById('hero-title');
       const sub = section.querySelector<HTMLElement>('.hero__sub');
-      const spans = title ? Array.from(title.querySelectorAll('span')) : [];
-      const targets = spans.map((el) => el.textContent ?? '');
-      const GLYPHS = '01#@$%*+=<>[]/\\ABCDEFGHKMNPQRSTUVWXYZ25';
-      const DURATION_MS = 1450;
-      const STEP_MS = 38;
       const introAc = new AbortController();
 
-      let scrambleRaf = 0;
       let splitInstance: ReturnType<typeof SplitText.create> | null = null;
       let subTween: gsap.core.Tween | null = null;
       let veilMo: MutationObserver | null = null;
       let veilFallbackTimer = 0;
       let startDelayTimer = 0;
 
-      const randomGlyph = () => GLYPHS[(Math.random() * GLYPHS.length) | 0];
-
-      const releaseSpans = () => {
-        spans.forEach((el, i) => {
-          el.textContent = targets[i];
-          el.style.removeProperty('display');
-          el.style.removeProperty('width');
-        });
-      };
-
       const settleImmediately = () => {
-        if (scrambleRaf) {
-          cancelAnimationFrame(scrambleRaf);
-          scrambleRaf = 0;
-        }
-        releaseSpans();
         if (subTween) {
           subTween.kill();
           subTween = null;
@@ -244,71 +237,6 @@ const {
           splitInstance.revert();
           splitInstance = null;
         }
-      };
-
-      const startScramble = () => {
-        if (cancelled || reduceMQ?.matches || !title || title.dataset.scrambled === '1' || spans.length === 0) return;
-        title.dataset.scrambled = '1';
-
-        const totalChars = targets.reduce((acc, s) => acc + s.length, 0);
-        if (totalChars === 0) return;
-
-        // Scrambled glyphs are wider/narrower than the real letters; pin each word's box so
-        // "25th" does not jitter sideways (that movement was counted as layout shift).
-        spans.forEach((el) => {
-          const w = el.getBoundingClientRect().width;
-          if (w > 0) {
-            el.style.display = 'inline-block';
-            el.style.width = `${w}px`;
-          }
-        });
-
-        let t0 = 0;
-        let lastTick = 0;
-
-        const frame = (now: number) => {
-          scrambleRaf = 0;
-          if (cancelled || reduceMQ?.matches) {
-            releaseSpans();
-            return;
-          }
-          if (!t0) t0 = now;
-          const elapsed = Math.max(0, now - t0);
-          const progress = Math.min(1, elapsed / DURATION_MS);
-
-          if (progress >= 1) {
-            releaseSpans();
-            return;
-          }
-
-          if (!lastTick || now - lastTick >= STEP_MS) {
-            lastTick = now;
-            const eased = 1 - Math.pow(1 - progress, 2.2);
-            const lockedGlobal = Math.floor(eased * totalChars);
-
-            let offset = 0;
-            spans.forEach((el, sIdx) => {
-              const target = targets[sIdx];
-              let out = '';
-              for (let c = 0; c < target.length; c++) {
-                const ch = target[c];
-                if (ch === ' ') {
-                  out += ' ';
-                } else if (offset + c < lockedGlobal) {
-                  out += ch;
-                } else {
-                  out += randomGlyph();
-                }
-              }
-              el.textContent = out;
-              offset += target.length;
-            });
-          }
-
-          scrambleRaf = requestAnimationFrame(frame);
-        };
-
-        scrambleRaf = requestAnimationFrame(frame);
       };
 
       const startSubtitleReveal = () => {
@@ -351,12 +279,6 @@ const {
         });
       };
 
-      const startAll = (animateSub: boolean) => {
-        if (cancelled || reduceMQ?.matches) return;
-        startScramble();
-        if (animateSub) startSubtitleReveal();
-      };
-
       if (reduceMQ) {
         reduceMQ.addEventListener(
           'change',
@@ -375,11 +297,9 @@ const {
         !veil.classList.contains('is-done') &&
         !document.documentElement.classList.contains('veil-skip');
 
-      if (!veilActive) {
-        // Repeat visit / reduced motion / anchor jump: the veil is already gone,
-        // so a subtitle entrance would flash the text from hidden → visible.
-        startAll(false);
-      } else {
+      // Repeat visit / anchor jump: the veil is already gone, so a subtitle entrance
+      // would flash the text from hidden → visible. Leave it static.
+      if (veilActive) {
         let started = false;
         const trigger = () => {
           if (started || cancelled) return;
@@ -394,7 +314,7 @@ const {
           }
           startDelayTimer = window.setTimeout(() => {
             startDelayTimer = 0;
-            startAll(true);
+            startSubtitleReveal();
           }, 120);
         };
 
@@ -402,7 +322,9 @@ const {
           if (veil.classList.contains('is-done') || veil.hidden) trigger();
         });
         veilMo.observe(veil, { attributes: true, attributeFilter: ['class', 'hidden'] });
-        veilFallbackTimer = window.setTimeout(trigger, 1000);
+        // Safety net only (the mosaic intro runs ≈ 2.85 s and always sets `is-done`);
+        // this must outlast the longest intro or the reveal plays behind the curtain.
+        veilFallbackTimer = window.setTimeout(trigger, 3600);
       }
 
       cleanups.push(() => {

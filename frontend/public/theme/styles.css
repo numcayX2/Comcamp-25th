@@ -126,7 +126,6 @@ section{padding:clamp(64px,9vw,112px) 0}
   --hero-pad: clamp(1.25rem, 5vw, 5rem);
   --hero-font-sans: 'IBM Plex Sans Thai', system-ui, sans-serif;
   --hero-font-mono: 'IBM Plex Mono', ui-monospace, monospace;
-  --hero-font-pixel: 'Space Grotesk', 'IBM Plex Sans Thai', system-ui, sans-serif;
 }
 
 /* ---------- Tokens: Dark ---------- */
@@ -196,17 +195,17 @@ html[data-theme="dark"] {
 
 .hero__title {
   margin: 0;
-  font-family: var(--hero-font-sans);
-  font-weight: 700;
-  /* Full-width box so scramble glyph swaps re-centre the text, not the element. */
   width: 100%;
-  text-align: inherit;
-  /* Never re-wrap mid-scramble: a proportional glyph swap can push the line
-     past the container width, which would add/remove a whole line (CLS). */
-  white-space: nowrap;
-  font-size: clamp(2rem, min(8.5vw, 4.6vh), 3.25rem);
-  line-height: 0.95;
-  letter-spacing: -0.045em;
+  color: var(--hero-ink);
+}
+
+/* The mark is the real logo (server-rendered, lib/logo-glyphs.ts). The intrinsic
+   ratio reserves the box before CSS/JS runs, so the intro cannot shift layout. */
+.hero__mark {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1959 / 283;
 }
 
 .hero__sub {
@@ -361,23 +360,6 @@ html[data-reg-open="true"] .hero__cta:hover { border-color: var(--fern-600); bac
 .hero__explore:focus-visible {
   outline: 2px solid var(--hero-accent);
   outline-offset: 4px;
-}
-
-/* ---------- Title style toggle ----------
-   <HeroSection titleStyle="sans" />  → clean bold sans (default)
-   <HeroSection titleStyle="pixel" /> → dot-matrix / pixel                         */
-.hero[data-title-style="pixel"] .hero__title {
-  font-family: var(--hero-font-pixel);
-  font-weight: 700;
-  letter-spacing: 0;
-  line-height: 1.05;
-  font-size: clamp(2.25rem, 10vw, 3.6rem);
-  color: #000000;
-}
-
-html.dark .hero[data-title-style="pixel"] .hero__title,
-html[data-theme="dark"] .hero[data-title-style="pixel"] .hero__title {
-  color: var(--hero-ink);
 }
 
 /* ---------- Stage ---------- */
@@ -537,8 +519,6 @@ html[data-theme="dark"] .hero[data-title-style="pixel"] .hero__title {
 /* ---------- Tablet (768–1023): same stack, roomier ---------- */
 @media (min-width: 768px) and (max-width: 1023px) {
   .hero__sub { font-size: clamp(0.9rem, 1.6vh, 1.05rem); max-width: 26em; }
-  .hero__title { font-size: clamp(3rem, min(8vw, 6vh), 5rem); }
-  .hero[data-title-style="pixel"] .hero__title { font-size: clamp(2.85rem, min(7.2vw, 5.6vh), 4.5rem); }
   .hero__stage-wrap { max-height: clamp(200px, 34vh, 320px); }
 }
 
@@ -585,17 +565,6 @@ html[data-theme="dark"] .hero[data-title-style="pixel"] .hero__title {
     letter-spacing: 0;
   }
   .hero__eyebrow i { flex: 1; max-width: 16rem; height: 1px; background: var(--hero-line-strong); }
-
-  .hero__title {
-    font-size: clamp(3.75rem, min(7.5vw, 12vh), 8.5rem);
-    line-height: 0.88;
-    margin-left: -0.04em; /* optical alignment of the C */
-  }
-  .hero[data-title-style="sans"] .hero__title span { display: block; }
-  .hero[data-title-style="pixel"] .hero__title {
-    font-size: clamp(3.25rem, min(6vw, 9.5vh), 6.25rem);
-    line-height: 1;
-  }
 
   .hero__sub {
     font-size: clamp(0.875rem, 1.35vh, 1.025rem);
