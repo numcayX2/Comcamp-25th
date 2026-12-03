@@ -111,8 +111,8 @@ export function holdsSeat(status: ApplicationStatus): boolean {
   return status === 'PENDING' || status === 'PASSED' || status === 'RESERVE' || status === 'CONFIRMED';
 }
 
-/** Official IDO IDEA shirt sizes (strictly synced with register/model.ts & ErrInvalidShirtSize; backend keeps 'XS' only for legacy DB rows). */
-export type ShirtSize = 'SSS' | 'SS' | 'S' | 'M' | 'L' | 'XL' | '2XL' | '3XL' | '4XL';
+/** Factory chart v2 shirt sizes (2026-12-03, migration 000022; synced with lib/shirt-size.ts & ErrInvalidShirtSize). */
+export type ShirtSize = 'S' | 'M' | 'L' | 'XL' | '2XL' | '3XL' | '4XL';
 
 /**
  * "Where did you hear about the camp" answers, in form order. Mirrors backend referralCodes
@@ -265,6 +265,12 @@ export interface ApplicantRecord {
    * responses and on the public code lookup; never on /applications/public.
    */
   paymentExtendedUntil?: string | null;
+  /**
+   * Old-chart size migration 000022 moved this applicant from (`shirtSize` is the new-chart label
+   * with the same chest; see lib/shirt-size describeShirtResize). Absent once staff changed or
+   * confirmed the size. Code lookup and admin only; never on the phone lookup or the public list.
+   */
+  shirtSizeLegacy?: string;
   createdAt: string;
   updatedAt?: string;
 }
@@ -836,6 +842,8 @@ export interface AdminProfilePayload {
   /** Replaces the whole list when sent. */
   referralSources?: ReferralCode[];
   referralOther?: string;
+  /** Staff confirmed the current size with the applicant: clears `shirtSizeLegacy`. */
+  confirmShirtSize?: boolean;
   reason?: string;
 }
 

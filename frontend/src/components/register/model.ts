@@ -70,33 +70,8 @@ const TYPED_PREFIXES = ['นาย', 'นางสาว', 'นาง', 'น.ส
 /** Select value for "other"; the applicant then types their own level, which is what gets submitted. */
 export const GRADE_OTHER = 'อื่นๆ';
 export const GRADE_OTHER_MAX = 20; // grade column is VARCHAR(20)
-export const SHIRT_SIZES: ShirtSize[] = ['SSS', 'SS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL'];
-
-/** Official IDO IDEA T-shirt chest circumference (A, inches). */
-export const SIZE_CHEST: Record<ShirtSize, number> = {
-  SSS: 30,
-  SS: 32,
-  S: 36,
-  M: 40,
-  L: 44,
-  XL: 48,
-  '2XL': 52,
-  '3XL': 56,
-  '4XL': 60,
-};
-
-/** Official IDO IDEA T-shirt length (B, inches). */
-export const SIZE_LENGTH: Record<ShirtSize, number> = {
-  SSS: 25,
-  SS: 26,
-  S: 27,
-  M: 28,
-  L: 29,
-  XL: 30,
-  '2XL': 32,
-  '3XL': 33,
-  '4XL': 34,
-};
+// Shirt chart (factory chart v2, 2026-12-03) lives in lib/shirt-size so node:test can load it.
+export { SHIRT_SIZES, SIZE_CHEST, SIZE_LENGTH } from '../../lib/shirt-size';
 
 export const DIETARY_QUICK_OPTIONS = [
   'ไม่ทานหมู',
