@@ -13,6 +13,12 @@ import {
   type ShirtSize,
 } from '../../lib/api';
 import { canonicalProvince } from '../../lib/provinces';
+import {
+  facebookNameError,
+  facebookUrlError,
+  normalizeFacebookName,
+  normalizeFacebookUrl,
+} from '../../lib/facebook-profile';
 
 // Camp facts (seats, fee) live in lib/camp-facts — the one fallback shared with the home page.
 // /register and /status read settings.maxCapacity / settings.campFee live; these are offline fallbacks.
@@ -95,6 +101,8 @@ export interface FormState
     | 'parentPhone'
     | 'referralSources'
     | 'referralOther'
+    | 'facebookUrl'
+    | 'facebookName'
   > {
   prefix: string;
   shirtSize: ShirtSize | '';
@@ -112,6 +120,9 @@ export interface FormState
   referralSources: ReferralCode[];
   /** Free-text detail when 'other' is ticked (≤ REFERRAL_OTHER_MAX). */
   referralOther: string;
+  /** Optional Facebook profile link / name (lib/facebook-profile); '' = not given. Staff-only. */
+  facebookUrl: string;
+  facebookName: string;
 }
 
 /** Splits a stored grade back into the select value and the free-text part. */
@@ -131,6 +142,22 @@ export function validateGradeFields(grade: string, gradeOther: string): string |
   if (text === GRADE_OTHER) return 'กรุณาระบุชื่อระดับชั้นของคุณให้ชัดเจน';
   if (/[\u0000-\u001F\u007F]/.test(text)) return 'ระดับชั้นต้องไม่มีอักขระควบคุม';
   return undefined;
+}
+
+/**
+ * The optional Facebook fields as the API receives them ('' = not given): normalized when valid
+ * (validation blocks the step otherwise; the server normalizes again and is authoritative).
+ */
+export function facebookPayload(f: Pick<FormState, 'facebookUrl' | 'facebookName'>): {
+  facebookUrl: string;
+  facebookName: string;
+} {
+  const url = normalizeFacebookUrl(f.facebookUrl);
+  const name = normalizeFacebookName(f.facebookName);
+  return {
+    facebookUrl: url.ok ? url.value : f.facebookUrl.trim(),
+    facebookName: name.ok ? name.value : f.facebookName.trim(),
+  };
 }
 
 /** The grade string the API receives. */
@@ -157,6 +184,8 @@ export const EMPTY_FORM: FormState = {
   referralGroups: [],
   referralSources: [],
   referralOther: '',
+  facebookUrl: '',
+  facebookName: '',
 };
 
 export const MOCK_FORM: FormState = {
@@ -179,6 +208,8 @@ export const MOCK_FORM: FormState = {
   referralGroups: ['social'],
   referralSources: ['social_facebook'],
   referralOther: '',
+  facebookUrl: 'facebook.com/somchai.test',
+  facebookName: 'Somchai Test',
 };
 
 export type FieldKey = keyof FormState | 'consent';
@@ -197,8 +228,19 @@ export const STEPS: StepMeta[] = [
   {
     label: 'ข้อมูลผู้สมัคร',
     title: 'ข้อมูลผู้สมัคร',
-    lead: 'กรอกให้ครบทุกช่อง · ใช้ออกรหัสใบสมัครและติดต่อประสานงานกับผู้สมัครและผู้ปกครอง',
-    fields: ['prefix', 'fullName', 'nickname', 'phone', 'email', 'parentName', 'parentRelation', 'parentPhone'],
+    lead: 'กรอกให้ครบทุกช่อง ยกเว้นช่องที่เขียนว่าไม่บังคับ · ใช้ออกรหัสใบสมัครและติดต่อประสานงานกับผู้สมัครและผู้ปกครอง',
+    fields: [
+      'prefix',
+      'fullName',
+      'nickname',
+      'phone',
+      'email',
+      'facebookUrl',
+      'facebookName',
+      'parentName',
+      'parentRelation',
+      'parentPhone',
+    ],
   },
   {
     label: 'ข้อมูลการศึกษา',
@@ -343,6 +385,10 @@ export function validateField(key: FieldKey, form: FormState, consent: boolean):
       }
       return undefined;
     }
+    case 'facebookUrl':
+      return facebookUrlError(form.facebookUrl) || undefined;
+    case 'facebookName':
+      return facebookNameError(form.facebookName) || undefined;
     case 'parentName': {
       const pn = cleanSingleLine(form.parentName);
       if (!pn) return 'กรุณากรอกชื่อ-นามสกุลผู้ปกครอง';

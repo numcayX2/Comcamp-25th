@@ -15,6 +15,12 @@ import {
   type ShirtSize,
 } from '../lib/api';
 import { normalizeReferralCodes } from '../lib/applicant-tools';
+import {
+  facebookNameError,
+  facebookUrlError,
+  normalizeFacebookName,
+  normalizeFacebookUrl,
+} from '../lib/facebook-profile';
 import { describeShirtResize } from '../lib/shirt-size';
 import {
   ALLERGIES_MAX,
@@ -65,6 +71,9 @@ interface Form {
   nickname: string;
   phone: string;
   email: string;
+  /** Optional Facebook profile (migration 000023); '' = none. */
+  facebookUrl: string;
+  facebookName: string;
   parentName: string;
   parentRelation: string;
   parentPhone: string;
@@ -90,6 +99,8 @@ const ORDER: (keyof Form)[] = [
   'nickname',
   'phone',
   'email',
+  'facebookUrl',
+  'facebookName',
   'parentName',
   'parentRelation',
   'parentPhone',
@@ -118,6 +129,8 @@ function initialForm(a: Application): Form {
     nickname: a.nickname ?? '',
     phone: a.phone,
     email: a.email ?? '',
+    facebookUrl: a.facebookUrl ?? '',
+    facebookName: a.facebookName ?? '',
     parentName: withParent.parentName ?? '',
     parentRelation: withParent.parentRelation ?? '',
     parentPhone: withParent.parentPhone ?? '',
@@ -194,6 +207,16 @@ function validate(f: Form, stored: Form): Errors {
     }
   }
 
+  // Same rules as the server, which also lets an unchanged stored value through.
+  if (f.facebookUrl !== stored.facebookUrl) {
+    const fb = facebookUrlError(f.facebookUrl);
+    if (fb) e.facebookUrl = fb;
+  }
+  if (f.facebookName !== stored.facebookName) {
+    const fbn = facebookNameError(f.facebookName);
+    if (fbn) e.facebookName = fbn;
+  }
+
   const parentName = cleanSingleLine(f.parentName);
   if (parentName.length > PARENT_NAME_MAX) {
     e.parentName = `ชื่อ-นามสกุลผู้ปกครองยาวได้ไม่เกิน ${PARENT_NAME_MAX} ตัวอักษร`;
@@ -258,6 +281,8 @@ function describeSaveError(err: unknown): string {
     }
     if (err.status === 400) {
       const m = err.message.toLowerCase();
+      if (m.includes('facebookname')) return 'ชื่อใน Facebook ไม่ถูกต้องหรือยาวเกิน 100 ตัวอักษร';
+      if (m.includes('facebook')) return 'ลิงก์โปรไฟล์ Facebook ไม่ถูกต้อง (เช่น facebook.com/ชื่อผู้ใช้) หรือเว้นว่างไว้';
       if (m.includes('parent phone')) return 'เบอร์โทรผู้ปกครองไม่ถูกต้อง ต้องเป็นตัวเลข 10 หลักและขึ้นต้นด้วย 0';
       if (m.includes('phone')) return 'เบอร์โทรไม่ถูกต้อง ต้องเป็นตัวเลข 10 หลักและขึ้นต้นด้วย 0';
       if (m.includes('email')) return 'รูปแบบอีเมลไม่ถูกต้อง';
@@ -405,6 +430,12 @@ export function AdminProfileEditor({
       ? cleanedOther !== storedOther
       : baseForm.referralOther.trim() !== '';
 
+    // Facebook: sent only when changed ('' clears). The audit log records the field name only.
+    const fbUrl = normalizeFacebookUrl(form.facebookUrl);
+    const fbName = normalizeFacebookName(form.facebookName);
+    const facebookUrl = fbUrl.ok ? fbUrl.value : form.facebookUrl.trim();
+    const facebookName = fbName.ok ? fbName.value : form.facebookName.trim();
+
     const payload: AdminProfilePayload = {
       fullName: cleanSingleLine(form.fullName),
       nickname: cleanSingleLine(form.nickname),
@@ -423,6 +454,8 @@ export function AdminProfileEditor({
       ...(referralsChanged ? { referralSources: orderedReferrals } : {}),
       ...(shouldSendReferralOther ? { referralOther: hasOther ? cleanedOther : '' } : {}),
       ...(form.confirmShirtSize ? { confirmShirtSize: true } : {}),
+      ...(facebookUrl !== baseForm.facebookUrl ? { facebookUrl } : {}),
+      ...(facebookName !== baseForm.facebookName ? { facebookName } : {}),
       reason: stripZeroWidth(form.reason).trim() || undefined,
     };
     savingRef.current = true;
@@ -491,7 +524,7 @@ export function AdminProfileEditor({
         )}
       </div>
       <p className="mt-1 max-w-[62ch] text-sm leading-7" style={{ color: INK_3 }}>
-        พี่ค่ายแก้ไขได้ทุกช่อง รวมถึงเบอร์โทรและอีเมล ระบบตรวจสอบข้อมูลเหมือนตอนสมัคร และบันทึกค่าเก่า → ค่าใหม่พร้อมเหตุผลลงประวัติการใช้งาน
+        พี่ค่ายแก้ไขได้ทุกช่อง รวมถึงเบอร์โทรและอีเมล ระบบตรวจสอบข้อมูลเหมือนตอนสมัคร และบันทึกค่าเก่า → ค่าใหม่พร้อมเหตุผลลงประวัติการใช้งาน (ช่อง Facebook บันทึกเฉพาะว่ามีการแก้ไข ไม่บันทึกค่า)
       </p>
 
       <div className="mt-5 grid gap-x-6 gap-y-4 md:grid-cols-2">
@@ -517,6 +550,20 @@ export function AdminProfileEditor({
             <input {...input('email', { type: 'email', inputMode: 'email', autoComplete: 'off' })} />
           </Field>
         </div>
+        <Field id={`${pid}-facebookUrl`} label="ลิงก์โปรไฟล์ Facebook" hint="ไม่บังคับ" error={errors.facebookUrl}>
+          <input
+            {...input('facebookUrl', {
+              inputMode: 'url',
+              autoComplete: 'off',
+              autoCapitalize: 'none',
+              spellCheck: false,
+              placeholder: 'facebook.com/ชื่อผู้ใช้',
+            })}
+          />
+        </Field>
+        <Field id={`${pid}-facebookName`} label="ชื่อใน Facebook" hint="ไม่บังคับ" error={errors.facebookName}>
+          <input {...input('facebookName', { autoComplete: 'off' })} />
+        </Field>
         <div className="md:col-span-2">
           <Field id={`${pid}-parentName`} label="ชื่อ-นามสกุลผู้ปกครอง" hint="ไม่บังคับ" error={errors.parentName}>
             <input {...input('parentName', { autoComplete: 'off', maxLength: PARENT_NAME_MAX })} />

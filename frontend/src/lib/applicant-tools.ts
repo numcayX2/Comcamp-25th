@@ -277,6 +277,8 @@ export const CSV_HEADERS = [
   'รู้จักค่ายจาก',
   'รู้จักค่ายจาก (อื่นๆ)',
   'ไซส์เดิม (ตารางเก่า)',
+  'Facebook (ลิงก์)',
+  'Facebook (ชื่อ)',
 ] as const;
 
 /**
@@ -360,6 +362,8 @@ export function buildApplicantsCsv(rows: Application[]): string {
         csvField(referralLabels),
         csvField(a.referralOther ?? ''),
         csvField(a.shirtSizeLegacy ?? ''),
+        csvField(a.facebookUrl ?? ''),
+        csvField(a.facebookName ?? ''),
       ].join(','),
     );
   }

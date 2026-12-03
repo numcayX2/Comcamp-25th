@@ -62,6 +62,7 @@ import {
   STEPS,
   TOTAL_STEPS,
   cleanSingleLine,
+  facebookPayload,
   firstErrorKey,
   firstMissingReferralSubgroup,
   formatCampFee,
@@ -247,6 +248,12 @@ function describeSubmitError(err: unknown): ErrorBannerState {
         const msg = err.message.toLowerCase();
         if (msg.includes('outdated')) {
           return { text: 'แบบฟอร์มในหน้านี้เป็นรุ่นเก่า (ตารางไซส์เสื้อเปลี่ยนแล้ว) ใบสมัครยังไม่ถูกบันทึก กรุณารีเฟรชหน้านี้แล้วเลือกไซส์เสื้อใหม่อีกครั้ง' };
+        }
+        if (msg.includes('facebookname')) {
+          return { text: 'ชื่อใน Facebook ไม่ถูกต้องหรือยาวเกิน 100 ตัวอักษร กรุณากลับไปแก้ไขในขั้นตอนที่ 1 หรือเว้นว่างไว้' };
+        }
+        if (msg.includes('facebook')) {
+          return { text: 'ลิงก์โปรไฟล์ Facebook ไม่ถูกต้อง กรุณากลับไปแก้ไขในขั้นตอนที่ 1 (เช่น facebook.com/ชื่อผู้ใช้) หรือเว้นว่างไว้' };
         }
         if (msg.includes('parent phone')) {
           return { text: 'เบอร์โทรศัพท์ผู้ปกครองต้องเป็นตัวเลข 10 หลักและขึ้นต้นด้วย 0' };
@@ -806,6 +813,7 @@ export function RegisterSection() {
         medicalConditions: stripZeroWidth(form.medicalConditions).trim(),
         referralSources,
         ...(referralOtherText ? { referralOther: referralOtherText } : {}),
+        ...facebookPayload(form),
         turnstileToken: turnstileToken || undefined,
       };
       // Same key on every retry: if an earlier attempt was saved but its answer was lost (timeout,
@@ -1182,6 +1190,38 @@ export function RegisterSection() {
               onBlur={() => blur('email')}
               placeholder="name@example.com"
             />
+          </div>
+          <div className="rw-subsection" role="group" aria-labelledby="rw-fb-title">
+            <div className="rw-subsection__head">
+              <h4 id="rw-fb-title" className="rw-subsection__title">Facebook ของผู้สมัคร</h4>
+              <p className="rw-subsection__note">ไม่บังคับ · ให้พี่ค่ายทักได้เมื่อโทรไม่ติด · เห็นเฉพาะพี่ค่าย ไม่แสดงบนเว็บไซต์</p>
+            </div>
+            <div className="rw-fields">
+            <TextField
+              id="facebookUrl"
+              label="ลิงก์โปรไฟล์ Facebook (ไม่บังคับ)"
+              span={3}
+              inputMode="url"
+              autoComplete="url"
+              autoCapitalize="none"
+              value={form.facebookUrl}
+              error={errors.facebookUrl}
+              onChange={(v) => set('facebookUrl', v)}
+              onBlur={() => blur('facebookUrl')}
+              placeholder="facebook.com/ชื่อผู้ใช้"
+            />
+            <TextField
+              id="facebookName"
+              label="ชื่อใน Facebook (ไม่บังคับ)"
+              span={3}
+              autoComplete="off"
+              value={form.facebookName}
+              error={errors.facebookName}
+              onChange={(v) => set('facebookName', v)}
+              onBlur={() => blur('facebookName')}
+              placeholder="ชื่อที่แสดงบนโปรไฟล์"
+            />
+            </div>
           </div>
           <div className="rw-subsection" role="group" aria-labelledby="rw-parent-title">
             <div className="rw-subsection__head">
@@ -1620,6 +1660,8 @@ export function RegisterSection() {
                   ['ชื่อเล่น', cleanSingleLine(form.nickname)],
                   ['เบอร์โทรศัพท์', <span className="font-mono" key="ph">{formatPhone(form.phone)}</span>],
                   ['อีเมล', stripZeroWidth(form.email).replace(/\s+/g, '') || <Empty key="em" />],
+                  ['ลิงก์ Facebook', facebookPayload(form).facebookUrl || <Empty key="fb" />],
+                  ['ชื่อใน Facebook', facebookPayload(form).facebookName || <Empty key="fbn" />],
                   ['ชื่อผู้ปกครอง', `${cleanSingleLine(form.parentName)} (${cleanSingleLine(form.parentRelation)})`],
                   ['เบอร์โทรผู้ปกครอง', <span className="font-mono" key="pph">{formatPhone(form.parentPhone)}</span>],
                 ]}

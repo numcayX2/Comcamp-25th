@@ -208,6 +208,12 @@ export interface ApplicationPayload {
   referralSources?: ReferralCode[];
   /** Required when `referralSources` includes 'other'; dropped otherwise. */
   referralOther?: string;
+  /**
+   * Optional Facebook profile link and name (lib/facebook-profile rules; '' = none). Staff-only:
+   * returned by /admin endpoints only, never by /status, /applications/public or any email.
+   */
+  facebookUrl?: string;
+  facebookName?: string;
   /** Cloudflare Turnstile response token (single-use). Verified by the server, never stored. */
   turnstileToken?: string;
 }
@@ -272,6 +278,12 @@ export interface ApplicantRecord {
    * confirmed the size. Code lookup and admin only; never on the phone lookup or the public list.
    */
   shirtSizeLegacy?: string;
+  /**
+   * Admin responses only: normalized Facebook profile link (https://www.facebook.com/…) and name;
+   * absent when not given. Render the link through facebookHref (lib/facebook-profile).
+   */
+  facebookUrl?: string;
+  facebookName?: string;
   createdAt: string;
   updatedAt?: string;
 }
@@ -844,6 +856,9 @@ export interface AdminProfilePayload {
   /** Replaces the whole list when sent. */
   referralSources?: ReferralCode[];
   referralOther?: string;
+  /** '' clears; left out keeps the stored value. The audit log records the field name only. */
+  facebookUrl?: string;
+  facebookName?: string;
   /** Staff confirmed the current size with the applicant: clears `shirtSizeLegacy`. */
   confirmShirtSize?: boolean;
   reason?: string;

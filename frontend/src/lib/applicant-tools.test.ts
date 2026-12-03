@@ -113,10 +113,10 @@ test('F-04 buildApplicantsCsv applies BOM, RFC 4180 quoting, and formula escapin
   assert.ok(csv.includes(",'\t+1+1,"));
   assert.ok(csv.includes(",'@SUM(A1),"));
   assert.ok(csv.includes(',"อยากเข้าค่าย\nเพราะสนใจ IoT",\'=cmd|calc,"หอบหืด\nพกยาพ่น",'));
-  // Before the trailing old-chart size column: referral labels (known codes only, form order) and
-  // the free-text "other" answer, formula-escaped.
+  // Before the trailing old-chart size and Facebook columns: referral labels (known codes only,
+  // form order) and the free-text "other" answer, formula-escaped.
   const row = csv.split('\r\n')[1];
-  const [labels, other] = row.split(',').slice(-3, -1);
+  const [labels, other] = row.split(',').slice(-5, -3);
   assert.equal(labels, `${REFERRAL_LABELS.social_facebook}; ${REFERRAL_LABELS.other}`);
   assert.equal(other, '"\'=HYPERLINK(""x"")"');
   assert.ok(csv.endsWith('\r\n'));
@@ -357,14 +357,34 @@ test('listShirtFollowUps: seat holders whose chest changed with chart v2, oldest
   assert.deepEqual(list[1].resize, { from: '4XL', to: '4XL', fromChest: 60, toChest: 56, needsFollowUp: true });
 });
 
-test('CSV ends with the old-chart size column (empty when there is none)', () => {
-  assert.equal(CSV_HEADERS[CSV_HEADERS.length - 1], 'ไซส์เดิม (ตารางเก่า)');
+test('CSV has the old-chart size column before the Facebook columns (empty when there is none)', () => {
+  assert.equal(CSV_HEADERS[CSV_HEADERS.length - 3], 'ไซส์เดิม (ตารางเก่า)');
   const csv = buildApplicantsCsv([
     sampleApplication({ id: 'CC25-LEG001', shirtSize: 'XL', shirtSizeLegacy: 'L', referralOther: '' }),
     sampleApplication({ id: 'CC25-NEW002', shirtSize: 'M', referralOther: '' }),
   ]);
   const [, moved, fresh] = csv.replace(/^﻿/, '').split('\r\n');
-  assert.ok(moved.endsWith(',L'), moved);
-  assert.ok(fresh.endsWith(','), fresh);
+  assert.ok(moved.endsWith(',L,,'), moved);
+  assert.ok(fresh.endsWith(',,,'), fresh);
   assert.equal(fresh.split(',').length, CSV_HEADERS.length);
+});
+
+test('CSV ends with the staff-only Facebook link and name, formula-safe', () => {
+  assert.deepEqual(CSV_HEADERS.slice(-2), ['Facebook (ลิงก์)', 'Facebook (ชื่อ)']);
+  const csv = buildApplicantsCsv([
+    sampleApplication({
+      id: 'CC25-FB0001',
+      referralOther: '',
+      facebookUrl: 'https://www.facebook.com/somchai.test',
+      facebookName: 'Somchai, Test',
+    }),
+    // A name typed by the applicant can start with a formula trigger.
+    sampleApplication({ id: 'CC25-FB0002', referralOther: '', facebookName: '=HYPERLINK("x")' }),
+    sampleApplication({ id: 'CC25-FB0003', referralOther: '' }),
+  ]);
+  const [header, withFb, formula, none] = csv.replace(/^﻿/, '').split('\r\n');
+  assert.ok(header.endsWith(',ไซส์เดิม (ตารางเก่า),Facebook (ลิงก์),Facebook (ชื่อ)'), header);
+  assert.ok(withFb.endsWith(',https://www.facebook.com/somchai.test,"Somchai, Test"'), withFb);
+  assert.ok(formula.endsWith(',,"\'=HYPERLINK(""x"")"'), formula);
+  assert.ok(none.endsWith(',,'), none);
 });

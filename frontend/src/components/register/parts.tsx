@@ -82,8 +82,10 @@ interface TextFieldProps {
   onChange: (value: string) => void;
   onBlur: () => void;
   type?: 'text' | 'email' | 'tel';
-  inputMode?: 'text' | 'numeric' | 'tel' | 'email';
+  inputMode?: 'text' | 'numeric' | 'tel' | 'email' | 'url';
   autoComplete?: string;
+  /** 'none' for links and handles, so phone keyboards do not capitalize the first letter. */
+  autoCapitalize?: 'none' | 'sentences';
   placeholder?: string;
   mono?: boolean;
   /** Characters kept after stripping non-digits; enables digits-only mode. */
@@ -123,6 +125,7 @@ export function TextField({
   digits,
   groups,
   required,
+  autoCapitalize,
 }: TextFieldProps) {
   const ref = useRef<HTMLInputElement>(null);
   const shown = groups ? formatGroups(value, groups) : value;
@@ -136,6 +139,7 @@ export function TextField({
         type={type}
         inputMode={inputMode}
         autoComplete={autoComplete}
+        autoCapitalize={autoCapitalize}
         placeholder={placeholder}
         value={shown}
         // No maxLength: pasting "081-234-5678" must not be truncated before the dashes are stripped.

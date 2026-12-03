@@ -70,6 +70,7 @@ import { AdminLogistics, isMeaningfulNote } from './admin/AdminLogistics';
 import { AdminSideMenu } from './admin/AdminSideMenu';
 import { AdminFilterTabs } from './admin/AdminFilterTabs';
 import { AdminPaymentDeadline, canExtendPaymentDeadline } from './admin/AdminPaymentDeadline';
+import { FacebookProfileLink } from './admin/FacebookProfileLink';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { StatefulButton } from './admin/ui/StatefulButton';
 import { VanishSearchInput } from './admin/ui/VanishSearchInput';
@@ -2518,6 +2519,16 @@ export function AdminSection() {
                             <p className="text-xs font-semibold" style={{ color: INK_3 }}>อีเมล</p>
                             <p className="mt-1 break-all text-sm" style={{ color: INK }}>
                               {a.email || '—'}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-xs font-semibold" style={{ color: INK_3 }}>Facebook</p>
+                            <p className="mt-1 text-sm leading-7" style={{ color: INK }}>
+                              {a.facebookUrl || a.facebookName ? (
+                                <FacebookProfileLink url={a.facebookUrl} name={a.facebookName} />
+                              ) : (
+                                '—'
+                              )}
                             </p>
                           </div>
                           <div>
