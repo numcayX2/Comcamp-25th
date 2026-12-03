@@ -1494,6 +1494,9 @@ export interface SponsorInquiryPayload {
   district?: string;
   province?: string;
   postcode?: string;
+  /** Optional on every kind and route (lib/facebook-profile rules). Never in the notification email. */
+  facebookUrl?: string;
+  facebookName?: string;
   turnstileToken: string;
   website?: string;
 }
@@ -1514,6 +1517,7 @@ export type SponsorFormUploadPayload = Pick<
   SponsorInquiryPayload,
   'name' | 'phone' | 'email' | 'details' | 'turnstileToken' | 'website'
   | 'taxId' | 'addressLine' | 'subdistrict' | 'district' | 'province' | 'postcode'
+  | 'facebookUrl' | 'facebookName'
 > & { amount: string };
 
 /**
@@ -1534,6 +1538,9 @@ export async function submitSponsorFormUpload(
   form.append('email', payload.email ?? '');
   form.append('details', payload.details ?? '');
   form.append('amount', payload.amount);
+  // Kept in both modes (unlike the tax fields, which the attached form already carries).
+  form.append('facebookUrl', payload.facebookUrl ?? '');
+  form.append('facebookName', payload.facebookName ?? '');
   form.append('turnstileToken', payload.turnstileToken);
   form.append('website', payload.website ?? '');
   if (file) {
@@ -1565,6 +1572,9 @@ export interface SponsorInquiry {
   district: string;
   province: string;
   postcode: string;
+  /** Normalized Facebook profile link / name, or '' when not given. */
+  facebookUrl: string;
+  facebookName: string;
   /** The filled donation form the sponsor attached (uploadedAt = createdAt); null when typed. */
   file: SponsorDonationFile | null;
   /** The transfer slip sent with a money inquiry (uploadedAt = createdAt); null for goods and older rows. */
@@ -1608,6 +1618,8 @@ export interface SponsorDonation {
   district: string;
   province: string;
   postcode: string;
+  facebookUrl: string;
+  facebookName: string;
   facultySubmitted: boolean;
   facultySubmittedAt: string | null;
   files: Record<SponsorFileKind, SponsorDonationFile | null>;
@@ -1631,6 +1643,9 @@ export interface SponsorDonationInput {
   district: string;
   province: string;
   postcode: string;
+  /** Optional for both kinds ('' = none); PATCH replaces it like every other field. */
+  facebookUrl: string;
+  facebookName: string;
   facultySubmitted: boolean;
   /** Create only: copy this money inquiry's transfer slip into the new donation's `slip` file. */
   fromInquiryId?: number;
@@ -1657,6 +1672,8 @@ function pickInquiry(raw: unknown): SponsorInquiry | null {
     district: str(r.district),
     province: str(r.province),
     postcode: str(r.postcode),
+    facebookUrl: str(r.facebookUrl),
+    facebookName: str(r.facebookName),
     file: pickDonationFile(r.file),
     slip: pickDonationFile(r.slip),
     handled: r.handled === true,
@@ -1693,6 +1710,8 @@ function pickDonation(raw: unknown): SponsorDonation | null {
     district: str(r.district),
     province: str(r.province),
     postcode: str(r.postcode),
+    facebookUrl: str(r.facebookUrl),
+    facebookName: str(r.facebookName),
     facultySubmitted: r.facultySubmitted === true,
     facultySubmittedAt: strOrNull(r.facultySubmittedAt),
     files: { signed: pickDonationFile(files.signed), slip: pickDonationFile(files.slip) },

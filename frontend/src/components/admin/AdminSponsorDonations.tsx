@@ -23,6 +23,12 @@ import {
   type SponsorFileKind,
   type SponsorKind,
 } from '../../lib/api';
+import {
+  facebookNameError,
+  facebookUrlError,
+  normalizeFacebookName,
+  normalizeFacebookUrl,
+} from '../../lib/facebook-profile';
 import { canonicalProvince } from '../../lib/provinces';
 import {
   formatThaiAddress,
@@ -50,6 +56,7 @@ import {
   SURFACE_SUBTLE,
   WARNING,
 } from '../admin-ui';
+import { FacebookProfileLink } from './FacebookProfileLink';
 import { SponsorFormPrint, type PrintableDonation } from './SponsorFormPrint';
 import { FileDropzone } from './ui/FileDropzone';
 import { RevealPanel } from './ui/RevealPanel';
@@ -104,12 +111,16 @@ type DonationForm = {
   district: string;
   province: string;
   postcode: string;
+  facebookUrl: string;
+  facebookName: string;
   facultySubmitted: boolean;
 };
 type FieldKey =
   | 'donorName'
   | 'address'
   | 'phone'
+  | 'facebookUrl'
+  | 'facebookName'
   | 'taxId'
   | 'addressLine'
   | 'subdistrict'
@@ -141,6 +152,8 @@ export type DonationPrefill = {
     | 'district'
     | 'province'
     | 'postcode'
+    | 'facebookUrl'
+    | 'facebookName'
   >;
   /** Money inquiry whose transfer slip the server copies into the new donation. */
   fromInquiryId?: number;
@@ -157,6 +170,8 @@ interface Props {
 const FIELD_ORDER: FieldKey[] = [
   'donorName',
   'phone',
+  'facebookUrl',
+  'facebookName',
   'taxId',
   'addressLine',
   'subdistrict',
@@ -187,6 +202,8 @@ function emptyForm(): DonationForm {
     district: '',
     province: '',
     postcode: '',
+    facebookUrl: '',
+    facebookName: '',
     facultySubmitted: false,
   };
 }
@@ -207,6 +224,8 @@ function formFromDonation(d: SponsorDonation): DonationForm {
     district: d.kind === 'money' ? d.district : '',
     province: d.kind === 'money' ? d.province : '',
     postcode: d.kind === 'money' ? d.postcode : '',
+    facebookUrl: d.facebookUrl,
+    facebookName: d.facebookName,
     facultySubmitted: d.facultySubmitted,
   };
 }
@@ -229,6 +248,8 @@ function inputFromDonation(d: SponsorDonation): SponsorDonationInput {
     district: isMoney ? d.district : '',
     province: isMoney ? d.province : '',
     postcode: isMoney ? d.postcode : '',
+    facebookUrl: d.facebookUrl,
+    facebookName: d.facebookName,
     facultySubmitted: d.facultySubmitted,
   };
 }
@@ -250,6 +271,11 @@ function validateForm(f: DonationForm): { input: SponsorDonationInput | null; er
   const phone = sanitizeDigits(rawPhone);
   if (rawPhone && !/^[\d\s-]+$/.test(rawPhone)) errors.phone = 'เบอร์โทรกรอกได้เฉพาะตัวเลข';
   else if (phone && (phone.length < 9 || phone.length > 10)) errors.phone = 'เบอร์โทรต้องมี 9–10 หลัก (หรือเว้นว่าง)';
+
+  const fbUrl = normalizeFacebookUrl(f.facebookUrl);
+  if (!fbUrl.ok) errors.facebookUrl = facebookUrlError(f.facebookUrl);
+  const fbName = normalizeFacebookName(f.facebookName);
+  if (!fbName.ok) errors.facebookName = facebookNameError(f.facebookName);
 
   let taxId = '';
   let addressLine = '';
@@ -342,6 +368,8 @@ function validateForm(f: DonationForm): { input: SponsorDonationInput | null; er
       district,
       province,
       postcode,
+      facebookUrl: fbUrl.ok ? fbUrl.value : '',
+      facebookName: fbName.ok ? fbName.value : '',
       facultySubmitted: f.facultySubmitted,
     },
     errors,
@@ -806,6 +834,41 @@ export function AdminSponsorDonations({ token, canEdit, onAuthError, prefill }: 
             style={border('phone')}
           />
         </FieldShell>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FieldShell
+            k="facebookUrl"
+            label="ลิงก์โปรไฟล์ Facebook (ไม่บังคับ)"
+            help="เช่น facebook.com/ชื่อผู้ใช้ · ประวัติการแก้ไขบันทึกเฉพาะว่าแก้ช่องนี้"
+            error={e.facebookUrl}
+          >
+            <input
+              {...a11y('facebookUrl', e.facebookUrl, true)}
+              type="text"
+              inputMode="url"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={form.facebookUrl}
+              onChange={(ev) => setField('facebookUrl', ev.target.value)}
+              disabled={saving}
+              className={inputCls}
+              style={border('facebookUrl')}
+            />
+          </FieldShell>
+          <FieldShell k="facebookName" label="ชื่อใน Facebook (ไม่บังคับ)" error={e.facebookName}>
+            <input
+              {...a11y('facebookName', e.facebookName, false)}
+              type="text"
+              autoComplete="off"
+              value={form.facebookName}
+              onChange={(ev) => setField('facebookName', ev.target.value)}
+              disabled={saving}
+              className={inputCls}
+              style={border('facebookName')}
+            />
+          </FieldShell>
+        </div>
 
         <fieldset>
           <legend className="mb-2 block text-sm font-semibold" style={{ color: INK }}>
@@ -1362,6 +1425,11 @@ export function AdminSponsorDonations({ token, canEdit, onAuthError, prefill }: 
                       )}
                       {d.facultySubmitted && d.facultySubmittedAt && <> · ส่งคณะเมื่อ {formatBangkokDateTime(d.facultySubmittedAt)}</>}
                     </p>
+                    {(d.facebookUrl || d.facebookName) && (
+                      <p className="text-sm leading-6">
+                        <FacebookProfileLink url={d.facebookUrl} name={d.facebookName} />
+                      </p>
+                    )}
                     {((d.kind === 'money' && d.taxId) || (d.kind === 'money' ? formatThaiAddress(d) || d.address : d.address)) && (
                       <div className="mt-1 flex flex-col gap-0.5 text-sm leading-6" style={{ color: INK_2 }}>
                         {d.kind === 'money' && d.taxId && (

@@ -13,6 +13,7 @@ import {
 import { formatBytes } from '../../lib/slip-upload';
 import { formatThaiAddress, formatThaiTaxId } from '../../lib/thai-tax-id';
 import { DANGER, FOCUS, INK, INK_2, INK_3, PILL_DANGER, PILL_GHOST, RULE, SUCCESS, SURFACE_SUBTLE, WARNING } from '../admin-ui';
+import { FacebookProfileLink } from './FacebookProfileLink';
 import { RevealPanel } from './ui/RevealPanel';
 import { StatefulButton } from './ui/StatefulButton';
 import {
@@ -333,6 +334,9 @@ export function AdminSponsorInquiries({ token, canEdit, onAuthError, onUnhandled
                           <span className="sr-only">อีเมล </span>
                           {inq.email}
                         </a>
+                      )}
+                      {(inq.facebookUrl || inq.facebookName) && (
+                        <FacebookProfileLink url={inq.facebookUrl} name={inq.facebookName} />
                       )}
                     </div>
                     {inq.kind === 'money' && inq.amount && (

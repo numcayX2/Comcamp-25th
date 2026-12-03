@@ -11,6 +11,8 @@
  *   mounted across a mode switch, so one solved challenge serves either way of sending.
  * - Kind is asked first; only "money" reveals the web/file toggle. `#sponsor-upload` in the URL,
  *   or any click on a link to it (even a repeat click), selects money + upload mode.
+ * - The optional Facebook profile (link + name, migration 000023) is asked in every kind and mode,
+ *   validated with lib/facebook-profile (same rules as the server) and seen by staff only.
  */
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { Check, FileDown, FileText, Image as ImageIcon, Send, TriangleAlert, Upload } from 'lucide-react';
@@ -29,6 +31,12 @@ import {
   type SponsorKind,
 } from '../lib/api';
 import { SPONSOR_FORM_FILENAME, SPONSOR_FORM_PDF } from '../lib/camp-facts';
+import {
+  facebookNameError,
+  facebookUrlError,
+  normalizeFacebookName,
+  normalizeFacebookUrl,
+} from '../lib/facebook-profile';
 import { canonicalProvince } from '../lib/provinces';
 import { formatBytes, middleTruncate } from '../lib/slip-upload';
 import { SPONSOR_FORM_ACCEPT, SPONSOR_SLIP_ACCEPT, prepareSponsorFormFile, prepareSponsorSlipFile } from '../lib/sponsor-upload';
@@ -65,6 +73,10 @@ const FILE_REJECTED_MESSAGE = 'ระบบไม่รับไฟล์นี�
 const SLIP_REJECTED_MESSAGE = 'ระบบไม่รับรูปสลิปนี้ กรุณาบันทึกสลิปจากแอปธนาคารใหม่ แล้วแนบอีกครั้ง';
 /** Only a server complaint about the attachment deserves the file-specific wording. */
 const FILE_VALIDATION_MESSAGE_RE = /file|pdf|image|mime|size/i;
+/** Checked first: "facebookUrl must be a link to a profile…" would otherwise match "file" above. */
+const FACEBOOK_URL_REJECTED_MESSAGE =
+  'ลิงก์โปรไฟล์ Facebook ไม่ถูกต้อง (เช่น facebook.com/ชื่อผู้ใช้) กรุณาแก้ไขหรือเว้นว่างไว้';
+const FACEBOOK_NAME_REJECTED_MESSAGE = 'ชื่อใน Facebook ไม่ถูกต้องหรือยาวเกินกำหนด กรุณาแก้ไขหรือเว้นว่างไว้';
 
 const KIND_OPTIONS: SponsorKind[] = ['money', 'goods'];
 const UPLOAD_HASH = '#sponsor-upload';
@@ -121,6 +133,8 @@ type FieldKey =
   | 'name'
   | 'phone'
   | 'email'
+  | 'facebookUrl'
+  | 'facebookName'
   | 'kind'
   | 'amount'
   | 'slip'
@@ -181,6 +195,8 @@ function errorMessage(err: unknown, mode: Mode, withSlip: boolean): ReactNode {
       return aboutSlip ? SLIP_REJECTED_MESSAGE : 'รูปมีขนาดใหญ่เกินไป กรุณาถ่ายรูปแบบฟอร์มใหม่';
     }
     if (err.code === 'VALIDATION_ERROR') {
+      if (/facebookname/i.test(err.message)) return FACEBOOK_NAME_REJECTED_MESSAGE;
+      if (/facebook/i.test(err.message)) return FACEBOOK_URL_REJECTED_MESSAGE;
       if (withSlip && /slip/i.test(err.message)) return SLIP_REJECTED_MESSAGE;
       return mode === 'file' && FILE_VALIDATION_MESSAGE_RE.test(err.message)
         ? FILE_REJECTED_MESSAGE
@@ -207,6 +223,8 @@ export default function SponsorInquiryForm() {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  const [facebookUrl, setFacebookUrl] = useState('');
+  const [facebookName, setFacebookName] = useState('');
   const [kind, setKind] = useState<SponsorKind | ''>('');
   const [amount, setAmount] = useState('');
   const [taxId, setTaxId] = useState('');
@@ -242,6 +260,8 @@ export default function SponsorInquiryForm() {
   const nameRef = useRef<HTMLInputElement>(null);
   const phoneRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
+  const facebookUrlRef = useRef<HTMLInputElement>(null);
+  const facebookNameRef = useRef<HTMLInputElement>(null);
   const taxIdRef = useRef<HTMLInputElement>(null);
   const addressLineRef = useRef<HTMLInputElement>(null);
   const subdistrictRef = useRef<HTMLInputElement>(null);
@@ -326,6 +346,8 @@ export default function SponsorInquiryForm() {
     setName('');
     setPhone('');
     setEmail('');
+    setFacebookUrl('');
+    setFacebookName('');
     setKind('');
     setAmount('');
     setTaxId('');
@@ -494,6 +516,8 @@ export default function SponsorInquiryForm() {
     if (next.name) return nameRef.current;
     if (next.phone) return phoneRef.current;
     if (next.email) return emailRef.current;
+    if (next.facebookUrl) return facebookUrlRef.current;
+    if (next.facebookName) return facebookNameRef.current;
     if (next.taxId) return taxIdRef.current;
     if (next.addressLine) return addressLineRef.current;
     if (next.subdistrict) return subdistrictRef.current;
@@ -535,6 +559,12 @@ export default function SponsorInquiryForm() {
 
     const mailError = emailError(email);
     if (mailError) next.email = mailError;
+    const fbUrl = normalizeFacebookUrl(facebookUrl);
+    if (!fbUrl.ok) next.facebookUrl = facebookUrlError(facebookUrl);
+    const fbName = normalizeFacebookName(facebookName);
+    if (!fbName.ok) next.facebookName = facebookNameError(facebookName);
+    const cleanFacebookUrl = fbUrl.ok ? fbUrl.value : '';
+    const cleanFacebookName = fbName.ok ? fbName.value : '';
     if (!kind) next.kind = 'กรุณาเลือกประเภทการสนับสนุน';
     // Thai digits → ASCII; zero-width, spaces and commas dropped ("๑,๕๐๐.50" → "1500.50").
     const cleanAmount = kind === 'money' ? normalizeThaiDigits(stripZeroWidth(amount)).replace(/[,\s]/g, '') : '';
@@ -657,6 +687,8 @@ export default function SponsorInquiryForm() {
             name: cleanName,
             phone: digits,
             email: cleanEmail,
+            facebookUrl: cleanFacebookUrl,
+            facebookName: cleanFacebookName,
             details: cleanDetails,
             amount: cleanAmount,
             ...(needsTaxAddress
@@ -681,6 +713,8 @@ export default function SponsorInquiryForm() {
           name: cleanName,
           phone: digits,
           email: cleanEmail,
+          facebookUrl: cleanFacebookUrl,
+          facebookName: cleanFacebookName,
           kind: 'goods',
           details: cleanDetails,
           turnstileToken,
@@ -1181,6 +1215,74 @@ export default function SponsorInquiryForm() {
                 <p id="sp-email-err" className="sp-error">
                   <TriangleAlert size={16} strokeWidth={1.5} aria-hidden="true" />
                   <span>{errors.email}</span>
+                </p>
+              )}
+            </div>
+
+            <div className="sp-field">
+              <label className="sp-label" htmlFor="sp-facebook-url">
+                <span>ลิงก์โปรไฟล์ Facebook</span>
+                <span className="sp-label__optional">ไม่บังคับ</span>
+              </label>
+              <input
+                id="sp-facebook-url"
+                name="facebookUrl"
+                ref={facebookUrlRef}
+                className="sp-input"
+                type="text"
+                inputMode="url"
+                autoComplete="url"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="facebook.com/ชื่อผู้ใช้"
+                disabled={busy}
+                value={facebookUrl}
+                onChange={(event) => {
+                  setFacebookUrl(event.target.value);
+                  clearError('facebookUrl');
+                }}
+                aria-invalid={errors.facebookUrl ? true : undefined}
+                aria-describedby={errors.facebookUrl ? 'sp-facebook-url-hint sp-facebook-url-err' : 'sp-facebook-url-hint'}
+              />
+              <p id="sp-facebook-url-hint" className="sp-hint sp-hint--wrap">
+                ให้<span className="whitespace-nowrap">สตาฟค่าย</span>ทักกลับได้เมื่อโทรไม่ติด{' '}
+                <span className="whitespace-nowrap">เห็นเฉพาะสตาฟค่าย</span>
+              </p>
+              {errors.facebookUrl && (
+                <p id="sp-facebook-url-err" className="sp-error">
+                  <TriangleAlert size={16} strokeWidth={1.5} aria-hidden="true" />
+                  <span>{errors.facebookUrl}</span>
+                </p>
+              )}
+            </div>
+
+            <div className="sp-field">
+              <label className="sp-label" htmlFor="sp-facebook-name">
+                <span>ชื่อใน Facebook</span>
+                <span className="sp-label__optional">ไม่บังคับ</span>
+              </label>
+              <input
+                id="sp-facebook-name"
+                name="facebookName"
+                ref={facebookNameRef}
+                className="sp-input"
+                type="text"
+                autoComplete="off"
+                placeholder="ชื่อที่แสดงบนโปรไฟล์"
+                disabled={busy}
+                value={facebookName}
+                onChange={(event) => {
+                  setFacebookName(event.target.value);
+                  clearError('facebookName');
+                }}
+                aria-invalid={errors.facebookName ? true : undefined}
+                aria-describedby={errors.facebookName ? 'sp-facebook-name-err' : undefined}
+              />
+              {errors.facebookName && (
+                <p id="sp-facebook-name-err" className="sp-error">
+                  <TriangleAlert size={16} strokeWidth={1.5} aria-hidden="true" />
+                  <span>{errors.facebookName}</span>
                 </p>
               )}
             </div>
