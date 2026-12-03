@@ -1037,6 +1037,188 @@
         }
       }
     },
+    "/sponsor-thanks": {
+      "get": {
+        "tags": ["Sponsors"],
+        "summary": "Public Sponsor Thank-You Posters",
+        "description": "ภาพขอบคุณผู้ร่วมสนับสนุนค่ายสี่เหลี่ยมจัตุรัสสำหรับหน้าแรก (ใต้แกลเลอรี) เรียงตาม sort_order, id มีเฉพาะ id, alt, imageUrl, width, height — ไม่มี path, hash, mime, ลำดับ หรือ timestamp ฝั่งเซิร์ฟเวอร์ cache 5 วินาที (singleflight) และล้างทันทีเมื่อแอดมินเพิ่ม/แก้ไข/ลบ/เรียงลำดับ ตอบ Cache-Control: no-store",
+        "responses": {
+          "200": {
+            "description": "รายการภาพขอบคุณ (อาจเป็นรายการว่าง)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PublicSponsorThanksResponse" },
+                "example": {
+                  "posters": [
+                    { "id": "3b1f6f3e-2c9a-4d33-9a2e-3f1c0e4d5a6b", "alt": "ขอบคุณ ร้าน ทีเอส.อิเล็คทริค ร่วมสมทบทุนสนับสนุนงบประมาณ", "imageUrl": "/api/sponsor-thanks/3b1f6f3e-2c9a-4d33-9a2e-3f1c0e4d5a6b/image?v=a1b2c3d4e5f6", "width": 1080, "height": 1080 }
+                  ]
+                }
+              }
+            }
+          },
+          "429": { "description": "เรียกถี่เกินไป (60 ครั้ง/นาที/IP) (code RATE_LIMITED, มี Retry-After)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "500": { "description": "ข้อผิดพลาดภายในเซิร์ฟเวอร์ (code INTERNAL_ERROR)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/sponsor-thanks/{id}/image": {
+      "get": {
+        "tags": ["Sponsors"],
+        "summary": "Get Sponsor Thank-You Poster Image",
+        "description": "ส่งไฟล์ภาพขอบคุณตาม path ที่เก็บในฐานข้อมูลเท่านั้น (จำกัดอยู่ใต้ UPLOAD_DIR/sponsor-thanks/ เสมอ) พร้อม Content-Type จริง, X-Content-Type-Options: nosniff, Content-Disposition: inline และ Cache-Control: public, max-age=86400",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "รหัสภาพขอบคุณ (UUID)",
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ภาพขอบคุณผู้สนับสนุน",
+            "headers": {
+              "Cache-Control": { "schema": { "type": "string", "example": "public, max-age=86400" } },
+              "Content-Disposition": { "schema": { "type": "string", "example": "inline" } },
+              "X-Content-Type-Options": { "schema": { "type": "string", "example": "nosniff" } }
+            },
+            "content": {
+              "image/jpeg": { "schema": { "type": "string", "format": "binary" } },
+              "image/png": { "schema": { "type": "string", "format": "binary" } },
+              "image/webp": { "schema": { "type": "string", "format": "binary" } }
+            }
+          },
+          "404": { "description": "ไม่พบภาพ (code NOT_FOUND)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "429": { "description": "เรียกถี่เกินไป (300 ครั้ง/นาที/IP) (code RATE_LIMITED, มี Retry-After)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/admin/sponsor-thanks": {
+      "get": {
+        "tags": ["Sponsors", "Admin Management"],
+        "summary": "Admin List Sponsor Thank-You Posters",
+        "description": "ดูรายการภาพขอบคุณทั้งหมดพร้อมลำดับและเวลาสร้าง/แก้ไข สิทธิ์: admin",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "รายการภาพขอบคุณ",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AdminSponsorThanksResponse" } } }
+          },
+          "401": { "description": "ไม่มี token, token หมดอายุ หรือบัญชีถูกระงับ (code UNAUTHORIZED)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "403": { "description": "บทบาทของบัญชีนี้ไม่มีสิทธิ์ (code FORBIDDEN)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      },
+      "post": {
+        "tags": ["Sponsors", "Admin Management"],
+        "summary": "Admin Create Sponsor Thank-You Poster",
+        "description": "เพิ่มภาพขอบคุณใหม่ต่อท้ายลำดับปัจจุบัน (sortOrder = max + 1) รับ multipart/form-data สูงสุด 3 MB; image บังคับ ตรวจ magic bytes เฉพาะ JPEG/PNG/WebP (ปฏิเสธ SVG/GIF), ด้านละ 400–4096 px และต้องเป็นสี่เหลี่ยมจัตุรัส (ด้านต่างกันไม่เกิน 3%), ลบ JPEG EXIF, เขียนและ fsync ก่อนบันทึก DB และบันทึก audit sponsor.thanks.create (id, mime, size) ใน transaction เดียวกัน สิทธิ์: admin",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["alt", "image"],
+                "properties": {
+                  "alt": { "type": "string", "minLength": 1, "maxLength": 160, "description": "ข้อความที่โปรแกรมอ่านหน้าจอจะอ่าน (1–160 ตัวอักษร บรรทัดเดียว ไม่มีอักขระควบคุม)" },
+                  "image": { "type": "string", "format": "binary", "description": "ไฟล์ภาพ JPG, PNG หรือ WebP สูงสุด 3 MB ด้านละ 400–4096 px และเป็นสี่เหลี่ยมจัตุรัส" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "เพิ่มภาพขอบคุณสำเร็จ",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AdminSponsorThanks" } } }
+          },
+          "400": { "description": "ข้อมูลไม่ถูกต้อง (alt ว่าง/ยาวเกิน, ไม่มี image, ชนิดไฟล์, ขนาดภาพ หรือไม่เป็นสี่เหลี่ยมจัตุรัส) code VALIDATION_ERROR", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "401": { "description": "ไม่มี token, token หมดอายุ หรือบัญชีถูกระงับ (code UNAUTHORIZED)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "403": { "description": "บทบาทของบัญชีนี้ไม่มีสิทธิ์ (code FORBIDDEN)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "413": { "description": "ไฟล์หรือ request body เกิน 3 MB (code PAYLOAD_TOO_LARGE)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/admin/sponsor-thanks/order": {
+      "put": {
+        "tags": ["Sponsors", "Admin Management"],
+        "summary": "Admin Reorder Sponsor Thank-You Posters",
+        "description": "จัดลำดับภาพขอบคุณใหม่ ids ต้องตรงกับชุดรหัสที่มีอยู่ทั้งหมดพอดี (ห้ามขาด ห้ามซ้ำ ห้ามมีรหัสอื่น) บันทึก audit sponsor.thanks.reorder ใน transaction เดียวกัน สิทธิ์: admin",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ReorderSponsorThanksRequest" },
+              "example": { "ids": ["3b1f6f3e-2c9a-4d33-9a2e-3f1c0e4d5a6b", "8a2c7d10-5e6f-4a8b-9c0d-1e2f3a4b5c6d"] }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "จัดลำดับสำเร็จ",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AdminSponsorThanksResponse" } } }
+          },
+          "400": { "description": "ids ไม่ตรงกับชุดรหัสที่มีอยู่ทั้งหมด หรือรหัสไม่ถูกต้อง (code VALIDATION_ERROR)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "401": { "description": "ไม่มี token, token หมดอายุ หรือบัญชีถูกระงับ (code UNAUTHORIZED)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "403": { "description": "บทบาทของบัญชีนี้ไม่มีสิทธิ์ (code FORBIDDEN)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/admin/sponsor-thanks/{id}": {
+      "patch": {
+        "tags": ["Sponsors", "Admin Management"],
+        "summary": "Admin Update Sponsor Thank-You Poster",
+        "description": "แก้ไขข้อความ alt และ/หรือแทนที่ภาพ (ทุกฟิลด์เป็นทางเลือก ฟิลด์ที่ไม่ส่งคงค่าเดิม; หากส่ง image ไฟล์เก่าจะถูกลบหลัง commit) บันทึก audit sponsor.thanks.update (id, mime, size) ใน transaction เดียวกัน สิทธิ์: admin",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "alt": { "type": "string", "minLength": 1, "maxLength": 160 },
+                  "image": { "type": "string", "format": "binary", "description": "ภาพใหม่ JPG, PNG หรือ WebP สูงสุด 3 MB (สี่เหลี่ยมจัตุรัส 400–4096 px)" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "แก้ไขสำเร็จ",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AdminSponsorThanks" } } }
+          },
+          "400": { "description": "ข้อมูลหรือไฟล์ไม่ถูกต้อง (code VALIDATION_ERROR)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "401": { "description": "ไม่มี token, token หมดอายุ หรือบัญชีถูกระงับ (code UNAUTHORIZED)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "403": { "description": "บทบาทของบัญชีนี้ไม่มีสิทธิ์ (code FORBIDDEN)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "404": { "description": "ไม่พบภาพขอบคุณ (code NOT_FOUND)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "413": { "description": "ไฟล์หรือ request body เกิน 3 MB (code PAYLOAD_TOO_LARGE)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      },
+      "delete": {
+        "tags": ["Sponsors", "Admin Management"],
+        "summary": "Admin Delete Sponsor Thank-You Poster",
+        "description": "ลบภาพขอบคุณพร้อมบันทึก audit sponsor.thanks.delete ใน transaction เดียวกัน และลบไฟล์ภาพหลัง commit สิทธิ์: admin",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "204": { "description": "ลบสำเร็จ" },
+          "400": { "description": "รหัสไม่ถูกต้อง (code VALIDATION_ERROR)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "401": { "description": "ไม่มี token, token หมดอายุ หรือบัญชีถูกระงับ (code UNAUTHORIZED)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "403": { "description": "บทบาทของบัญชีนี้ไม่มีสิทธิ์ (code FORBIDDEN)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "404": { "description": "ไม่พบภาพขอบคุณ (code NOT_FOUND)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
     "/sponsor-inquiries": {
       "post": {
         "tags": ["Sponsors"],
@@ -1985,6 +2167,59 @@
             "type": "array",
             "items": { "type": "integer", "format": "int64", "minimum": 1 },
             "description": "รายการรหัสผู้สนับสนุนตามลำดับใหม่ ต้องครบทุกตัวและไม่ซ้ำ"
+          }
+        }
+      },
+      "PublicSponsorThanks": {
+        "type": "object",
+        "description": "ภาพขอบคุณผู้ร่วมสนับสนุนสำหรับหน้าสาธารณะ มีเฉพาะ id, alt, imageUrl, width และ height เท่านั้น",
+        "additionalProperties": false,
+        "required": ["id", "alt", "imageUrl", "width", "height"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid", "example": "3b1f6f3e-2c9a-4d33-9a2e-3f1c0e4d5a6b" },
+          "alt": { "type": "string", "maxLength": 160, "example": "ขอบคุณ ร้าน ทีเอส.อิเล็คทริค ร่วมสมทบทุนสนับสนุนงบประมาณ" },
+          "imageUrl": { "type": "string", "example": "/api/sponsor-thanks/3b1f6f3e-2c9a-4d33-9a2e-3f1c0e4d5a6b/image?v=a1b2c3d4e5f6" },
+          "width": { "type": "integer", "example": 1080 },
+          "height": { "type": "integer", "example": 1080 }
+        }
+      },
+      "PublicSponsorThanksResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["posters"],
+        "properties": {
+          "posters": { "type": "array", "items": { "$ref": "#/components/schemas/PublicSponsorThanks" } }
+        }
+      },
+      "AdminSponsorThanks": {
+        "type": "object",
+        "required": ["id", "alt", "imageUrl", "width", "height", "sortOrder", "createdAt", "updatedAt"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid", "example": "3b1f6f3e-2c9a-4d33-9a2e-3f1c0e4d5a6b" },
+          "alt": { "type": "string", "maxLength": 160 },
+          "imageUrl": { "type": "string", "example": "/api/sponsor-thanks/3b1f6f3e-2c9a-4d33-9a2e-3f1c0e4d5a6b/image?v=a1b2c3d4e5f6" },
+          "width": { "type": "integer", "example": 1080 },
+          "height": { "type": "integer", "example": 1080 },
+          "sortOrder": { "type": "integer", "example": 0 },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "AdminSponsorThanksResponse": {
+        "type": "object",
+        "required": ["posters"],
+        "properties": {
+          "posters": { "type": "array", "items": { "$ref": "#/components/schemas/AdminSponsorThanks" } }
+        }
+      },
+      "ReorderSponsorThanksRequest": {
+        "type": "object",
+        "required": ["ids"],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": { "type": "string", "format": "uuid" },
+            "description": "รายการรหัสภาพขอบคุณตามลำดับใหม่ ต้องครบทุกตัวและไม่ซ้ำ"
           }
         }
       },
