@@ -1,8 +1,11 @@
-/* Intro veil — editorial preloader, home only.
-   Full-bleed canvas, masthead top row, oversized title, hairline progress. */
-.veil{position:fixed;top:0;right:0;bottom:0;left:0;z-index:200;display:flex;flex-direction:column;overflow:hidden;background:var(--canvas-0);color:var(--ink);padding:20px 20px calc(20px + env(safe-area-inset-bottom));transition:transform .9s cubic-bezier(.76,0,.24,1)}
-.veil.is-done{transform:translateY(-101%)}
+/* Intro veil — the mosaic curtain (style K), home only.
+   One dark sheet painted before JS; scripts/intro/mosaic-intro.ts appends the canvas and
+   takes over. The animation is a failsafe, not motion: it hides the curtain if that script
+   never runs. The script sets `animation:none` once it starts, so slow devices can finish. */
+.veil{position:fixed;top:0;right:0;bottom:0;left:0;z-index:200;overflow:hidden;background:var(--veil,#0B0F19);animation:veil-failsafe 0s linear 4s forwards}
+.veil.is-done{pointer-events:none}
 .veil[hidden]{display:none}
+@keyframes veil-failsafe{to{visibility:hidden;pointer-events:none}}
 .veil-mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
 .veil-top{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding-bottom:14px;border-bottom:1px solid var(--rule)}
 .veil-brand{font-weight:700;font-size:1rem}

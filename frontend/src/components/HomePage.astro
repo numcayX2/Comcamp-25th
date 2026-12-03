@@ -30,7 +30,6 @@ import {
   REGISTRATION_CLOSE_AT,
   REGISTRATION_OPEN_AT,
   formatBangkokTime,
-  formatThaiDateDot,
   formatThaiDateFull,
   formatThaiDateShort,
 } from '../lib/camp-facts';
@@ -122,27 +121,10 @@ const ogImage = siteUrl ? `${siteUrl}/assets/og-cover.jpg` : '';
 </script>
 </head>
 <body>
-  <!-- Intro veil: editorial preloader, performance-tuned (~480ms–820ms non-blocking lift). Home only. -->
-  <div class="veil" id="veil" aria-hidden="true">
-    <div class="veil-top">
-      <span class="veil-brand">ComCamp <span class="veil-mono">#25</span></span>
-      <span class="veil-ed">ครั้งที่ <span class="veil-mono">25</span></span>
-    </div>
-    <div class="veil-center">
-      <p class="veil-kicker">สาขาวิชาวิทยาการคอมพิวเตอร์ · มหาวิทยาลัยแม่โจ้</p>
-      <p class="veil-display"><span class="vl"><i>Comcamp</i></span><span class="vl"><i class="ol">25th</i></span></p>
-      <p class="veil-thai">ค่ายยุวชนคอมพิวเตอร์ <span class="nowrap">ครั้งที่ <span class="veil-mono">25</span></span></p>
-      <p class="veil-sub"><span class="nowrap">ลงทะเบียนวันที่ <span class="veil-mono" data-open-date-dot>{formatThaiDateDot(REGISTRATION_OPEN_AT)}</span></span> · สมัครผ่านเว็บไซต์ค่าย</p>
-    </div>
-    <span class="veil-ghost veil-mono">25</span>
-    <div class="veil-foot">
-      <div class="veil-row">
-        <span>กำลังเตรียมหน้าเว็บ</span>
-        <span class="veil-count veil-mono"><span data-veil-num>00</span> / 100</span>
-      </div>
-      <span class="veil-rule"><i></i></span>
-    </div>
-  </div>
+  <!-- Intro veil: the mosaic curtain (style K). The dark sheet is painted by CSS before any
+       JS runs; scripts/intro/mosaic-intro.ts adds the canvas and lifts it. The CSS failsafe
+       only fires if that script never ran. Home only. -->
+  <div class="veil" id="veil" aria-hidden="true"></div>
   <script is:inline>
     (function () {
       /* Landing page opens at the top when no hash is targeted */
@@ -160,104 +142,16 @@ const ogImage = siteUrl ? `${siteUrl}/assets/og-cover.jpg` : '';
       }
       try { sessionStorage.setItem('cc25-veil-seen', '1'); } catch (e) {}
 
-      var num = veil.querySelector('[data-veil-num]');
-      var bar = veil.querySelector('.veil-rule i');
       var reduceMq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
       if (reduceMq && reduceMq.matches) {
         veil.hidden = true;
         return;
       }
-      var domReady = document.readyState !== 'loading';
-      var onDomReady = function () { domReady = true; };
-      if (!domReady) {
-        document.addEventListener('DOMContentLoaded', onDomReady, { once: true });
-      }
-
-      /* Short, smooth editorial curtain (min 480ms, max 820ms) so LCP & mobile 4G interaction stay fast */
-      var MIN_MS = 480;
-      var MAX_MS = 820;
-      var t0 = 0;
-      var veilRaf = 0;
-      var hideTimer = 0;
-      var failsafeTimer = 0;
-      var finished = false;
-      document.body.style.overflow = 'hidden';
-
-      function cleanupListeners() {
-        document.removeEventListener('DOMContentLoaded', onDomReady);
-        document.removeEventListener('astro:before-swap', onAbort);
-        window.removeEventListener('beforeprint', onAbort);
-        window.removeEventListener('pagehide', onPageHide);
-        veil.removeEventListener('transitionend', onTransitionEnd);
-        if (reduceMq) {
-          if (reduceMq.removeEventListener) reduceMq.removeEventListener('change', onReduceChange);
-          else if (reduceMq.removeListener) reduceMq.removeListener(onReduceChange);
-        }
-      }
-
-      function hideVeil() {
-        clearTimeout(hideTimer);
-        hideTimer = 0;
-        veil.hidden = true;
-        cleanupListeners();
-      }
-
-      function onTransitionEnd(e) {
-        if (e.target === veil && e.propertyName === 'transform') hideVeil();
-      }
-
-      function finish(instant) {
-        if (finished) return;
-        finished = true;
-        if (veilRaf) { cancelAnimationFrame(veilRaf); veilRaf = 0; }
-        clearTimeout(failsafeTimer);
-        failsafeTimer = 0;
-        if (num) num.textContent = '100';
-        if (bar) bar.style.transform = 'scaleX(1)';
-        document.body.style.overflow = '';
-        veil.classList.add('is-done');
-        if (instant || (reduceMq && reduceMq.matches)) {
-          hideVeil();
-          return;
-        }
-        veil.addEventListener('transitionend', onTransitionEnd);
-        hideTimer = setTimeout(hideVeil, 680);
-      }
-
-      function onAbort() { finish(true); }
-      function onPageHide(e) { if (!e.persisted) finish(true); }
-      function onReduceChange(e) { if (e.matches) finish(true); }
-
-      document.addEventListener('astro:before-swap', onAbort, { once: true });
-      window.addEventListener('beforeprint', onAbort, { once: true });
-      window.addEventListener('pagehide', onPageHide, { once: true });
-      if (reduceMq) {
-        if (reduceMq.addEventListener) reduceMq.addEventListener('change', onReduceChange);
-        else if (reduceMq.addListener) reduceMq.addListener(onReduceChange);
-      }
-      /* Fail-safe: dismiss even if rAF is suspended (background tab / stalled in-app WebView) */
-      failsafeTimer = setTimeout(function () { finish(false); }, MAX_MS + 350);
-
-      function tick(now) {
-        veilRaf = 0;
-        if (finished) return;
-        if (!t0) t0 = now;
-        var elapsed = Math.max(0, now - t0);
-        var raw = Math.min(1, elapsed / (domReady ? MIN_MS : MAX_MS));
-        var eased = 1 - Math.pow(1 - raw, 3);
-        var cap = (!domReady && elapsed < MAX_MS) ? Math.min(0.92, eased) : eased;
-        var v = Math.round(cap * 100);
-        if (num) num.textContent = (v < 10 ? '0' : '') + v;
-        if (bar) bar.style.transform = 'scaleX(' + cap.toFixed(3) + ')';
-
-        if ((domReady && elapsed >= MIN_MS) || elapsed >= MAX_MS) {
-          finish(false);
-          return;
-        }
-        veilRaf = requestAnimationFrame(tick);
-      }
-      veilRaf = requestAnimationFrame(tick);
     })();
+  </script>
+  <script>
+    import { startMosaicIntro } from '../scripts/intro/mosaic-intro';
+    startMosaicIntro();
   </script>
   <SiteNav active="home" isHome={true} />
 
