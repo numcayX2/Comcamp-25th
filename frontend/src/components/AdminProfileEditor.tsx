@@ -15,6 +15,7 @@ import {
   type ShirtSize,
 } from '../lib/api';
 import { normalizeReferralCodes } from '../lib/applicant-tools';
+import { describeShirtResize } from '../lib/shirt-size';
 import {
   ALLERGIES_MAX,
   GRADES,
@@ -33,6 +34,7 @@ import {
 import { canonicalProvince } from '../lib/provinces';
 import { ProvinceCombobox } from './ProvinceCombobox';
 import {
+  AMBER_TEXT,
   BG_CARD,
   BTN_DARK,
   BTN_DARK_TEXT,
@@ -76,6 +78,8 @@ interface Form {
   medicalConditions: string;
   referralSources: ReferralCode[];
   referralOther: string;
+  /** Staff confirmed the current size with the applicant (clears the old-chart size, migration 000022). */
+  confirmShirtSize: boolean;
   reason: string;
 }
 
@@ -94,6 +98,7 @@ const ORDER: (keyof Form)[] = [
   'grade',
   'gradeOther',
   'shirtSize',
+  'confirmShirtSize',
   'motivation',
   'allergies',
   'medicalConditions',
@@ -125,6 +130,7 @@ function initialForm(a: Application): Form {
     medicalConditions: a.medicalConditions ?? '',
     referralSources: normalizeReferralCodes(a.referralSources),
     referralOther: a.referralOther ?? '',
+    confirmShirtSize: false,
     reason: '',
   };
 }
@@ -326,6 +332,7 @@ export function AdminProfileEditor({
   const pid = `pe-${app.id}`;
 
   const dirty = useMemo(() => isFormDirty(form, baseForm), [form, baseForm]);
+  const shirtResize = describeShirtResize(app.shirtSizeLegacy, app.shirtSize);
 
   useEffect(() => {
     firstRef.current?.focus();
@@ -415,6 +422,7 @@ export function AdminProfileEditor({
       medicalConditions: stripZeroWidth(form.medicalConditions).trim(),
       ...(referralsChanged ? { referralSources: orderedReferrals } : {}),
       ...(shouldSendReferralOther ? { referralOther: hasOther ? cleanedOther : '' } : {}),
+      ...(form.confirmShirtSize ? { confirmShirtSize: true } : {}),
       reason: stripZeroWidth(form.reason).trim() || undefined,
     };
     savingRef.current = true;
@@ -568,6 +576,31 @@ export function AdminProfileEditor({
             ))}
           </select>
         </Field>
+        {shirtResize && (
+          <div className="md:col-span-2">
+            <p className="text-sm leading-[1.7]" style={{ color: shirtResize.needsFollowUp ? AMBER_TEXT : INK_2 }}>
+              เดิมเลือก <span className="font-mono tabular-nums">{shirtResize.from}</span> ตามตารางเก่า (รอบอก{' '}
+              <span className="font-mono tabular-nums">{shirtResize.fromChest}</span> นิ้ว) ระบบปรับเป็น{' '}
+              <span className="font-mono tabular-nums">{shirtResize.to}</span> (รอบอก{' '}
+              <span className="font-mono tabular-nums">{shirtResize.toChest}</span> นิ้ว)
+              {shirtResize.needsFollowUp ? ' · รอบอกไม่ตรงกับที่เลือกไว้ ต้องโทรยืนยันกับน้อง' : ''}
+            </p>
+            <label className="mt-1 inline-flex min-h-11 cursor-pointer items-center gap-2.5 text-sm" style={{ color: INK }}>
+              <input
+                id={`${pid}-confirmShirtSize`}
+                type="checkbox"
+                checked={form.confirmShirtSize}
+                onChange={(ev) => set('confirmShirtSize', ev.target.checked)}
+                disabled={saving}
+                className="size-4 accent-[var(--color-tech)]"
+              />
+              <span>ยืนยันไซส์กับน้องแล้ว</span>
+            </label>
+            <p className="text-xs leading-[1.7]" style={{ color: INK_3 }}>
+              บันทึกแล้วระบบจะลบไซส์เดิมออก (การเปลี่ยนไซส์ก็ลบให้เช่นกัน) และน้องจะไม่เห็นข้อความแจ้งการปรับไซส์ที่หน้าตรวจสอบสถานะอีก
+            </p>
+          </div>
+        )}
         {form.grade === GRADE_OTHER && (
           <div className="md:col-span-2">
             <Field id={`${pid}-gradeOther`} label="ระบุระดับชั้น" hint={`ไม่เกิน ${GRADE_OTHER_MAX} ตัวอักษร`} error={errors.gradeOther}>

@@ -16,6 +16,7 @@ import {
   type SlipStatus,
   type WithdrawnApplicant,
 } from './api.ts';
+import { describeShirtResize, type ShirtResize } from './shirt-size.ts';
 
 export const STATUS_LABELS: Record<ApplicationStatus, string> = {
   PENDING: 'รอพิจารณา',
@@ -226,6 +227,31 @@ export function summarizeShirtSizes(apps: readonly Application[], order: readonl
   };
 }
 
+export interface ShirtFollowUp {
+  id: string;
+  fullName: string;
+  nickname: string;
+  phone: string;
+  resize: ShirtResize;
+}
+
+/**
+ * Seat holders whose shirt chest changed when migration 000022 moved them to the new chart (old
+ * SSS, SS, 4XL): staff call each one to confirm a size. Oldest application first. Confirming or
+ * changing the size in /admin clears shirtSizeLegacy, which takes them off this list.
+ */
+export function listShirtFollowUps(apps: readonly Application[]): ShirtFollowUp[] {
+  const out: Array<ShirtFollowUp & { createdAt: string }> = [];
+  for (const a of apps) {
+    if (!holdsSeat(a.status)) continue;
+    const resize = describeShirtResize(a.shirtSizeLegacy, a.shirtSize);
+    if (!resize?.needsFollowUp) continue;
+    out.push({ id: a.id, fullName: a.fullName, nickname: a.nickname ?? '', phone: a.phone, resize, createdAt: a.createdAt });
+  }
+  out.sort((x, y) => x.createdAt.localeCompare(y.createdAt) || x.id.localeCompare(y.id));
+  return out.map(({ createdAt: _createdAt, ...rest }) => rest);
+}
+
 /* ── CSV export ───────────────────────────────────────────────────────── */
 
 export const CSV_HEADERS = [
@@ -250,6 +276,7 @@ export const CSV_HEADERS = [
   'โรคประจำตัว',
   'รู้จักค่ายจาก',
   'รู้จักค่ายจาก (อื่นๆ)',
+  'ไซส์เดิม (ตารางเก่า)',
 ] as const;
 
 /**
@@ -332,6 +359,7 @@ export function buildApplicantsCsv(rows: Application[]): string {
         csvField(a.medicalConditions ?? ''),
         csvField(referralLabels),
         csvField(a.referralOther ?? ''),
+        csvField(a.shirtSizeLegacy ?? ''),
       ].join(','),
     );
   }

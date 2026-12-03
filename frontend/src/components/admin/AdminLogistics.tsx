@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { Check, ChevronDown, Copy } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { holdsSeat, type Application } from '../../lib/api';
-import { summarizeShirtSizes } from '../../lib/applicant-tools';
-import { SHIRT_SIZES } from '../register/model';
-import { BG_CARD, FOCUS, INK, INK_2, INK_3, PILL_GHOST, RULE, SUCCESS, TECH } from '../admin-ui';
+import { listShirtFollowUps, summarizeShirtSizes } from '../../lib/applicant-tools';
+import { SHIRT_SIZES, formatPhone } from '../register/model';
+import { AMBER_TEXT, BG_CARD, FOCUS, INK, INK_2, INK_3, PILL_GHOST, RULE, SUCCESS, TECH } from '../admin-ui';
 import { HoverGroup, HoverItem } from './ui/HoverHighlight';
 import { FADE, FADE_EXIT, ICON_SPRING, TAP_SCALE } from './ui/motion';
 
@@ -234,6 +234,7 @@ function NotePanel({
 
 export function AdminLogistics({ apps }: AdminLogisticsProps): JSX.Element {
   const shirt = useMemo(() => summarizeShirtSizes(apps, SHIRT_SIZES), [apps]);
+  const shirtFollowUps = useMemo(() => listShirtFollowUps(apps), [apps]);
   const allergies = useMemo(() => seatHoldersWith(apps, (a) => a.allergies), [apps]);
   const medical = useMemo(() => seatHoldersWith(apps, (a) => a.medicalConditions), [apps]);
 
@@ -347,6 +348,48 @@ export function AdminLogistics({ apps }: AdminLogisticsProps): JSX.Element {
               </tfoot>
             </table>
           </div>
+
+          {shirtFollowUps.length > 0 && (
+            <div className="mt-4 border-t pt-3" style={{ borderColor: RULE }}>
+              <h4 className="text-sm font-semibold leading-6" style={{ color: AMBER_TEXT }}>
+                ต้องติดต่อเรื่องไซส์เสื้อ (<span className="font-mono tabular-nums">{shirtFollowUps.length}</span> คน)
+              </h4>
+              <p className="text-xs leading-6" style={{ color: INK_3 }}>
+                ตารางไซส์ใหม่ไม่มีไซส์ที่รอบอกตรงกับที่น้องเลือกไว้ ระบบปรับให้ก่อนแล้ว โทรยืนยันกับน้อง แล้วแก้ไซส์หรือติ๊ก
+                “ยืนยันไซส์กับน้องแล้ว” ในแผงแก้ไขข้อมูลของใบสมัคร
+              </p>
+              <ul className="mt-1">
+                {shirtFollowUps.map((f) => (
+                  <li
+                    key={f.id}
+                    className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-t py-2 text-sm leading-6 first:border-t-0"
+                    style={{ borderColor: RULE, color: INK_2 }}
+                  >
+                    <span className="break-words" style={{ color: INK }}>
+                      {displayName(f.fullName, f.nickname)}
+                    </span>
+                    <span>
+                      <span className="font-mono tabular-nums">{f.resize.from}</span> →{' '}
+                      <span className="font-mono font-semibold tabular-nums" style={{ color: INK }}>
+                        {f.resize.to}
+                      </span>
+                    </span>
+                    <span className="text-xs" style={{ color: INK_3 }}>
+                      รอบอก <span className="font-mono tabular-nums">{f.resize.fromChest}</span> →{' '}
+                      <span className="font-mono tabular-nums">{f.resize.toChest}</span> นิ้ว
+                    </span>
+                    <a
+                      href={`tel:${f.phone}`}
+                      className={`rounded-full font-mono tabular-nums underline underline-offset-2 ${FOCUS}`}
+                      style={{ color: TECH }}
+                    >
+                      {formatPhone(f.phone)}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {shirt.total > 0 && (
             <div className="mt-4 border-t pt-3" style={{ borderColor: RULE }}>
