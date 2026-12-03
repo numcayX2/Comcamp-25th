@@ -1434,6 +1434,131 @@ export async function reorderSponsors(token: string, ids: number[]): Promise<Adm
   return list.map(pickAdminSponsor).filter((s): s is AdminSponsor => s !== null);
 }
 
+
+/* ── Sponsor thank-you posters (contract: migration 000024) ─────────────────── */
+
+/** One square poster in GET /sponsor-thanks. `alt` is the only text a screen reader gets. */
+export interface SponsorThankPoster {
+  id: string;
+  alt: string;
+  /** Same-origin `/api/sponsor-thanks/:id/image?v=…` path (prefix with the API origin when cross-origin). */
+  imageUrl: string;
+  width: number;
+  height: number;
+}
+
+export interface AdminSponsorThankPoster extends SponsorThankPoster {
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const SPONSOR_THANKS_MAX_BYTES = 3 * 1024 * 1024;
+export const SPONSOR_THANKS_ALT_MAX = 160;
+export const SPONSOR_THANKS_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
+
+/** The image is always served by our API, path and version included; anything else is dropped. */
+const THANKS_IMAGE_PATH = /^\/api\/sponsor-thanks\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/image\?v=[0-9a-f]+$/;
+
+function pickSponsorThank(raw: unknown): SponsorThankPoster | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.id !== 'string' || typeof r.alt !== 'string' || typeof r.imageUrl !== 'string') return null;
+  if (!THANKS_IMAGE_PATH.test(r.imageUrl)) return null;
+  if (typeof r.width !== 'number' || typeof r.height !== 'number') return null;
+  if (r.width <= 0 || r.height <= 0) return null;
+  return { id: r.id, alt: r.alt, imageUrl: r.imageUrl, width: r.width, height: r.height };
+}
+
+function pickAdminSponsorThank(raw: unknown): AdminSponsorThankPoster | null {
+  const base = pickSponsorThank(raw);
+  if (!base) return null;
+  const r = raw as Record<string, unknown>;
+  return {
+    ...base,
+    sortOrder: typeof r.sortOrder === 'number' ? r.sortOrder : 0,
+    createdAt: typeof r.createdAt === 'string' ? r.createdAt : '',
+    updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : '',
+  };
+}
+
+/** Absolute URL for a poster image path, honouring a cross-origin PUBLIC_API_URL in dev. */
+export function sponsorThanksImageSrc(imageUrl: string): string {
+  return API_BASE.replace(/\/api\/?$/, '') + imageUrl;
+}
+
+/** GET /sponsor-thanks — public; an empty list hides the home section. No mock fallback. */
+export async function fetchSponsorThanks(): Promise<SponsorThankPoster[]> {
+  const data = await fetchJson<{ posters?: unknown }>('/sponsor-thanks', { method: 'GET' });
+  const list = Array.isArray(data?.posters) ? data.posters : [];
+  return list.map(pickSponsorThank).filter((p): p is SponsorThankPoster => p !== null);
+}
+
+export async function fetchAdminSponsorThanks(token: string): Promise<AdminSponsorThankPoster[]> {
+  const data = await fetchJson<{ posters?: unknown }>('/admin/sponsor-thanks', { method: 'GET', headers: authHeader(token) });
+  const list = Array.isArray(data?.posters) ? data.posters : [];
+  return list.map(pickAdminSponsorThank).filter((p): p is AdminSponsorThankPoster => p !== null);
+}
+
+async function sponsorThanksMultipart(
+  token: string,
+  path: string,
+  method: 'POST' | 'PATCH',
+  alt: string | undefined,
+  image: File | Blob | undefined,
+): Promise<AdminSponsorThankPoster> {
+  const form = new FormData();
+  if (alt !== undefined) form.append('alt', alt);
+  if (image) form.append('image', image);
+  const controller = new AbortController();
+  // 3 MB on a slow mobile upload: the server answers long before two minutes.
+  const timeoutId = setTimeout(() => controller.abort(), 120000);
+  try {
+    // No Content-Type header: the browser sets the multipart boundary.
+    const res = await fetch(`${API_BASE}${path}`, {
+      method,
+      body: form,
+      signal: controller.signal,
+      headers: { Accept: 'application/json', ...authHeader(token) },
+    });
+    if (!res.ok) throw await toApiError(res);
+    const p = pickAdminSponsorThank(await res.json());
+    if (!p) throw new Error('invalid sponsor thanks response');
+    return p;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+/** POST /admin/sponsor-thanks (multipart). PNG/JPG/WebP ≤ 3 MB, square, 400–4096 px. */
+export function createSponsorThank(token: string, p: { alt: string; image: File | Blob }): Promise<AdminSponsorThankPoster> {
+  return sponsorThanksMultipart(token, '/admin/sponsor-thanks', 'POST', p.alt, p.image);
+}
+
+/** PATCH /admin/sponsor-thanks/:id (multipart); omitted alt keeps its value, image replaces the poster. */
+export function updateSponsorThank(
+  token: string,
+  id: string,
+  p: { alt?: string; image?: File | Blob },
+): Promise<AdminSponsorThankPoster> {
+  return sponsorThanksMultipart(token, `/admin/sponsor-thanks/${id}`, 'PATCH', p.alt, p.image);
+}
+
+export async function deleteSponsorThank(token: string, id: string): Promise<void> {
+  await fetchJson<void>(`/admin/sponsor-thanks/${id}`, { method: 'DELETE', headers: authHeader(token) });
+}
+
+/** PUT /admin/sponsor-thanks/order — `ids` must be every poster id, in the new order. */
+export async function reorderSponsorThanks(token: string, ids: string[]): Promise<AdminSponsorThankPoster[]> {
+  const data = await fetchJson<{ posters?: unknown }>('/admin/sponsor-thanks/order', {
+    method: 'PUT',
+    headers: authHeader(token),
+    body: JSON.stringify({ ids }),
+  });
+  const list = Array.isArray(data?.posters) ? data.posters : [];
+  return list.map(pickAdminSponsorThank).filter((p): p is AdminSponsorThankPoster => p !== null);
+}
+
 /* ── Sponsor inquiries & donations (contract: migration 000015) ──────────────── */
 
 export type SponsorKind = 'money' | 'goods';
