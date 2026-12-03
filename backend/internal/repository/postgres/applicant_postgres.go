@@ -309,12 +309,14 @@ func (r *ApplicantPostgresRepo) UpdateProfile(ctx context.Context, id uuid.UUID,
 			emergency_contact = CASE WHEN $16 <> '' THEN $16 ELSE emergency_contact END,
 			emergency_phone = CASE WHEN $17 <> '' THEN $17 WHEN emergency_phone = phone THEN $4 ELSE emergency_phone END,
 			updated_at = CASE WHEN $20::boolean THEN updated_at ELSE $18 END,
-			referral_sources = $21, referral_other = $22
+			referral_sources = $21, referral_other = $22,
+			shirt_size_legacy = CASE WHEN $23::boolean THEN NULL ELSE shirt_size_legacy END
 		WHERE id = $19
 	`, p.FirstName, p.LastName, p.Nickname, p.Phone, p.Email, p.School, p.Province,
 		p.Grade, p.ShirtSize, p.Motivation, p.Allergies, p.MedicalConditions,
 		p.ParentName, p.ParentRelation, p.ParentPhone, p.EmergencyContact, p.EmergencyPhone,
-		time.Now().UTC(), id, requireActive, nonNilStrings(p.ReferralSources), p.ReferralOther)
+		time.Now().UTC(), id, requireActive, nonNilStrings(p.ReferralSources), p.ReferralOther,
+		p.ClearShirtSizeLegacy)
 	if err != nil {
 		if mapped := mapPgError(err); mapped != err {
 			return mapped
@@ -807,7 +809,7 @@ const applicantColumns = `
 	shirt_size, allergies, medical_conditions, has_laptop, motivation, portfolio_url,
 	parent_permission_url, status, attendance_confirmed, certificate_url,
 	idempotency_key, created_at, updated_at, deleted_at,
-	referral_sources, referral_other, deleted_reason, payment_extended_until
+	referral_sources, referral_other, deleted_reason, payment_extended_until, shirt_size_legacy
 `
 
 func (r *ApplicantPostgresRepo) scanSingle(row pgx.Row) (*domain.Applicant, error) {
@@ -828,7 +830,7 @@ func scanApplicant(s scannable) (*domain.Applicant, error) {
 		&a.ShirtSize, &a.Allergies, &a.MedicalConditions, &a.HasLaptop, &a.Motivation, &a.PortfolioURL,
 		&a.ParentPermissionURL, &a.Status, &a.AttendanceConfirmed, &a.CertificateURL,
 		&a.IdempotencyKey, &a.CreatedAt, &a.UpdatedAt, &a.DeletedAt,
-		&a.ReferralSources, &a.ReferralOther, &a.DeletedReason, &a.PaymentExtendedUntil,
+		&a.ReferralSources, &a.ReferralOther, &a.DeletedReason, &a.PaymentExtendedUntil, &a.ShirtSizeLegacy,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

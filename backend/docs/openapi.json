@@ -624,7 +624,7 @@
       "patch": {
         "tags": ["Admin Management"],
         "summary": "Admin Edit Application Profile",
-        "description": "พี่ค่ายแก้ไขข้อมูลใบสมัครได้ทุกฟิลด์ รวมถึง fullName, phone, email (ทุกสถานะ) ส่งเฉพาะฟิลด์ที่ต้องการแก้ได้ ฟิลด์ที่ไม่ส่งจะคงค่าเดิม (ฟิลด์ที่ไม่รู้จักจากหน้าเว็บรุ่นเก่าถูกละทิ้ง) ระบบตรวจสอบข้อมูลทั้งหมดเหมือนตอนสมัคร (เบอร์ 10 หลัก, อีเมล, ไซส์ SSS–4XL, ความยาว) เบอร์/อีเมลซ้ำกับผู้สมัครอื่นที่ยังไม่ถูกลบตอบ 409 DUPLICATE_APPLICATION ส่งค่าเดิมของตัวเองได้ บันทึก audit_logs (application.profile.update) พร้อมค่าเก่า → ค่าใหม่และ reason ใน transaction เดียวกัน สิทธิ์: admin",
+        "description": "พี่ค่ายแก้ไขข้อมูลใบสมัครได้ทุกฟิลด์ รวมถึง fullName, phone, email (ทุกสถานะ) ส่งเฉพาะฟิลด์ที่ต้องการแก้ได้ ฟิลด์ที่ไม่ส่งจะคงค่าเดิม (ฟิลด์ที่ไม่รู้จักจากหน้าเว็บรุ่นเก่าถูกละทิ้ง) ระบบตรวจสอบข้อมูลทั้งหมดเหมือนตอนสมัคร (เบอร์ 10 หลัก, อีเมล, ไซส์ S–4XL, ความยาว) เบอร์/อีเมลซ้ำกับผู้สมัครอื่นที่ยังไม่ถูกลบตอบ 409 DUPLICATE_APPLICATION ส่งค่าเดิมของตัวเองได้ บันทึก audit_logs (application.profile.update) พร้อมค่าเก่า → ค่าใหม่และ reason ใน transaction เดียวกัน สิทธิ์: admin",
         "security": [{ "BearerAuth": [] }],
         "parameters": [
           {
@@ -1686,7 +1686,7 @@
           "parentPhone": { "type": "string", "example": "0898765432", "description": "เบอร์โทรศัพท์ผู้ปกครอง 10 หลักขึ้นต้นด้วย 0" },
           "school": { "type": "string", "example": "โรงเรียนแม่โจ้วิทยาคม" },
           "grade": { "type": "string", "description": "ม.4–ม.6, ปวช.1–ปวช.3 หรือระบุเอง 2–20 ตัวอักษร", "example": "ม.5" },
-          "shirtSize": { "type": "string", "enum": ["SSS", "SS", "XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL"], "example": "L" },
+          "shirtSize": { "type": "string", "enum": ["S", "M", "L", "XL", "2XL", "3XL", "4XL"], "example": "L" },
           "motivation": { "type": "string", "maxLength": 1000, "example": "อยากเรียนรู้ IoT และเขียนโปรแกรม Arduino" },
           "allergies": { "type": "string", "maxLength": 500, "example": "แพ้อาหารทะเล / ถั่วลิสง" },
           "medicalConditions": { "type": "string", "maxLength": 500, "example": "หอบหืด (พกยาพ่นประจำตัว)" },
@@ -1734,7 +1734,8 @@
           "verifiedAt": { "type": "string", "format": "date-time", "nullable": true, "description": "เฉพาะ /api/admin/*: เวลาที่ตรวจสลิปล่าสุด (RFC 3339)" },
           "createdAt": { "type": "string", "format": "date-time" },
           "updatedAt": { "type": "string", "format": "date-time" },
-          "paymentExtendedUntil": { "type": "string", "format": "date-time", "nullable": true, "description": "กำหนดชำระเงินที่พี่ค่ายขยายให้ (RFC 3339, UTC) ไม่มี key นี้ = ไม่มีการขยาย ระบบไม่ตัดสิทธิ์ก่อนเวลานี้ ไม่ใช่ข้อมูลส่วนบุคคล จึงอยู่ในผลค้นด้วยรหัส ผลค้นด้วยเบอร์ และ /api/admin/* แต่ไม่อยู่ใน /applications/public" }
+          "paymentExtendedUntil": { "type": "string", "format": "date-time", "nullable": true, "description": "กำหนดชำระเงินที่พี่ค่ายขยายให้ (RFC 3339, UTC) ไม่มี key นี้ = ไม่มีการขยาย ระบบไม่ตัดสิทธิ์ก่อนเวลานี้ ไม่ใช่ข้อมูลส่วนบุคคล จึงอยู่ในผลค้นด้วยรหัส ผลค้นด้วยเบอร์ และ /api/admin/* แต่ไม่อยู่ใน /applications/public" },
+          "shirtSizeLegacy": { "type": "string", "description": "ไซส์ตามตารางเก่าก่อน migration 000022 ที่ระบบย้ายผู้สมัครมา (shirtSize = ไซส์ตารางใหม่ที่รอบอกเท่ากัน) ไม่มี key นี้ = เลือกจากตารางใหม่ หรือพี่ค่ายเปลี่ยน/ยืนยันไซส์แล้ว มีเฉพาะผลค้นด้วยรหัสและ /api/admin/* (ไม่อยู่ในผลค้นด้วยเบอร์และ /applications/public)" }
         }
       },
       "PhoneLookupResponse": {
@@ -1800,12 +1801,13 @@
           "school": { "type": "string", "maxLength": 150 },
           "province": { "type": "string", "description": "ชื่อทางการของ 77 จังหวัด (กฎเดียวกับตอนสมัคร) ค่าเดิมที่บันทึกไว้ก่อนมีรายชื่อจังหวัดส่งกลับมาโดยไม่แก้ได้" },
           "grade": { "type": "string", "example": "ม.6" },
-          "shirtSize": { "type": "string", "enum": ["SSS", "SS", "XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL"] },
+          "shirtSize": { "type": "string", "enum": ["S", "M", "L", "XL", "2XL", "3XL", "4XL"] },
           "motivation": { "type": "string", "description": "ไม่เกิน 1,000 ตัวอักษร ยกเว้นข้อความเดิมที่บันทึกไว้ก่อนลดเพดาน ซึ่งส่งกลับมาโดยไม่แก้ได้" },
           "allergies": { "type": "string", "maxLength": 500 },
           "medicalConditions": { "type": "string", "maxLength": 500 },
           "referralSources": { "type": "array", "items": { "type": "string" }, "description": "แทนที่รายการทั้งหมดเมื่อส่งมา (array ว่าง = ล้าง)" },
           "referralOther": { "type": "string", "maxLength": 50 },
+          "confirmShirtSize": { "type": "boolean", "description": "true = พี่ค่ายยืนยันไซส์ปัจจุบันกับผู้สมัครแล้ว ล้าง shirtSizeLegacy (การเปลี่ยน shirtSize ก็ล้างเช่นกัน) บันทึก audit เป็น changes.shirtSizeLegacy old → \"\"; ไม่มีไซส์เดิม = ไม่มีผล" },
           "reason": { "type": "string", "maxLength": 500, "example": "ผู้ปกครองแจ้งว่ากรอกเบอร์โทรผิด" }
         }
       },

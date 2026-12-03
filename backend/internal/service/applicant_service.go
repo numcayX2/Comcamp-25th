@@ -37,7 +37,7 @@ var (
 	ErrIdempotencyKeyReused  = errors.New("this idempotency key was already used for a different application")
 	ErrInvalidPhone          = newValidationError("invalid phone number (must be 10 digits starting with 0)")
 	ErrInvalidParentPhone    = newValidationError("invalid parent phone number (must be 10 digits starting with 0)")
-	ErrInvalidShirtSize      = newValidationError("invalid shirt size (choose SSS, SS, S, M, L, XL, 2XL, 3XL, 4XL)")
+	ErrInvalidShirtSize      = newValidationError("invalid shirt size (choose S, M, L, XL, 2XL, 3XL, 4XL)")
 	ErrInvalidEmail          = newValidationError("invalid email address")
 	ErrInvalidGrade          = newValidationError("invalid grade (choose ม.4–ม.6 / ปวช.1–ปวช.3, or enter your own level, 2–20 characters)")
 	ErrRequiredFields        = newValidationError("required fields cannot be blank")
@@ -167,6 +167,9 @@ type ApplicationResponse struct {
 	// PaymentExtendedUntil (RFC3339) is the later payment deadline staff granted, when there is one.
 	// Not personal data: /status needs it to count down to the right deadline.
 	PaymentExtendedUntil *string `json:"paymentExtendedUntil,omitempty"`
+	// ShirtSizeLegacy is the old-chart size migration 000022 moved the applicant from, until staff
+	// change or confirm the size. Code lookup and admin only (never the phone lookup or public list).
+	ShirtSizeLegacy *string `json:"shirtSizeLegacy,omitempty"`
 }
 
 type ApplicantService struct {
@@ -1234,7 +1237,10 @@ type AdminProfileRequest struct {
 	// ReferralSources replaces the whole list when present (an empty array clears it).
 	ReferralSources *[]string `json:"referralSources,omitempty"`
 	ReferralOther   *string   `json:"referralOther,omitempty"`
-	Reason          string    `json:"reason,omitempty"`
+	// ConfirmShirtSize clears the old-chart size (migration 000022) once staff confirmed the
+	// current size with the applicant; changing ShirtSize clears it as well.
+	ConfirmShirtSize bool   `json:"confirmShirtSize,omitempty"`
+	Reason           string `json:"reason,omitempty"`
 }
 
 // profileOf is the stored profile as the shared validators see it.
@@ -1370,6 +1376,10 @@ func (s *ApplicantService) AdminUpdateProfile(ctx context.Context, applicationNo
 	}
 
 	changes := profileChanges(before, after)
+	clearLegacy := applicant.ShirtSizeLegacy != nil && (req.ConfirmShirtSize || before.ShirtSize != after.ShirtSize)
+	if clearLegacy {
+		changes["shirtSizeLegacy"] = map[string]string{"old": *applicant.ShirtSizeLegacy, "new": ""}
+	}
 	if len(changes) == 0 {
 		return s.toAdmin(ctx, applicant)
 	}
@@ -1377,6 +1387,7 @@ func (s *ApplicantService) AdminUpdateProfile(ctx context.Context, applicationNo
 	if err != nil {
 		return nil, err
 	}
+	fields.ClearShirtSizeLegacy = clearLegacy
 	audit := &domain.AuditEntry{
 		AdminID:    adminID,
 		Action:     domain.AuditProfileUpdate,
@@ -1428,6 +1439,7 @@ func (s *ApplicantService) baseResponse(a *domain.Applicant) *ApplicationRespons
 		CreatedAt:            a.CreatedAt.Format(time.RFC3339),
 		UpdatedAt:            a.UpdatedAt.Format(time.RFC3339),
 		PaymentExtendedUntil: formatOptionalTime(a.PaymentExtendedUntil),
+		ShirtSizeLegacy:      a.ShirtSizeLegacy,
 	}
 }
 
@@ -1636,7 +1648,7 @@ func isValidNamePrefix(prefix string) bool {
 
 func isValidShirtSize(size string) bool {
 	switch size {
-	case "SSS", "SS", "XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL":
+	case "S", "M", "L", "XL", "2XL", "3XL", "4XL": // factory chart v2 (migration 000022)
 		return true
 	}
 	return false
