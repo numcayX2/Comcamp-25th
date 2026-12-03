@@ -55,6 +55,15 @@ const (
 	AuditTargetSponsor              = "sponsor"
 )
 
+// Sponsor thank-you posters (migration 000024). Details carry only the poster id, mime and size.
+const (
+	AuditSponsorThanksCreate  AuditAction = "sponsor.thanks.create"
+	AuditSponsorThanksUpdate  AuditAction = "sponsor.thanks.update"
+	AuditSponsorThanksDelete  AuditAction = "sponsor.thanks.delete"
+	AuditSponsorThanksReorder AuditAction = "sponsor.thanks.reorder"
+	AuditTargetSponsorThanks              = "sponsor_thanks"
+)
+
 // Sponsor inquiry / donation events (migration 000015). Mutations are written in the same
 // transaction as the change; details never carry personal data beyond what is listed per action.
 const (
