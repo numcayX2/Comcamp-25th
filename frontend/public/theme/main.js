@@ -1782,10 +1782,13 @@
       var gap = parseFloat(styles.columnGap || styles.gap || '0') || 0;
       return first.getBoundingClientRect().width + gap;
     };
-    // The list is the scrolling element (overflow-x lives there); the rail only carries the label.
+    // The list is the scrolling element (overflow-x lives there) and therefore also the
+    // keyboard focus target: it only takes a tab stop while it actually overflows.
     var updateNav = function(){
-      if (!prevBtn || !nextBtn) return;
       var max = list.scrollWidth - list.clientWidth - 1;
+      if (max > 0) list.setAttribute('tabindex', '0');
+      else list.removeAttribute('tabindex');
+      if (!prevBtn || !nextBtn) return;
       prevBtn.disabled = list.scrollLeft <= 0;
       nextBtn.disabled = max <= 0 || list.scrollLeft >= max;
       // Nothing to scroll (one card, or all cards fit): the mobile nav row is dead UI.

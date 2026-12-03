@@ -1665,6 +1665,11 @@ a[href^="tel:"] { white-space: nowrap; }
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
 }
+.ed-thanks__list:focus-visible {
+  outline: 2px solid var(--blue-600);
+  outline-offset: 3px;
+  border-radius: var(--r-card);
+}
 .ed-thanks__list > li {
   flex: 0 0 min(80vw, 360px);
   min-width: 0;
@@ -1724,14 +1729,15 @@ a[href^="tel:"] { white-space: nowrap; }
   }
 }
 
-/* Card: square, raised with the standard card token. The back panel is a plain
-   brand plate that only the JS flip reveals; with no JS the poster shows flat. */
+/* Card: square, raised with the standard card token. No background here — the faces
+   carry their own fill (front = poster plate, back = brand plate), so a flipping card
+   never shows a flat rectangle behind it. The back panel is a plain brand plate that
+   only the JS flip reveals; with no JS the poster shows flat. */
 .thx-card {
   position: relative;
   margin: 0;
   aspect-ratio: 1;
   border-radius: var(--r-card);
-  background: var(--canvas-1);
   box-shadow: var(--shadow-card);
   perspective: 1000px;
 }
