@@ -668,6 +668,40 @@ curl -fsS http://127.0.0.1:6000/api/health
 - **Build ใหม่บน Schema เก่า:** ทุก endpoint ที่โหลดใบสมัคร (สมัคร, `/status`, `/admin`) ตอบ `500` — แก้โดยรันข้อ 2 ทันที
 - **ย้อนกลับ:** deploy backend รุ่นก่อนหน้าก่อน แล้วจึงรัน `000021_payment_extension.down.sql` — เวลาที่ขยายไว้หายทั้งหมด ใบที่เลย 120 ชม. + grace แล้วจะถูกตัดสิทธิ์ในรอบถัดไป: **ก่อนย้อนกลับให้ไล่ดูใบที่มี `payment_extended_until` และต่อเวลาด้วยวิธีแก้ข้อมูลใน `/admin` (ได้ 24 ชม. ต่อครั้ง) แทน**
 
+### Migration `000024` (โปสเตอร์ขอบคุณผู้สนับสนุนบนหน้าแรก)
+
+`000024_sponsor_thanks.up.sql` **สร้างตารางใหม่เท่านั้น** — `sponsor_thanks` (`id UUID PK`, `alt_text TEXT NOT NULL` 1–160 ตัวอักษร, `image_path`/`image_mime`/`image_hash`, `width`/`height`, `sort_order`, `created_at`/`updated_at`, CHECK รูปต้องเป็นสี่เหลี่ยมจัตุรัส ±3% และด้านละ 400–4096 px) ไม่แก้ตารางเดิม และรันซ้ำได้ (`CREATE TABLE IF NOT EXISTS` + `CREATE INDEX IF NOT EXISTS`). ไฟล์โปสเตอร์เก็บที่ `${UPLOAD_DIR}/sponsor-thanks/` (PNG/JPEG/WebP ≤ 3 MB, **ห้าม SVG**); แอดมินอัปโหลดที่ `/admin` → ผู้สนับสนุน → แท็บ `ภาพขอบคุณบนหน้าแรก`; หน้าแรกแสดงเป็นส่วน `#thanks` ต่อจากแกลเลอรี (ซ่อนไว้เมื่อยังไม่มีโปสเตอร์)
+
+```bash
+cd ~/comcamp25
+git pull --ff-only origin main
+set -a; . ./.env.prod; set +a
+C="docker compose -f docker-compose.prod.yml --env-file .env.prod"
+B="$HOME/cc25-backups/db"
+
+# 1. สำรองฐานข้อมูลก่อนเสมอ — ถ้าคำสั่งใดล้มเหลว ห้ามไปข้อ 2
+mkdir -p "$B"
+F="$B/cc25_db_pre000024_$(date +%Y%m%d_%H%M%S).dump"
+$C exec -T db pg_dump -U "$DB_USER" -d "$DB_NAME" -F c > "$F"
+chmod 600 "$F"; ls -l "$F"
+$C exec -T db pg_restore -l < "$F" | head
+
+# 2. รัน 000024 up ขณะ backend เดิมยังทำงาน
+$C exec -T db psql -v ON_ERROR_STOP=1 -U "$DB_USER" -d "$DB_NAME" < backend/migrations/000024_sponsor_thanks.up.sql
+
+# 3. ตรวจ: ต้องได้ sponsor_thanks และคอลัมน์ 10 ตัว
+$C exec db psql -U "$DB_USER" -d "$DB_NAME" -Atc "select to_regclass('public.sponsor_thanks')"
+$C exec db psql -U "$DB_USER" -d "$DB_NAME" -Atc "select count(*) from information_schema.columns where table_name = 'sponsor_thanks'"
+
+# 4. Build และเปิด backend + frontend ตัวใหม่
+$C up -d --build backend frontend
+curl -fsS http://127.0.0.1:6000/api/health
+```
+
+- หลัง deploy: `/admin` → ผู้สนับสนุน → `ภาพขอบคุณบนหน้าแรก` → อัปโหลดโปสเตอร์ทดสอบ (สี่เหลี่ยมจัตุรัส + ข้อความ alt) → เปิดหน้าแรก เลื่อนไปใต้แกลเลอรี ต้องเห็นส่วน `ขอบคุณผู้ร่วมสนับสนุนค่าย` และโปสเตอร์ (ลบรายการทดสอบทิ้งหลังตรวจ)
+- **Build ใหม่บน Schema เก่า:** `GET /api/sponsor-thanks` และแท็บใหม่ใน `/admin` ตอบ `500` (ส่วน `#thanks` บนหน้าแรกซ่อนอยู่ ระบบรับสมัครทำงานปกติ) — แก้โดยรันข้อ 2
+- **ย้อนกลับ:** deploy backend รุ่นก่อนหน้าก่อน แล้วจึงรัน `000024_sponsor_thanks.down.sql` — **โปสเตอร์ทุกรูปหายจากหน้าแรก** (แถวในฐานข้อมูลถูกลบ; ไฟล์ใน `UPLOAD_DIR/sponsor-thanks/` ยังอยู่ ลบเองถ้าไม่ต้องการ)
+
 ### แทนไฟล์ใบขออนุญาตผู้ปกครอง (`parent-consent.pdf`)
 
 ไฟล์จริงใส่แล้ว (2026-11-26, `?v=2`, ฉบับ "นำมาส่งในวันลงทะเบียนเข้าค่าย (๕ ก.พ.๗๐)" ลงนามแล้ว, ล้าง metadata ผู้เขียนออก) และ `DOCS_READY = true` ใน `frontend/src/lib/camp-facts.ts` — ปุ่มดาวน์โหลดแสดง 3 จุด (ใบตอบรับ Step 06 ของ `/register`, ผลค้นด้วยรหัสใน `/status` เฉพาะใบที่ถือที่นั่ง, และหัวข้อ `เอกสารดาวน์โหลด` ใน `/guide`) พร้อมหมายเหตุ "เซ็นก่อนโอน / นำตัวจริงมาส่งวันลงทะเบียน / ไม่อนุญาตยกเลิกเองก่อนส่งสลิป" และช่องติ๊กยืนยันก่อนส่งสลิป (ไม่มีการอัปโหลดใบ) ไฟล์ใน `public/` ถูกฝังใน image ของ `frontend` ตอน build จึงต้อง build ใหม่ทุกครั้งที่**แทนไฟล์อีกครั้ง** (ล้าง metadata ก่อน เช่น author ที่มีรหัสนักศึกษา):
