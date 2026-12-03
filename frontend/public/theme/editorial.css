@@ -26,20 +26,6 @@
    nothing here hides content (no opacity:0 defaults; --rule-p defaults to 1).
    ========================================================================== */
 
-/* ---------- Veil Preloader Performance & Containment ---------- */
-.veil {
-  contain: layout style paint;
-  will-change: transform;
-}
-.veil[hidden] {
-  will-change: auto;
-}
-.veil.is-done {
-  pointer-events: none !important;
-  transition-duration: 0.62s !important;
-  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
-}
-
 /* ---------- Editorial Section Tokens ---------- */
 .ed-sec,
 .ed-cta-band,
@@ -1552,12 +1538,6 @@ html[data-theme="dark"] #faq details.faq-item summary::after {
 
 @media (prefers-reduced-motion: reduce) {
   .ed-progress { display: none; }
-  .veil,
-  .veil.is-done {
-    transition: none !important;
-    animation: none !important;
-    will-change: auto !important;
-  }
   #faq details.faq-item,
   #faq details.faq-item summary,
   #faq details.faq-item summary::after,
