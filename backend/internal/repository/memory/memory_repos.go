@@ -315,6 +315,7 @@ func (m *MemoryApplicantRepo) UpdateProfile(ctx context.Context, id uuid.UUID, p
 	a.Motivation, a.Allergies, a.MedicalConditions = p.Motivation, p.Allergies, p.MedicalConditions
 	a.ParentName, a.ParentRelation, a.ParentPhone = p.ParentName, p.ParentRelation, p.ParentPhone
 	a.ReferralSources, a.ReferralOther = append([]string{}, p.ReferralSources...), p.ReferralOther
+	a.FacebookURL, a.FacebookName = p.FacebookURL, p.FacebookName
 	if p.ClearShirtSizeLegacy {
 		a.ShirtSizeLegacy = nil
 	}

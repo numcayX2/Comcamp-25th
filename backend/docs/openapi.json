@@ -1109,6 +1109,8 @@
                   "district": { "type": "string", "maxLength": 100, "description": "บังคับเมื่อไม่แนบ file ละเว้นเมื่อแนบ file" },
                   "province": { "type": "string", "maxLength": 100, "description": "บังคับเมื่อไม่แนบ file (1 ใน 77 จังหวัด) ละเว้นเมื่อแนบ file" },
                   "postcode": { "type": "string", "description": "บังคับเมื่อไม่แนบ file (5 หลัก) ละเว้นเมื่อแนบ file" },
+                  "facebookUrl": { "type": "string", "maxLength": 1000, "description": "ไม่บังคับ ทั้งโหมดกรอกบนเว็บและโหมดแนบแบบฟอร์ม (ไม่ถูกละเว้นเหมือนช่องภาษี) กฎเดียวกับ POST /sponsor-inquiries" },
+                  "facebookName": { "type": "string", "maxLength": 100, "description": "ไม่บังคับ ไม่เกิน 100 ตัวอักษร" },
                   "turnstileToken": { "type": "string" },
                   "website": { "type": "string", "description": "honeypot ต้องว่าง" },
                   "slip": { "type": "string", "format": "binary", "description": "สลิปโอนเงิน 1 ไฟล์ (บังคับ) JPEG/PNG/WebP ไม่เกิน 1.5 MB" },
@@ -1694,6 +1696,8 @@
           "medicalConditions": { "type": "string", "maxLength": 500, "example": "หอบหืด (พกยาพ่นประจำตัว)" },
           "referralSources": { "type": "array", "items": { "type": "string", "enum": ["social_facebook", "social_instagram", "social_tiktok", "google", "website", "word_friend", "word_senior", "word_junior", "word_teacher", "parent", "last_year", "other"] }, "description": "รู้จักค่ายจากช่องทางใด (เลือกได้หลายข้อ ไม่บังคับฝั่ง API เพื่อรองรับหน้าเว็บรุ่นเก่า) ระบบตัดค่าซ้ำและเรียงตามลำดับในฟอร์ม รหัสที่ไม่รู้จักตอบ 400", "example": ["social_facebook", "word_teacher"] },
           "referralOther": { "type": "string", "maxLength": 50, "description": "จำเป็นเมื่อเลือก other; ถูกละทิ้งถ้าไม่ได้เลือก other" },
+          "facebookUrl": { "type": "string", "maxLength": 1000, "example": "facebook.com/somchai.jaidee", "description": "ไม่บังคับ ลิงก์โปรไฟล์ Facebook: facebook.com หรือ fb.com (รวม www. m. web.; ไม่ต้องมี https://) เท่านั้น: facebook.com/<username>, profile.php?id=<ตัวเลข>, people/<ชื่อ>/<ตัวเลข> หรือ share/<token> ระบบ normalize เป็น https://www.facebook.com/... (ตัด query อื่นนอกจาก id ของ profile.php และ fragment) หลัง normalize ไม่เกิน 200 ตัวอักษร; ว่าง = ไม่มี (NULL); host/scheme อื่น, userinfo, port หรือ path อื่น → 400 VALIDATION_ERROR (ข้อความมีคำว่า facebook) เห็นเฉพาะ /api/admin/* (ไม่อยู่ในผลค้น /applications/status, /applications/public, อีเมลใดๆ หรือค่าใน audit)" },
+          "facebookName": { "type": "string", "maxLength": 100, "example": "Somchai Jaidee", "description": "ไม่บังคับ ชื่อที่แสดงใน Facebook: ไม่เกิน 100 ตัวอักษร ตัดอักขระล่องหนและรวมช่องว่าง ห้ามอักขระควบคุม; ว่าง = ไม่มี (NULL) เห็นเฉพาะ /api/admin/*" },
           "province": { "type": "string", "example": "เชียงใหม่", "description": "ชื่อทางการของจังหวัดใดจังหวัดหนึ่งใน 77 จังหวัด (คำนำหน้า จังหวัด / จ. และชื่อย่อ กทม / กรุงเทพฯ / อยุธยา / โคราช ถูกแปลงเป็นชื่อทางการ) ค่าอื่น → 400 VALIDATION_ERROR" },
           "turnstileToken": { "type": "string", "maxLength": 2048, "description": "Cloudflare Turnstile response token (single-use, ได้จาก widget ในหน้า /register). จำเป็นเมื่อเซิร์ฟเวอร์ตั้ง TURNSTILE_SECRET_KEY (production บังคับเสมอ) ไม่ถูกบันทึกลงฐานข้อมูลหรือ log. ถ้าส่งซ้ำด้วย X-Idempotency-Key เดิมที่บันทึกไว้แล้ว ระบบคืนใบสมัครเดิมโดยไม่ตรวจ token อีก" }
         }
@@ -1737,7 +1741,9 @@
           "createdAt": { "type": "string", "format": "date-time" },
           "updatedAt": { "type": "string", "format": "date-time" },
           "paymentExtendedUntil": { "type": "string", "format": "date-time", "nullable": true, "description": "กำหนดชำระเงินที่พี่ค่ายขยายให้ (RFC 3339, UTC) ไม่มี key นี้ = ไม่มีการขยาย ระบบไม่ตัดสิทธิ์ก่อนเวลานี้ ไม่ใช่ข้อมูลส่วนบุคคล จึงอยู่ในผลค้นด้วยรหัส ผลค้นด้วยเบอร์ และ /api/admin/* แต่ไม่อยู่ใน /applications/public" },
-          "shirtSizeLegacy": { "type": "string", "description": "ไซส์ตามตารางเก่าก่อน migration 000022 ที่ระบบย้ายผู้สมัครมา (shirtSize = ไซส์ตารางใหม่ที่รอบอกเท่ากัน) ไม่มี key นี้ = เลือกจากตารางใหม่ หรือพี่ค่ายเปลี่ยน/ยืนยันไซส์แล้ว มีเฉพาะผลค้นด้วยรหัสและ /api/admin/* (ไม่อยู่ในผลค้นด้วยเบอร์และ /applications/public)" }
+          "shirtSizeLegacy": { "type": "string", "description": "ไซส์ตามตารางเก่าก่อน migration 000022 ที่ระบบย้ายผู้สมัครมา (shirtSize = ไซส์ตารางใหม่ที่รอบอกเท่ากัน) ไม่มี key นี้ = เลือกจากตารางใหม่ หรือพี่ค่ายเปลี่ยน/ยืนยันไซส์แล้ว มีเฉพาะผลค้นด้วยรหัสและ /api/admin/* (ไม่อยู่ในผลค้นด้วยเบอร์และ /applications/public)" },
+          "facebookUrl": { "type": "string", "example": "https://www.facebook.com/somchai.jaidee", "description": "เฉพาะ /api/admin/*: ลิงก์โปรไฟล์ Facebook ที่ normalize แล้ว ไม่มี key นี้ = ไม่ได้กรอก" },
+          "facebookName": { "type": "string", "description": "เฉพาะ /api/admin/*: ชื่อที่แสดงใน Facebook ไม่มี key นี้ = ไม่ได้กรอก" }
         }
       },
       "PhoneLookupResponse": {
@@ -1809,6 +1815,8 @@
           "medicalConditions": { "type": "string", "maxLength": 500 },
           "referralSources": { "type": "array", "items": { "type": "string" }, "description": "แทนที่รายการทั้งหมดเมื่อส่งมา (array ว่าง = ล้าง)" },
           "referralOther": { "type": "string", "maxLength": 50 },
+          "facebookUrl": { "type": "string", "maxLength": 1000, "description": "ไม่ส่ง key = คงเดิม, \"\" = ล้าง; กฎเดียวกับ POST /applications; audit บันทึกเฉพาะชื่อช่อง (changes.facebookUrl = {}) ไม่บันทึกค่า" },
+          "facebookName": { "type": "string", "maxLength": 100, "description": "ไม่ส่ง key = คงเดิม, \"\" = ล้าง; ไม่เกิน 100 ตัวอักษร ตัดอักขระล่องหนและรวมช่องว่าง ห้ามอักขระควบคุม; ว่าง = ไม่มี (NULL); audit บันทึกเฉพาะชื่อช่อง" },
           "confirmShirtSize": { "type": "boolean", "description": "true = พี่ค่ายยืนยันไซส์ปัจจุบันกับผู้สมัครแล้ว ล้าง shirtSizeLegacy (การเปลี่ยน shirtSize ก็ล้างเช่นกัน) บันทึก audit เป็น changes.shirtSizeLegacy old → \"\"; ไม่มีไซส์เดิม = ไม่มีผล" },
           "reason": { "type": "string", "maxLength": 500, "example": "ผู้ปกครองแจ้งว่ากรอกเบอร์โทรผิด" }
         }
@@ -2040,6 +2048,8 @@
             "pattern": "^[0-9]{5}$",
             "description": "รหัสไปรษณีย์ 5 หลัก (บังคับเมื่อ kind = money; ต้องว่างเมื่อ kind = goods)"
           },
+          "facebookUrl": { "type": "string", "maxLength": 1000, "example": "facebook.com/somchai.jaidee", "description": "ไม่บังคับ ทุก kind (เส้นทางนี้และ /sponsor-inquiries/upload): facebook.com หรือ fb.com (รวม www. m. web.; ไม่ต้องมี https://) เท่านั้น: facebook.com/<username>, profile.php?id=<ตัวเลข>, people/<ชื่อ>/<ตัวเลข> หรือ share/<token> ระบบ normalize เป็น https://www.facebook.com/... (ตัด query อื่นนอกจาก id ของ profile.php และ fragment) หลัง normalize ไม่เกิน 200 ตัวอักษร; ว่าง = ไม่มี (NULL); host/scheme อื่น, userinfo, port หรือ path อื่น → 400 VALIDATION_ERROR (ข้อความมีคำว่า facebook) ไม่อยู่ในอีเมลแจ้งเตือนหรือค่าใน audit" },
+          "facebookName": { "type": "string", "maxLength": 100, "description": "ไม่บังคับ: ไม่เกิน 100 ตัวอักษร ตัดอักขระล่องหนและรวมช่องว่าง ห้ามอักขระควบคุม; ว่าง = ไม่มี (NULL)" },
           "turnstileToken": { "type": "string" },
           "website": { "type": "string", "description": "honeypot ต้องว่าง" }
         }
@@ -2060,6 +2070,8 @@
           "district",
           "province",
           "postcode",
+          "facebookUrl",
+          "facebookName",
           "file",
           "slip",
           "handled",
@@ -2084,6 +2096,8 @@
           "district": { "type": "string" },
           "province": { "type": "string" },
           "postcode": { "type": "string" },
+          "facebookUrl": { "type": "string", "description": "ลิงก์ที่ normalize แล้ว หรือ \"\" (ไม่ได้กรอก)" },
+          "facebookName": { "type": "string", "description": "ชื่อใน Facebook หรือ \"\"" },
           "file": {
             "allOf": [{ "$ref": "#/components/schemas/SponsorDonationFile" }],
             "nullable": true,
@@ -2144,6 +2158,8 @@
           "district",
           "province",
           "postcode",
+          "facebookUrl",
+          "facebookName",
           "facultySubmitted",
           "facultySubmittedAt",
           "files",
@@ -2175,6 +2191,8 @@
           "district": { "type": "string" },
           "province": { "type": "string" },
           "postcode": { "type": "string" },
+          "facebookUrl": { "type": "string", "description": "ลิงก์ที่ normalize แล้ว หรือ \"\"" },
+          "facebookName": { "type": "string", "description": "ชื่อใน Facebook หรือ \"\"" },
           "facultySubmitted": { "type": "boolean" },
           "facultySubmittedAt": { "type": "string", "format": "date-time", "nullable": true },
           "files": {
@@ -2242,6 +2260,8 @@
             "type": "string",
             "description": "money: ว่าง หรือ 5 หลัก; goods: ต้องว่าง"
           },
+          "facebookUrl": { "type": "string", "maxLength": 1000, "description": "ไม่บังคับ ทั้งเงินและสิ่งของ; PATCH แทนที่ทุกช่อง (ไม่ส่ง หรือ \"\" = ล้าง); กฎเดียวกับ POST /applications; audit บันทึกเฉพาะชื่อช่อง" },
+          "facebookName": { "type": "string", "maxLength": 100, "description": "ไม่บังคับ; ไม่เกิน 100 ตัวอักษร ตัดอักขระล่องหนและรวมช่องว่าง ห้ามอักขระควบคุม; ว่าง = ไม่มี (NULL)" },
           "facultySubmitted": {
             "type": "boolean",
             "description": "true ตั้ง facultySubmittedAt = now() ถ้ายังไม่มี; false ล้างค่า"

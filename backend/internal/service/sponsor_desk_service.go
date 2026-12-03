@@ -68,6 +68,7 @@ var sponsorAmountRe = regexp.MustCompile(`^[0-9]{1,8}(\.[0-9]{1,2})?$`)
 // and rejected for goods. Money inquiries need a transfer slip, so the JSON route accepts goods
 // only. POST /api/sponsor-inquiries/upload (money) requires taxId and the five address fields when
 // no filled form is attached (web mode) and ignores them when one is (the form carries them).
+// FacebookURL / FacebookName (optional, facebook.go) are accepted for every kind and mode.
 type SponsorInquiryRequest struct {
 	Name           string `json:"name"`
 	Phone          string `json:"phone"`
@@ -81,6 +82,8 @@ type SponsorInquiryRequest struct {
 	District       string `json:"district"`
 	Province       string `json:"province"`
 	Postcode       string `json:"postcode"`
+	FacebookURL    string `json:"facebookUrl"`
+	FacebookName   string `json:"facebookName"`
 	TurnstileToken string `json:"turnstileToken"`
 	Website        string `json:"website"`
 }
@@ -89,29 +92,32 @@ type SponsorInquiryRequest struct {
 // metadata (uploadedAt = createdAt), never its path; nil when the sponsor typed the form instead.
 // Slip is the attached transfer slip's metadata in the same shape (nil = none).
 type SponsorInquiryEntry struct {
-	ID          int64                     `json:"id"`
-	Name        string                    `json:"name"`
-	Phone       string                    `json:"phone"`
-	Email       string                    `json:"email"`
-	Kind        string                    `json:"kind"`
-	Details     string                    `json:"details"`
-	Amount      *string                   `json:"amount"`
-	TaxID       string                    `json:"taxId"`
-	AddressLine string                    `json:"addressLine"`
-	Subdistrict string                    `json:"subdistrict"`
-	District    string                    `json:"district"`
-	Province    string                    `json:"province"`
-	Postcode    string                    `json:"postcode"`
-	File        *SponsorDonationFileEntry `json:"file"`
-	Slip        *SponsorDonationFileEntry `json:"slip"`
-	Handled     bool                      `json:"handled"`
-	HandledAt   *time.Time                `json:"handledAt"`
-	CreatedAt   time.Time                 `json:"createdAt"`
+	ID           int64                     `json:"id"`
+	Name         string                    `json:"name"`
+	Phone        string                    `json:"phone"`
+	Email        string                    `json:"email"`
+	Kind         string                    `json:"kind"`
+	Details      string                    `json:"details"`
+	Amount       *string                   `json:"amount"`
+	TaxID        string                    `json:"taxId"`
+	AddressLine  string                    `json:"addressLine"`
+	Subdistrict  string                    `json:"subdistrict"`
+	District     string                    `json:"district"`
+	Province     string                    `json:"province"`
+	Postcode     string                    `json:"postcode"`
+	FacebookURL  string                    `json:"facebookUrl"`
+	FacebookName string                    `json:"facebookName"`
+	File         *SponsorDonationFileEntry `json:"file"`
+	Slip         *SponsorDonationFileEntry `json:"slip"`
+	Handled      bool                      `json:"handled"`
+	HandledAt    *time.Time                `json:"handledAt"`
+	CreatedAt    time.Time                 `json:"createdAt"`
 }
 
 // SponsorInquiryEmailData is one staff notification about a new inquiry (one per recipient).
 // FileMIME is the attached form's type ("" = no file); HasSlip reports an attached transfer slip.
-// Neither file is ever emailed.
+// Neither file is ever emailed, nor the tax ID, address or Facebook profile (staff read those in
+// /admin).
 type SponsorInquiryEmailData struct {
 	InquiryID int64
 	To        string
@@ -502,11 +508,29 @@ func validateSponsorInquiry(req SponsorInquiryRequest, withFile bool) (*domain.S
 			return nil, err
 		}
 	}
+	fbURL, fbName, err := sponsorFacebook(req.FacebookURL, req.FacebookName)
+	if err != nil {
+		return nil, err
+	}
 	return &domain.SponsorInquiry{
 		Name: name, Phone: phone, Email: email, Kind: kind, Details: details, Amount: amount,
 		TaxID: tax.taxID, AddressLine: tax.addressLine, Subdistrict: tax.subdistrict,
 		District: tax.district, Province: tax.province, Postcode: tax.postcode,
+		FacebookURL: fbURL, FacebookName: fbName,
 	}, nil
+}
+
+// sponsorFacebook normalizes the optional Facebook profile of an inquiry or donation.
+func sponsorFacebook(rawURL, rawName string) (string, string, error) {
+	fbURL, err := normalizeFacebookURL(rawURL)
+	if err != nil {
+		return "", "", err
+	}
+	fbName, err := normalizeFacebookName(rawName)
+	if err != nil {
+		return "", "", err
+	}
+	return fbURL, fbName, nil
 }
 
 type sponsorTaxAddress struct {
@@ -591,6 +615,7 @@ func toInquiryEntry(i *domain.SponsorInquiry) SponsorInquiryEntry {
 		ID: i.ID, Name: i.Name, Phone: i.Phone, Email: i.Email, Kind: i.Kind, Details: i.Details, Amount: canonicalAmount(i.Amount),
 		TaxID: i.TaxID, AddressLine: i.AddressLine, Subdistrict: i.Subdistrict,
 		District: i.District, Province: i.Province, Postcode: i.Postcode,
+		FacebookURL: i.FacebookURL, FacebookName: i.FacebookName,
 		Handled: i.HandledAt != nil, HandledAt: i.HandledAt, CreatedAt: i.CreatedAt,
 	}
 	if i.File != nil {
@@ -620,6 +645,8 @@ type SponsorDonationInput struct {
 	District         string  `json:"district"`
 	Province         string  `json:"province"`
 	Postcode         string  `json:"postcode"`
+	FacebookURL      string  `json:"facebookUrl"`
+	FacebookName     string  `json:"facebookName"`
 	FacultySubmitted bool    `json:"facultySubmitted"`
 	FromInquiryID    *int64  `json:"fromInquiryId"`
 }
@@ -653,6 +680,8 @@ type SponsorDonationEntry struct {
 	District           string               `json:"district"`
 	Province           string               `json:"province"`
 	Postcode           string               `json:"postcode"`
+	FacebookURL        string               `json:"facebookUrl"`
+	FacebookName       string               `json:"facebookName"`
 	FacultySubmitted   bool                 `json:"facultySubmitted"`
 	FacultySubmittedAt *time.Time           `json:"facultySubmittedAt"`
 	Files              SponsorDonationFiles `json:"files"`
@@ -1011,6 +1040,9 @@ func validateDonationInput(in SponsorDonationInput) (domain.SponsorDonationField
 	f.District = tax.district
 	f.Province = tax.province
 	f.Postcode = tax.postcode
+	if f.FacebookURL, f.FacebookName, err = sponsorFacebook(in.FacebookURL, in.FacebookName); err != nil {
+		return f, err
+	}
 	f.FacultySubmitted = in.FacultySubmitted
 	return f, nil
 }
@@ -1106,6 +1138,7 @@ func toDonationEntry(d *domain.SponsorDonation) SponsorDonationEntry {
 		Note:  d.Note,
 		TaxID: d.TaxID, AddressLine: d.AddressLine, Subdistrict: d.Subdistrict,
 		District: d.District, Province: d.Province, Postcode: d.Postcode,
+		FacebookURL: d.FacebookURL, FacebookName: d.FacebookName,
 		FacultySubmitted: d.FacultySubmittedAt != nil, FacultySubmittedAt: d.FacultySubmittedAt,
 		Files:     SponsorDonationFiles{Signed: toDonationFileEntry(d.Signed), Slip: toDonationFileEntry(d.Slip)},
 		CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,

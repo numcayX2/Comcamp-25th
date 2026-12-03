@@ -96,7 +96,7 @@ func (h *SponsorDeskHandler) SubmitInquiry(w http.ResponseWriter, r *http.Reques
 // SubmitInquiryUpload handles POST /api/sponsor-inquiries/upload, the money inquiry (the sponsor
 // transfers first). multipart/form-data with the SubmitInquiry text fields (name, phone, email,
 // kind, details, amount, taxId, addressLine, subdistrict, district, province, postcode,
-// turnstileToken, website; amount is required) plus "slip" (the transfer slip, JPG/PNG/WebP
+// facebookUrl, facebookName, turnstileToken, website; amount is required) plus "slip" (the transfer slip, JPG/PNG/WebP
 // ≤ 1.5 MB, required) and optionally "file" (the filled donation form, PDF/JPG/PNG/WebP ≤ 8 MB).
 // With "file" the tax ID and address parts are ignored (the form carries them); without it they
 // are required and validated like the JSON route. 201 {"ok":true}, nothing echoed back. Parts
@@ -130,6 +130,7 @@ func (h *SponsorDeskHandler) SubmitInquiryUpload(w http.ResponseWriter, r *http.
 		"details": &req.Details, "amount": &req.Amount, "turnstileToken": &req.TurnstileToken, "website": &req.Website,
 		"taxId": &req.TaxID, "addressLine": &req.AddressLine, "subdistrict": &req.Subdistrict,
 		"district": &req.District, "province": &req.Province, "postcode": &req.Postcode,
+		"facebookUrl": &req.FacebookURL, "facebookName": &req.FacebookName,
 	}
 	var upload service.SponsorInquiryUpload
 	for {

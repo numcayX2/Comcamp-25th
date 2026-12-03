@@ -234,6 +234,8 @@ func applyDonationFields(d *domain.SponsorDonation, f domain.SponsorDonationFiel
 	d.District = f.District
 	d.Province = f.Province
 	d.Postcode = f.Postcode
+	d.FacebookURL = f.FacebookURL
+	d.FacebookName = f.FacebookName
 	switch {
 	case f.FacultySubmitted && d.FacultySubmittedAt == nil:
 		t := now

@@ -33,7 +33,8 @@ const insertApplicantSQL = `
 		parent_name, parent_relation, parent_phone, emergency_contact, emergency_phone,
 		shirt_size, allergies, medical_conditions, has_laptop, motivation, portfolio_url,
 		parent_permission_url, status, attendance_confirmed, certificate_url,
-		idempotency_key, created_at, updated_at, referral_sources, referral_other
+		idempotency_key, created_at, updated_at, referral_sources, referral_other,
+		facebook_url, facebook_name
 	) VALUES (
 		$1, $2, $3, $4, $5, $6,
 		$7, $8, $9, $10, $11, $12, $13,
@@ -41,7 +42,8 @@ const insertApplicantSQL = `
 		$19, $20, $21, $22, $23,
 		$24, $25, $26, $27, $28, $29,
 		$30, $31, $32, $33,
-		$34, $35, $36, $37, $38
+		$34, $35, $36, $37, $38,
+		$39, $40
 	)
 `
 
@@ -61,6 +63,7 @@ func insertApplicant(ctx context.Context, db execer, a *domain.Applicant) error 
 		a.ShirtSize, a.Allergies, a.MedicalConditions, a.HasLaptop, a.Motivation, a.PortfolioURL,
 		a.ParentPermissionURL, a.Status, a.AttendanceConfirmed, a.CertificateURL,
 		a.IdempotencyKey, a.CreatedAt, a.UpdatedAt, nonNilStrings(a.ReferralSources), a.ReferralOther,
+		a.FacebookURL, a.FacebookName,
 	)
 	if err != nil {
 		if mapped := mapPgError(err); mapped != err {
@@ -310,13 +313,14 @@ func (r *ApplicantPostgresRepo) UpdateProfile(ctx context.Context, id uuid.UUID,
 			emergency_phone = CASE WHEN $17 <> '' THEN $17 WHEN emergency_phone = phone THEN $4 ELSE emergency_phone END,
 			updated_at = CASE WHEN $20::boolean THEN updated_at ELSE $18 END,
 			referral_sources = $21, referral_other = $22,
-			shirt_size_legacy = CASE WHEN $23::boolean THEN NULL ELSE shirt_size_legacy END
+			shirt_size_legacy = CASE WHEN $23::boolean THEN NULL ELSE shirt_size_legacy END,
+			facebook_url = $24, facebook_name = $25
 		WHERE id = $19
 	`, p.FirstName, p.LastName, p.Nickname, p.Phone, p.Email, p.School, p.Province,
 		p.Grade, p.ShirtSize, p.Motivation, p.Allergies, p.MedicalConditions,
 		p.ParentName, p.ParentRelation, p.ParentPhone, p.EmergencyContact, p.EmergencyPhone,
 		time.Now().UTC(), id, requireActive, nonNilStrings(p.ReferralSources), p.ReferralOther,
-		p.ClearShirtSizeLegacy)
+		p.ClearShirtSizeLegacy, p.FacebookURL, p.FacebookName)
 	if err != nil {
 		if mapped := mapPgError(err); mapped != err {
 			return mapped
@@ -809,7 +813,8 @@ const applicantColumns = `
 	shirt_size, allergies, medical_conditions, has_laptop, motivation, portfolio_url,
 	parent_permission_url, status, attendance_confirmed, certificate_url,
 	idempotency_key, created_at, updated_at, deleted_at,
-	referral_sources, referral_other, deleted_reason, payment_extended_until, shirt_size_legacy
+	referral_sources, referral_other, deleted_reason, payment_extended_until, shirt_size_legacy,
+	facebook_url, facebook_name
 `
 
 func (r *ApplicantPostgresRepo) scanSingle(row pgx.Row) (*domain.Applicant, error) {
@@ -831,6 +836,7 @@ func scanApplicant(s scannable) (*domain.Applicant, error) {
 		&a.ParentPermissionURL, &a.Status, &a.AttendanceConfirmed, &a.CertificateURL,
 		&a.IdempotencyKey, &a.CreatedAt, &a.UpdatedAt, &a.DeletedAt,
 		&a.ReferralSources, &a.ReferralOther, &a.DeletedReason, &a.PaymentExtendedUntil, &a.ShirtSizeLegacy,
+		&a.FacebookURL, &a.FacebookName,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

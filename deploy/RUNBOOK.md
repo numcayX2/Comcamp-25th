@@ -85,7 +85,7 @@ chmod +x deploy/postgres-init/01-run-up-migrations.sh
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
 
-ตรวจสอบสถานะ Healthcheck และ Log การรัน Migration (`000001`–`000022`):
+ตรวจสอบสถานะ Healthcheck และ Log การรัน Migration (`000001`–`000023`):
 
 ```bash
 docker compose -f docker-compose.prod.yml --env-file .env.prod ps
@@ -291,7 +291,7 @@ curl -sS -o /dev/null -w "%{http_code}\n" http://127.0.0.1:${EDGE_HTTP_PORT:-808
 > ```
 > ถ้า `nginx -t` ไม่ผ่าน ห้ามสร้าง `edge-proxy` ใหม่ (container เดิมยังทำงานต่อด้วย config เก่า)
 
-> **ถ้าการอัปเดตมี Migration ใหม่ (เช่น `000011`, `000013`, `000014`, `000015`, `000016`, `000017`, `000018`, `000019`, `000020`, `000021`, `000022`) ห้ามใช้คำสั่งด้านบนตรงๆ** ให้ทำตามบล็อกของ migration นั้นด้านล่าง เพราะ `docker-entrypoint-initdb.d` ไม่รัน Migration บน Volume ที่มีข้อมูลอยู่แล้ว
+> **ถ้าการอัปเดตมี Migration ใหม่ (เช่น `000011`, `000013`, `000014`, `000015`, `000016`, `000017`, `000018`, `000019`, `000020`, `000021`, `000022`, `000023`) ห้ามใช้คำสั่งด้านบนตรงๆ** ให้ทำตามบล็อกของ migration นั้นด้านล่าง เพราะ `docker-entrypoint-initdb.d` ไม่รัน Migration บน Volume ที่มีข้อมูลอยู่แล้ว
 
 ### Phase 5 deploy (migration `000011`)
 
@@ -718,6 +718,49 @@ $C exec db psql -U "$DB_USER" -d "$DB_NAME" -Atc "select coalesce(shirt_size_leg
 - **แท็บ `/register` ที่น้องเปิดค้างไว้ก่อน deploy** ส่งใบสมัครไม่ได้จนกว่าจะรีเฟรช (ตั้งใจ): ฟอร์มรุ่นใหม่ส่ง `shirtChart: 2` และ API ตอบ `400 VALIDATION_ERROR` "outdated registration form" ให้คำขอที่ไม่มี — หน้ารุ่นเก่าแสดง "รหัสอ้างอิงคำขอไม่ถูกต้อง กรุณารีเฟรชหน้านี้…" ส่วนร่างที่บันทึกก่อน deploy กลับมาโดยไม่มีไซส์เสื้อ (ต้องเลือกใหม่จากตาราง S–4XL) ถ้าน้องโทรถามให้บอกว่ารีเฟรชหน้าแล้วเลือกไซส์ใหม่
 - **Build ใหม่บน Schema เก่า:** ทุก endpoint ที่โหลดใบสมัครตอบ `500` (ไม่มีคอลัมน์ `shirt_size_legacy`) — แก้โดยรันข้อ 4 ทันที
 - **ย้อนกลับ:** เปิดปิดรับฉุกเฉิน + ให้พี่ค่ายปิดแท็บ `/admin` ทั้งหมด (เหตุผลเดียวกับข้อ 2) → deploy backend/frontend รุ่นก่อนหน้า → รัน `000022_shirt_size_chart_v2.down.sql` (คืนป้ายเดิมจาก `shirt_size_legacy` และ CHECK ของ `000009`) → ปิดปิดรับฉุกเฉิน; แถวที่ไม่มีไซส์เดิมจะคงป้ายใหม่และถูกอ่านตามตารางเก่า ได้แก่ ใบที่สมัครหลัง `000022` **และใบที่พี่ค่ายยืนยัน/เปลี่ยนไซส์หลัง `000022`** (เช่น SSS→S ที่ยืนยันแล้วจะกลายเป็น S เก่า รอบอก 36") — ก่อนรัน down ให้ดูรายการด้วย `select application_no, shirt_size, updated_at from applicants where shirt_size_legacy is null and updated_at > '<เวลาที่รันข้อ 4>' order by updated_at` แล้วแก้มือหลังย้อน หรือกู้ทั้งฐานจากไฟล์สำรองข้อ 1 แทน
+
+### Migration `000023` (โปรไฟล์ Facebook ของผู้สมัครและผู้สนับสนุน)
+
+`000023_facebook_profile.up.sql` **เพิ่มอย่างเดียว**: เพิ่มคอลัมน์ `facebook_url` และ `facebook_name` (`TEXT NULL` พร้อม CHECK ความยาว ≤ 200 / 1–100 ตัวอักษร และลิงก์ต้องขึ้นต้นด้วย `https://www.facebook.com/`) ใน `applicants`, `sponsor_inquiries` และ `sponsor_donations` — ช่อง `ลิงก์โปรไฟล์ Facebook (ไม่บังคับ)` / `ชื่อใน Facebook (ไม่บังคับ)` ใน `/register` Step 01 และฟอร์ม `/sponsor` ทุกโหมด เห็นเฉพาะพี่ค่ายใน `/admin` (รายละเอียดแถว, แก้ไขข้อมูล, CSV, ผู้สนใจสนับสนุน/รายการบริจาค) **ไม่อยู่ใน `/applicants`, `/status`, อีเมลทุกฉบับ หรือค่าใน audit**; แถวเดิมทั้งหมดเป็น `NULL`; รันซ้ำได้ — backend รุ่นก่อนหน้าไม่อ่านคอลัมน์นี้ จึงรันขณะระบบเดิมทำงานอยู่ได้ (backend เดิมทำงานบน schema ใหม่ได้ตามปกติ) **แต่ backend ตัวใหม่อ่านคอลัมน์นี้ทุกครั้งที่โหลดใบสมัคร/ผู้สนใจสนับสนุน/รายการบริจาค ต้องรันก่อน build เสมอ**
+
+**`000022` และ `000023` deploy พร้อมกัน (branch เดียวกัน):** ทำตามบล็อก `000022` ด้านบน แล้ว**รัน `000023` ต่อจาก `000022` ในข้อ 4 ทันที (ก่อนข้อ 5)** — ไฟล์สำรองข้อ 1 ของ `000022` ใช้แทนข้อ 1 ด้านล่างได้ และตรวจด้วยข้อ 3 ด้านล่างหลังข้อ 6 ของ `000022`:
+
+```bash
+# (ต่อท้ายข้อ 4 ของบล็อก 000022)
+$C exec -T db psql -v ON_ERROR_STOP=1 -U "$DB_USER" -d "$DB_NAME" < backend/migrations/000023_facebook_profile.up.sql
+```
+
+ถ้า deploy `000023` แยกเดี่ยว:
+
+```bash
+cd ~/comcamp25
+git pull --ff-only origin main
+set -a; . ./.env.prod; set +a
+C="docker compose -f docker-compose.prod.yml --env-file .env.prod"
+B="$HOME/cc25-backups/db"
+
+# 1. สำรองฐานข้อมูลก่อนเสมอ — ถ้าคำสั่งใดล้มเหลว ห้ามไปข้อ 2
+mkdir -p "$B"
+F="$B/cc25_db_pre000023_$(date +%Y%m%d_%H%M%S).dump"
+$C exec -T db pg_dump -U "$DB_USER" -d "$DB_NAME" -F c > "$F"
+chmod 600 "$F"; ls -l "$F"
+$C exec -T db pg_restore -l < "$F" | head
+
+# 2. รัน 000023 up ขณะ backend เดิมยังทำงาน
+$C exec -T db psql -v ON_ERROR_STOP=1 -U "$DB_USER" -d "$DB_NAME" < backend/migrations/000023_facebook_profile.up.sql
+
+# 3. ตรวจ: ต้องได้ 6 บรรทัด (3 ตาราง × facebook_name|YES, facebook_url|YES)
+$C exec db psql -U "$DB_USER" -d "$DB_NAME" -Atc "select table_name, column_name, is_nullable from information_schema.columns where column_name in ('facebook_url', 'facebook_name') order by 1, 2"
+
+# 4. Build และเปิด backend + frontend ตัวใหม่
+$C up -d --build backend frontend
+curl -fsS http://127.0.0.1:6000/api/health
+```
+
+- หลัง deploy: `/register` Step 01 ต้องมีช่อง Facebook 2 ช่องต่อจากอีเมล (ไม่บังคับ); `/admin#applications` → แก้ไขข้อมูลใบทดสอบ → ใส่ `facebook.com/<ชื่อผู้ใช้>` → บันทึก → รายละเอียดแถวแสดงลิงก์ `https://www.facebook.com/<ชื่อผู้ใช้>` แล้วลบค่าคืน; ค้นใบเดียวกันที่ `/status` ต้องไม่เห็นข้อมูล Facebook
+- ลิงก์ที่รับ: `facebook.com` / `fb.com` (รวม `www.` `m.` `web.`) แบบ `facebook.com/<ชื่อผู้ใช้>`, `profile.php?id=<ตัวเลข>`, `people/<ชื่อ>/<ตัวเลข>` หรือ `share/<รหัส>` (ลิงก์ "คัดลอกลิงก์โปรไฟล์" ของแอป) — ไม่ต้องมี `https://`; ลิงก์อื่น (เช่น `m.me`, กลุ่ม, โพสต์) ตอบ `400` และฟอร์มบอกให้แก้
+- **Build ใหม่บน Schema เก่า:** endpoint ที่โหลดใบสมัคร (สมัคร, `/status`, `/admin`) และ `/admin#sponsors` (ผู้สนใจสนับสนุน, รายการบริจาค) รวมถึงการส่งฟอร์ม `/sponsor` ตอบ `500` — แก้โดยรันข้อ 2 ทันที
+- **ย้อนกลับ:** deploy backend รุ่นก่อนหน้าก่อน แล้วจึงรัน `000023_facebook_profile.down.sql` — ลิงก์/ชื่อ Facebook ที่บันทึกไว้หายทั้งหมด (ถ้าต้องเก็บไว้ ให้ส่งออก CSV ที่ `/admin` ก่อน: สองคอลัมน์ท้ายไฟล์คือ `Facebook (ลิงก์)` และ `Facebook (ชื่อ)`); ถ้าย้อน `000022` ด้วย ให้รัน down ของ `000023` ก่อน `000022`
 
 ### แทนไฟล์ใบขออนุญาตผู้ปกครอง (`parent-consent.pdf`)
 
