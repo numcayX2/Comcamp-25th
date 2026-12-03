@@ -245,6 +245,9 @@ function describeSubmitError(err: unknown): ErrorBannerState {
         };
       case 'VALIDATION_ERROR': {
         const msg = err.message.toLowerCase();
+        if (msg.includes('outdated')) {
+          return { text: 'แบบฟอร์มในหน้านี้เป็นรุ่นเก่า (ตารางไซส์เสื้อเปลี่ยนแล้ว) ใบสมัครยังไม่ถูกบันทึก กรุณารีเฟรชหน้านี้แล้วเลือกไซส์เสื้อใหม่อีกครั้ง' };
+        }
         if (msg.includes('parent phone')) {
           return { text: 'เบอร์โทรศัพท์ผู้ปกครองต้องเป็นตัวเลข 10 หลักและขึ้นต้นด้วย 0' };
         }

@@ -38,6 +38,13 @@ var (
 	ErrInvalidPhone          = newValidationError("invalid phone number (must be 10 digits starting with 0)")
 	ErrInvalidParentPhone    = newValidationError("invalid parent phone number (must be 10 digits starting with 0)")
 	ErrInvalidShirtSize      = newValidationError("invalid shirt size (choose S, M, L, XL, 2XL, 3XL, 4XL)")
+
+	// ErrOutdatedRegistrationForm refuses a submission from a /register bundle loaded before the
+	// shirt chart changed (migration 000022): its labels S–4XL still parse but meant a bigger chest.
+	// The wording is deliberate. An outdated bundle maps VALIDATION_ERROR text by keyword: it must not
+	// contain "shirt" (that copy asks for a new size and loops on the same stale chips) and must
+	// contain "idempotency", whose copy tells the student to refresh the page.
+	ErrOutdatedRegistrationForm = newValidationError("outdated registration form: reload the page and submit again (form version / idempotency check)")
 	ErrInvalidEmail          = newValidationError("invalid email address")
 	ErrInvalidGrade          = newValidationError("invalid grade (choose ม.4–ม.6 / ปวช.1–ปวช.3, or enter your own level, 2–20 characters)")
 	ErrRequiredFields        = newValidationError("required fields cannot be blank")
@@ -106,6 +113,9 @@ type ApplicationCreateRequest struct {
 	School            string `json:"school"`
 	Grade             string `json:"grade"`
 	ShirtSize         string `json:"shirtSize"`
+	// ShirtChart is the size chart the form showed. The API accepts only CurrentShirtChart, so a
+	// tab opened before migration 000022 cannot save an old-chart label with the new meaning.
+	ShirtChart        int    `json:"shirtChart,omitempty"`
 	Motivation        string `json:"motivation"`
 	Allergies         string `json:"allergies,omitempty"`
 	MedicalConditions string `json:"medicalConditions,omitempty"`
@@ -121,6 +131,10 @@ type ApplicationCreateRequest struct {
 	// carries "nationalId" is accepted and the value is dropped by the JSON decoder: it is never
 	// read, stored, logged or echoed.
 }
+
+// CurrentShirtChart is the size chart version POST /api/applications requires (factory chart v2,
+// S–4XL, migration 000022).
+const CurrentShirtChart = 2
 
 // ApplicationResponse is the applicant DTO. ID is the application code (CC25-XXXXXX), which is the
 // applicant's proof on /status, so a public response carries it only to someone who already holds

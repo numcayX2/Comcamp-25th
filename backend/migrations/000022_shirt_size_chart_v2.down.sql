@@ -1,8 +1,10 @@
 -- ComCamp 25th - Undo shirt size chart v2 (000022).
 -- Puts back the old-chart label from shirt_size_legacy and restores the 000009 CHECK.
--- Rows created after 000022 have no legacy value and keep their new-chart label (which then reads
--- as the old chart's meaning). A size staff set after 000022 is lost for rows that still had a
--- legacy value. Deploy the previous backend/frontend before running this (deploy/RUNBOOK.md).
+-- Rows with no legacy value keep their new-chart label, which then reads with the old chart's
+-- meaning: rows created after 000022, and rows staff confirmed or re-sized after 000022 (that
+-- clears the legacy value), e.g. a confirmed SSS->S row becomes old S = 36" chest. List those rows
+-- (updated_at later than the migration) or restore the pre-000022 backup instead. Deploy the
+-- previous backend/frontend before running this (deploy/RUNBOOK.md).
 
 BEGIN;
 

@@ -37,7 +37,7 @@ func TestThaiNumeralNormalization_EndToEnd(t *testing.T) {
 	// 1. POST /api/applications normalizes the phone BEFORE validation & idempotency check, while
 	// keeping Thai numerals inside free-text fields untouched.
 	idempKey := uuid.NewString()
-	submitPayload, _ := json.Marshal(service.ApplicationCreateRequest{
+	submitPayload, _ := json.Marshal(service.ApplicationCreateRequest{ShirtChart: service.CurrentShirtChart,
 		FullName:   "สมชาย รุ่นที่ ๒๕",
 		Nickname:   "ชาย",
 		Phone:      phoneThai,
@@ -59,7 +59,7 @@ func TestThaiNumeralNormalization_EndToEnd(t *testing.T) {
 	}
 
 	// Retry with same X-Idempotency-Key using the ASCII phone -> must replay cleanly (same normalized phone).
-	retryPayload, _ := json.Marshal(service.ApplicationCreateRequest{
+	retryPayload, _ := json.Marshal(service.ApplicationCreateRequest{ShirtChart: service.CurrentShirtChart,
 		FullName:   "สมชาย รุ่นที่ ๒๕",
 		Nickname:   "ชาย",
 		Phone:      phoneASCII,
@@ -78,7 +78,7 @@ func TestThaiNumeralNormalization_EndToEnd(t *testing.T) {
 
 	// A different applicant (another phone, in Thai numerals) reusing the same X-Idempotency-Key ->
 	// 422 IDEMPOTENCY_KEY_REUSED, and the stored application (and its code) is not handed out.
-	conflictPayload, _ := json.Marshal(service.ApplicationCreateRequest{
+	conflictPayload, _ := json.Marshal(service.ApplicationCreateRequest{ShirtChart: service.CurrentShirtChart,
 		FullName:   "สมหญิง ใจดี",
 		Nickname:   "หญิง",
 		Phone:      toThaiDigits("0895009502"),

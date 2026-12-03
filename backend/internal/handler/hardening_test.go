@@ -164,7 +164,7 @@ func TestSecurity_StatusActionsNeedTheApplicationCode(t *testing.T) {
 // spaces, Thai digits) are cleaned on submit and on lookup.
 func TestSecurity_CopyPastedIdentifiersAreCleaned(t *testing.T) {
 	app := setupTestApp(t)
-	body, _ := json.Marshal(service.ApplicationCreateRequest{
+	body, _ := json.Marshal(service.ApplicationCreateRequest{ShirtChart: service.CurrentShirtChart,
 		FullName: "ทดสอบ คัดลอก", Nickname: "ก็อป", School: "โรงเรียนทดสอบ", Grade: "ม.4", ShirtSize: "M",
 		Email: "\u200Bcopy60@example.com\uFEFF",
 		Phone: "081\u200C-000\u200D-0060",
@@ -254,7 +254,7 @@ func TestSubmit_LegacyNationalIDFieldIsIgnored(t *testing.T) {
 	app := setupTestApp(t)
 	token := app.login(t)
 	const nid = "1509900112233"
-	body := `{"fullName":"สมชาย ใจดี","nickname":"ชาย","nationalId":"` + nid + `","phone":"0810000901","email":"legacy@example.com","school":"โรงเรียนแม่โจ้","grade":"ม.5","shirtSize":"M"}`
+	body := `{"fullName":"สมชาย ใจดี","nickname":"ชาย","nationalId":"` + nid + `","phone":"0810000901","email":"legacy@example.com","school":"โรงเรียนแม่โจ้","grade":"ม.5","shirtSize":"M","shirtChart":2}`
 	rec := app.do(t, http.MethodPost, "/api/applications", bytes.NewBufferString(body), nil)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("expected 201, got %d (%s)", rec.Code, rec.Body.String())

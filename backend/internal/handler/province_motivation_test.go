@@ -21,7 +21,7 @@ import (
 
 func submitWith(t *testing.T, app *testApp, phone, province, motivation string) *bytes.Buffer {
 	t.Helper()
-	body, _ := json.Marshal(service.ApplicationCreateRequest{
+	body, _ := json.Marshal(service.ApplicationCreateRequest{ShirtChart: service.CurrentShirtChart,
 		FullName: "สมเกียรติ สุขสมบูรณ์", Nickname: "เกียรติ", Phone: phone, Email: "p" + phone + "@example.com",
 		School: "โรงเรียนแม่โจ้วิทยาคม", Grade: "ม.5", ShirtSize: "XL", Province: province, Motivation: motivation,
 	})
@@ -109,7 +109,7 @@ func TestNicknameLimit(t *testing.T) {
 	app := setupTestAppWith(t, limits)
 
 	withNickname := func(phone, nickname string) *bytes.Buffer {
-		body, _ := json.Marshal(service.ApplicationCreateRequest{
+		body, _ := json.Marshal(service.ApplicationCreateRequest{ShirtChart: service.CurrentShirtChart,
 			FullName: "สมเกียรติ สุขสมบูรณ์", Nickname: nickname, Phone: phone, Email: "n" + phone + "@example.com",
 			School: "โรงเรียนแม่โจ้วิทยาคม", Grade: "ม.5", ShirtSize: "XL", Province: "ลำพูน",
 		})

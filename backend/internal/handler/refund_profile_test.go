@@ -439,7 +439,7 @@ func TestAdminProfileEdit(t *testing.T) {
 
 	t.Run("full edit is saved, unmasked and audited", func(t *testing.T) {
 		// A nationalId field from an outdated admin page is ignored.
-		body := `{"fullName":"สมศักดิ์ ใจดี","nickname":"ศักดิ์","nationalId":"1509900112233","phone":"0810000191","email":"New@Example.com","school":"โรงเรียนใหม่","province":"ลำพูน","grade":"ปวช.2","shirtSize":"3XL","motivation":"แก้ไขโดยพี่ค่าย","allergies":"แพ้อาหารทะเล","medicalConditions":"หอบหืด","reason":"ผู้ปกครองแจ้งแก้ไขเบอร์โทร"}`
+		body := `{"fullName":"สมศักดิ์ ใจดี","nickname":"ศักดิ์","nationalId":"1509900112233","phone":"0810000191","email":"New@Example.com","school":"โรงเรียนใหม่","province":"ลำพูน","grade":"ปวช.2","shirtSize":"3XL","shirtChart":2,"motivation":"แก้ไขโดยพี่ค่าย","allergies":"แพ้อาหารทะเล","medicalConditions":"หอบหืด","reason":"ผู้ปกครองแจ้งแก้ไขเบอร์โทร"}`
 		rec := app.adminEdit(t, token, a.ID, body)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("expected 200, got %d (%s)", rec.Code, rec.Body.String())
@@ -544,7 +544,7 @@ func TestHealthNotesRegistrationAndPrivacy(t *testing.T) {
 	app := setupRelaxedApp(t)
 	token := app.login(t)
 
-	payload := `{"fullName":"สมหญิง ใจดี","nickname":"หญิง","phone":"0810000221","email":"ying.health@example.com","school":"โรงเรียนแม่โจ้","province":"เชียงใหม่","grade":"ม.5","shirtSize":"M","motivation":"อยากทำ IoT","allergies":"  แพ้กุ้ง\u200bและปู  ","medicalConditions":"  หอบหืด ต้องพกยาพ่น  "}`
+	payload := `{"fullName":"สมหญิง ใจดี","nickname":"หญิง","phone":"0810000221","email":"ying.health@example.com","school":"โรงเรียนแม่โจ้","province":"เชียงใหม่","grade":"ม.5","shirtSize":"M","shirtChart":2,"motivation":"อยากทำ IoT","allergies":"  แพ้กุ้ง\u200bและปู  ","medicalConditions":"  หอบหืด ต้องพกยาพ่น  "}`
 	rec := app.do(t, http.MethodPost, "/api/applications", strings.NewReader(payload), map[string]string{
 		"Idempotency-Key": "660e8400-e29b-41d4-a716-446655440221",
 	})
@@ -567,7 +567,7 @@ func TestHealthNotesRegistrationAndPrivacy(t *testing.T) {
 
 	// Oversized allergies (>500 runes) must fail cleanly with 400.
 	tooLong := fmt.Sprintf(
-		`{"fullName":"สมชาย ยาว","nickname":"ยาว","phone":"0810000222","email":"long222@example.com","school":"โรงเรียนแม่โจ้","province":"เชียงใหม่","grade":"ม.5","shirtSize":"M","motivation":"","allergies":%q}`,
+		`{"fullName":"สมชาย ยาว","nickname":"ยาว","phone":"0810000222","email":"long222@example.com","school":"โรงเรียนแม่โจ้","province":"เชียงใหม่","grade":"ม.5","shirtSize":"M","shirtChart":2,"motivation":"","allergies":%q}`,
 		strings.Repeat("ก", 501),
 	)
 	wantCode(t, app.do(t, http.MethodPost, "/api/applications", strings.NewReader(tooLong), map[string]string{

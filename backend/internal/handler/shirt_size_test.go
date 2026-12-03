@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -140,5 +141,50 @@ func TestShirtSize_RejectsLegacyLabelOnSubmit(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &e)
 	if !strings.Contains(e.Error, "S, M, L, XL, 2XL, 3XL, 4XL") {
 		t.Fatalf("error must list the new sizes, got %q", e.Error)
+	}
+}
+
+// A /register tab opened before migration 000022 still shows the old chart (S = 36"). Its labels
+// S–4XL are valid on the new chart with a smaller chest, so the server must refuse any submission
+// that does not declare the new chart instead of saving the smaller size silently.
+func TestShirtSize_SubmitRequiresChartMarker(t *testing.T) {
+	app := setupRelaxedApp(t)
+	post := func(phone, email string, chart any) *httptest.ResponseRecorder {
+		var m map[string]any
+		if err := json.Unmarshal(applicationJSON(phone, email).Bytes(), &m); err != nil {
+			t.Fatalf("test setup: %v", err)
+		}
+		delete(m, "shirtChart")
+		if chart != nil {
+			m["shirtChart"] = chart
+		}
+		b, _ := json.Marshal(m)
+		return app.do(t, http.MethodPost, "/api/applications", bytes.NewBuffer(b), nil)
+	}
+
+	for _, c := range []struct {
+		name  string
+		chart any
+	}{{"missing", nil}, {"old", 1}, {"unknown", 3}} {
+		rec := post("08100022"+map[string]string{"missing": "10", "old": "11", "unknown": "12"}[c.name], c.name+"@example.com", c.chart)
+		wantCode(t, rec, http.StatusBadRequest, response.CodeValidation)
+		var e struct{ Error string }
+		_ = json.Unmarshal(rec.Body.Bytes(), &e)
+		msg := strings.ToLower(e.Error)
+		// The stale bundle maps a VALIDATION_ERROR by keyword: "idempotency" shows its
+		// "refresh this page" text, while "shirt" (checked earlier) would loop on "pick a size again".
+		if !strings.Contains(msg, "outdated") || !strings.Contains(msg, "idempotency") {
+			t.Fatalf("%s: error must say outdated + idempotency (stale tab refresh copy), got %q", c.name, e.Error)
+		}
+		for _, k := range []string{"shirt", "phone", "email", "grade", "province", "referral"} {
+			if strings.Contains(msg, k) {
+				t.Fatalf("%s: error must not contain %q (stale bundle would show the wrong copy): %q", c.name, k, e.Error)
+			}
+		}
+	}
+
+	rec := post("0810002213", "current@example.com", 2)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("shirtChart 2 must be accepted, got %d %s", rec.Code, rec.Body.String())
 	}
 }

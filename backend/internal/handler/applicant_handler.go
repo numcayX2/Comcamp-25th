@@ -29,6 +29,13 @@ func (h *ApplicantHandler) Submit(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
+	// Checked here, before the service, so a stale /register tab is refused without touching the
+	// schedule, captcha or database. Cost: a pre-deploy tab whose saved submission lost its 201
+	// gets this error instead of the replayed receipt; after a refresh the same key replays it.
+	if req.ShirtChart != service.CurrentShirtChart {
+		writeServiceError(w, r, service.ErrOutdatedRegistrationForm)
+		return
+	}
 
 	ctx := service.WithRemoteIP(r.Context(), middleware.RemoteIP(r))
 	app, replayed, err := h.appService.SubmitWithKey(ctx, req, r.Header.Get("X-Idempotency-Key"))

@@ -4,6 +4,12 @@
  */
 import type { ShirtSize } from './api.ts';
 
+/**
+ * The chart version sent as `shirtChart` with every application. POST /api/applications refuses any
+ * other value, so a tab still showing the old chart (S = 36") cannot save S with the new meaning.
+ */
+export const SHIRT_CHART = 2;
+
 export const SHIRT_SIZES: ShirtSize[] = ['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL'];
 
 /** Chest circumference (A, inches). */
@@ -60,4 +66,14 @@ export function describeShirtResize(legacy: string | null | undefined, current: 
   if (toChest === undefined) return null;
   const fromChest = LEGACY_SIZE_CHEST[legacy];
   return { from: legacy, to: current, fromChest, toChest, needsFollowUp: fromChest !== toChest };
+}
+
+/**
+ * The size a restored /register draft keeps. Drafts saved before the chart changed (version 1) lose
+ * the size, so the student picks again from the new chart instead of keeping an old label whose
+ * chest is now smaller.
+ */
+export function restoreDraftShirtSize(draftVersion: number, size: string): ShirtSize | '' {
+  if (draftVersion < SHIRT_CHART) return '';
+  return (SHIRT_SIZES as string[]).includes(size) ? (size as ShirtSize) : '';
 }

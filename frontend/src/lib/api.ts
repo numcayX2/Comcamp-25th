@@ -4,6 +4,7 @@
  */
 import { fetchSharedPublicSettings } from './public-settings-cache.ts';
 import { CAMP_FEE, MAX_CAPACITY, REGISTRATION_CLOSE_AT, REGISTRATION_OPEN_AT } from './camp-facts.ts';
+import { SHIRT_CHART } from './shirt-size.ts';
 
 export interface PublicSettings {
   serverTime: string;
@@ -668,7 +669,8 @@ export async function submitApplication(
     const data = await fetchJson<Application>('/applications', {
       method: 'POST',
       headers: { 'X-Idempotency-Key': idempotencyKey },
-      body: JSON.stringify(payload),
+      // shirtChart: the server refuses a form that showed another size chart (stale tab).
+      body: JSON.stringify({ ...payload, shirtChart: SHIRT_CHART }),
     });
     return { data, source: 'LIVE GO API' };
   } catch (err) {

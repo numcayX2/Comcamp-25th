@@ -18,9 +18,12 @@
  * Every access is wrapped: in-app browsers and private modes can throw on storage.
  */
 import { REFERRAL_GROUPS, REFERRAL_OTHER_MAX, type ApiSource, type ReferralCode } from '../../lib/api';
-import { EMPTY_FORM, SHIRT_SIZES, type FormState } from './model';
+import { restoreDraftShirtSize } from '../../lib/shirt-size';
+import { EMPTY_FORM, type FormState } from './model';
 
 const DRAFT_KEY = 'comcamp25-register-draft';
+/** 2 = saved on the S–4XL chart (migration 000022). A v1 draft is restored without its shirt size. */
+const DRAFT_VERSION = 2;
 const RECEIPT_KEY = 'comcamp25-register-receipt';
 /**
  * "How did you hear about the camp" → localStorage, no TTL (owner decision 2026-11-21): it is
@@ -150,7 +153,10 @@ function readSessionDraft(): { form: FormState; savedAt: number } | null {
     const raw = sessionStorage.getItem(DRAFT_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { v?: number; savedAt?: number; form?: Partial<DraftFields> };
-    if (parsed.v !== 1 || typeof parsed.savedAt !== 'number' || !parsed.form) throw new Error('bad draft');
+    // v1 = saved before the shirt chart changed (migration 000022); its size is dropped below.
+    if ((parsed.v !== 1 && parsed.v !== DRAFT_VERSION) || typeof parsed.savedAt !== 'number' || !parsed.form) {
+      throw new Error('bad draft');
+    }
     if (Date.now() - parsed.savedAt > TTL_MS) {
       sessionStorage.removeItem(DRAFT_KEY);
       return null;
@@ -162,7 +168,7 @@ function readSessionDraft(): { form: FormState; savedAt: number } | null {
       const v = parsed.form[key];
       if (typeof v === 'string') (form as unknown as Record<string, string>)[key] = v;
     }
-    if (form.shirtSize && !SHIRT_SIZES.includes(form.shirtSize)) form.shirtSize = '';
+    form.shirtSize = restoreDraftShirtSize(parsed.v, form.shirtSize);
     return { form, savedAt: parsed.savedAt };
   } catch {
     try {
@@ -200,7 +206,7 @@ export function saveDraft(form: FormState): void {
       sessionStorage.removeItem(DRAFT_KEY);
       return;
     }
-    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ v: 1, savedAt: Date.now(), form: picked }));
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ v: DRAFT_VERSION, savedAt: Date.now(), form: picked }));
   } catch {
     /* storage full or blocked: the form still works, it just won't survive a refresh */
   }

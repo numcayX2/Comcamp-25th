@@ -6,7 +6,9 @@ import {
   SHIRT_SIZES,
   SIZE_CHEST,
   SIZE_LENGTH,
+  SHIRT_CHART,
   describeShirtResize,
+  restoreDraftShirtSize,
 } from './shirt-size.ts';
 
 test('the chart is the factory chart v2 (S–4XL, inches)', () => {
@@ -51,4 +53,20 @@ test('describeShirtResize: nothing to explain', () => {
   assert.equal(describeShirtResize('', 'M'), null);
   assert.equal(describeShirtResize('ZZ', 'M'), null);
   assert.equal(describeShirtResize('XS', 'S'), null);
+});
+
+test('SHIRT_CHART is the version POST /api/applications requires', () => {
+  assert.equal(SHIRT_CHART, 2);
+});
+
+test('restoreDraftShirtSize: a draft saved on the old chart loses its size', () => {
+  // v1 drafts were saved while S meant 36" chest; restoring S now would silently mean 34".
+  for (const size of ['S', 'M', 'XL', '4XL', 'SSS', 'SS']) assert.equal(restoreDraftShirtSize(1, size), '');
+});
+
+test('restoreDraftShirtSize: a current draft keeps a valid size only', () => {
+  assert.equal(restoreDraftShirtSize(2, 'M'), 'M');
+  assert.equal(restoreDraftShirtSize(2, '4XL'), '4XL');
+  assert.equal(restoreDraftShirtSize(2, 'SSS'), '');
+  assert.equal(restoreDraftShirtSize(2, ''), '');
 });

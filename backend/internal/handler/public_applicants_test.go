@@ -88,6 +88,8 @@ func (a *testApp) submitWithEverySensitiveField(t *testing.T) map[string]string 
 		"medicalConditions": "หอบหืดลับเฉพาะ-medical-probe",
 	}
 	body, _ := json.Marshal(secret)
+	// The probe map holds strings only; the form-version marker is a number.
+	body = bytes.Replace(body, []byte("{"), []byte(`{"shirtChart":2,`), 1)
 	rec := a.do(t, http.MethodPost, "/api/applications", bytes.NewBuffer(body), nil)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("submit: expected 201, got %d (%s)", rec.Code, rec.Body.String())

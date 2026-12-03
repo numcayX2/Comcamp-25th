@@ -47,7 +47,7 @@ func (c *cloudflareLike) Verify(_ context.Context, token, remoteIP, _ string) er
 }
 
 func submitBody(phone, token string) *bytes.Buffer {
-	body, _ := json.Marshal(service.ApplicationCreateRequest{
+	body, _ := json.Marshal(service.ApplicationCreateRequest{ShirtChart: service.CurrentShirtChart,
 		FullName: "สมเกียรติ สุขสมบูรณ์", Nickname: "เกียรติ", Phone: phone,
 		Email: "hl" + phone + "@example.com", School: "โรงเรียนแม่โจ้วิทยาคม", Grade: "ม.5", ShirtSize: "XL",
 		Motivation: "อยากเรียนรู้การต่อวงจร", TurnstileToken: token,

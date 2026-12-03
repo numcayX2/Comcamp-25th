@@ -114,6 +114,7 @@
                 "school": "โรงเรียนแม่โจ้วิทยาคม",
                 "grade": "ม.5",
                 "shirtSize": "L",
+                "shirtChart": 2,
                 "motivation": "อยากเรียนรู้การเขียนโปรแกรม IoT และต่อวงจรฮาร์ดแวร์จริง"
               }
             }
@@ -1675,7 +1676,7 @@
       "ApplicationCreateRequest": {
         "type": "object",
         "description": "ไม่มีฟิลด์เลขประจำตัวประชาชน (migration 000011) ฟิลด์ nationalId ที่ฟอร์มรุ่นเก่าส่งมาจะถูกละทิ้งโดยไม่อ่าน",
-        "required": ["fullName", "nickname", "phone", "email", "school", "grade", "shirtSize"],
+        "required": ["fullName", "nickname", "phone", "email", "school", "grade", "shirtSize", "shirtChart"],
         "properties": {
           "fullName": { "type": "string", "example": "สมชาย ใจดี" },
           "nickname": { "type": "string", "example": "ชาย" },
@@ -1687,6 +1688,7 @@
           "school": { "type": "string", "example": "โรงเรียนแม่โจ้วิทยาคม" },
           "grade": { "type": "string", "description": "ม.4–ม.6, ปวช.1–ปวช.3 หรือระบุเอง 2–20 ตัวอักษร", "example": "ม.5" },
           "shirtSize": { "type": "string", "enum": ["S", "M", "L", "XL", "2XL", "3XL", "4XL"], "example": "L" },
+          "shirtChart": { "type": "integer", "example": 2, "description": "ตารางไซส์ที่ฟอร์มแสดง ต้องเป็น 2 (ตาราง S–4XL ตั้งแต่ migration 000022) ไม่มีหรือค่าอื่น = 400 VALIDATION_ERROR ข้อความ outdated registration form ให้รีเฟรชหน้า" },
           "motivation": { "type": "string", "maxLength": 1000, "example": "อยากเรียนรู้ IoT และเขียนโปรแกรม Arduino" },
           "allergies": { "type": "string", "maxLength": 500, "example": "แพ้อาหารทะเล / ถั่วลิสง" },
           "medicalConditions": { "type": "string", "maxLength": 500, "example": "หอบหืด (พกยาพ่นประจำตัว)" },
