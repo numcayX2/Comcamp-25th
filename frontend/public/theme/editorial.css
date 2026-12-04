@@ -35,7 +35,7 @@
   --ed-pad: clamp(76px, 10vw, 140px);
   --ed-card-pad: clamp(22px, 2.6vw, 32px);
   --ed-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  /* Text-safe amber: #B45309 only reaches 4.40:1 on --canvas-1 (#F2F0E8).
+  /* Text-safe amber: #B45309 only reaches 4.40:1 on --canvas-1 (#EDEDED).
      This shade holds ≥5.6:1 on both canvas-0 and canvas-1 (WCAG 2.2 AA). */
   --amber-text: #9A4608;
   --sec-bg: var(--canvas-0);
@@ -334,7 +334,7 @@ html:not(.dark):not([data-theme="dark"]) #timeline {
   align-content: center;
   background: #121316 !important;
   box-shadow: var(--nm-out) !important;
-  color: #F9F8F4 !important;
+  color: #F5F5F5 !important;
 }
 @media (min-width: 640px) {
   #essentials .bento .card.bento-feature {
@@ -394,7 +394,7 @@ html:not(.dark):not([data-theme="dark"]) #timeline {
   font-weight: 500;
   line-height: 0.96;
   letter-spacing: -0.04em;
-  color: #F9F8F4;
+  color: #F5F5F5;
 }
 #essentials .bento .card.bento-feature .bento-big small {
   margin: 0;
@@ -1104,7 +1104,7 @@ html:not(.dark):not([data-theme="dark"]) #timeline {
    ========================================================================== */
 /* Bottom padding adds ~16px for the next section's .ed-index pill, which straddles its top rule. */
 .ed-sponsors {
-  padding: clamp(24px, 3vw, 36px) 0 clamp(40px, 4.5vw, 52px);
+  padding: clamp(24px, 3vw, 36px) 0 clamp(24px, 3vw, 36px);
   border-top: 1px solid var(--rule);
   background: var(--canvas-0);
 }
