@@ -317,7 +317,7 @@ const shotSrc = (f: string) =>
   .dl.is-dial .dl-home[data-dl-quiet-focus] .dl-open:focus-visible { outline: none; }
   .dl.is-dial .dl-home {
     position: relative; container-type: size; width: min(1240px, calc(100% - 40px)); height: min(76svh, 680px);
-    margin: 0 auto; border-radius: 28px; overflow: hidden; background: var(--sec-bg); box-shadow: var(--nm-out); cursor: pointer;
+    margin: 0 auto; border-radius: 28px; overflow: hidden; background: var(--tm-card, var(--surface)); box-shadow: var(--shadow-float); cursor: pointer;
   }
   @media (min-width: 768px) {
     .dl.is-dial .dl-home { width: min(1240px, calc(100% - 48px)); }
@@ -357,7 +357,7 @@ const shotSrc = (f: string) =>
 
   .dl-dialog {
     position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
-    margin: 0; padding: 0; border: 0; overflow: hidden; background: var(--sec-bg); color: var(--ink);
+    margin: 0; padding: 0; border: 0; overflow: hidden; background: var(--tm-card, var(--surface)); color: var(--ink);
   }
   .dl-dialog::backdrop { background: transparent; }
   .dl-close {

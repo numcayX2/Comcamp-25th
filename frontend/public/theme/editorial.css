@@ -771,10 +771,10 @@ html:not(.dark):not([data-theme="dark"]) #timeline {
   border-radius: 28px;
   box-shadow: var(--shadow-float);
 }
-/* Timeline cards sit white on the grey section (owner 2026-12-04); dark = one step lighter than #26272A. */
-#timeline { --tm-card: var(--surface); }
-html.dark #timeline,
-html[data-theme="dark"] #timeline { --tm-card: #2F3034; }
+/* Raised cards sit white on the grey sections (owner 2026-12-04); dark = one step lighter than #26272A. */
+.ed-sec { --tm-card: var(--surface); }
+html.dark .ed-sec,
+html[data-theme="dark"] .ed-sec { --tm-card: #2F3034; }
 #timeline .tm-group-head--care {
   margin: 0;
   padding: var(--ed-card-pad);
