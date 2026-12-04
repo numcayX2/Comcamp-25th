@@ -671,10 +671,10 @@ html:not(.dark):not([data-theme="dark"]) #timeline {
 }
 #timeline .tm-bento--steps .tm-tile.tm-tile--feature {
   padding: var(--ed-card-pad) !important;
-  background: var(--sec-bg) !important;
+  background: var(--tm-card) !important;
   border: 0 !important;
   border-radius: 24px;
-  box-shadow: var(--nm-out);
+  box-shadow: var(--shadow-float);
 }
 #timeline .tm-bento--steps .tm-tile.tm-tile--feature::before {
   top: calc(var(--ed-card-pad) + 5px);
@@ -767,10 +767,14 @@ html:not(.dark):not([data-theme="dark"]) #timeline {
 /* Part B: one raised panel; its head row and the four care cells are split by hairlines, not boxes. */
 #timeline .tm-care-section {
   margin-top: clamp(48px, 6vw, 88px);
-  background: var(--sec-bg);
+  background: var(--tm-card);
   border-radius: 28px;
-  box-shadow: var(--nm-out);
+  box-shadow: var(--shadow-float);
 }
+/* Timeline cards sit white on the grey section (owner 2026-12-04); dark = one step lighter than #26272A. */
+#timeline { --tm-card: var(--surface); }
+html.dark #timeline,
+html[data-theme="dark"] #timeline { --tm-card: #2F3034; }
 #timeline .tm-group-head--care {
   margin: 0;
   padding: var(--ed-card-pad);
