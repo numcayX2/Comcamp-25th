@@ -468,7 +468,12 @@ html[data-theme="dark"] .gd-toc {
     transform-origin: left center;
   }
   /* Rail on the left fills with reading progress; a raised pill slides to the section in view. */
+  /* Hug the longest label (owner 2026-12-04) so the pill is not wider than the text it marks. */
   .gd-toc__track {
+    width: max-content;
+    max-width: 100%;
+    /* Right room covers the 6% lens zoom on the longest label. */
+    padding-right: 16px;
     padding-left: 14px;
   }
   .gd-toc__rail {
