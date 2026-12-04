@@ -1775,10 +1775,9 @@ a[href^="tel:"] { white-space: nowrap; }
   color: #F5F4EF;
 }
 .thx-card__mark {
-  font-family: var(--ed-mono);
-  font-size: clamp(0.875rem, 1.4vw, 1.125rem);
-  font-weight: 500;
-  letter-spacing: 0.08em;
+  display: block;
+  width: 46%;
+  height: auto;
 }
 @media (prefers-reduced-motion: reduce) {
   .ed-thanks__navbtn { transition: none; }

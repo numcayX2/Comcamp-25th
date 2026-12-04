@@ -1756,9 +1756,13 @@
       var back = document.createElement('div');
       back.className = 'thx-card__face thx-card__back';
       back.setAttribute('aria-hidden', 'true');
-      var mark = document.createElement('span');
+      var mark = document.createElement('img');
       mark.className = 'thx-card__mark';
-      mark.textContent = 'CC25';
+      mark.src = '/assets/logo/comcamp25-logo-sm.webp';
+      mark.alt = '';
+      mark.width = 420;
+      mark.height = 297;
+      mark.decoding = 'async';
       back.appendChild(mark);
 
       inner.appendChild(front);
