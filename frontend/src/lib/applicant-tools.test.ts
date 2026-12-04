@@ -112,12 +112,46 @@ test('F-04 buildApplicantsCsv applies BOM, RFC 4180 quoting, and formula escapin
   assert.ok(csv.includes(",'\t+1+1,"));
   assert.ok(csv.includes(",'@SUM(A1),"));
   assert.ok(csv.includes(',"อยากเข้าค่าย\nเพราะสนใจ IoT",\'=cmd|calc,"หอบหืด\nพกยาพ่น",'));
-  // Last two columns: referral labels (known codes only, form order) and the free-text "other" answer, formula-escaped.
+  // The referral columns now sit before the three follow-up columns.
   const row = csv.split('\r\n')[1];
-  const [labels, other] = row.split(',').slice(-2);
+  const [labels, other] = row.split(',').slice(-5, -3);
   assert.equal(labels, `${REFERRAL_LABELS.social_facebook}; ${REFERRAL_LABELS.other}`);
   assert.equal(other, '"\'=HYPERLINK(""x"")"');
+  assert.deepEqual(row.split(',').slice(-3), ['รอติดต่อ', 'ยังไม่ระบุ', '']);
   assert.ok(csv.endsWith('\r\n'));
+});
+
+test('follow-up columns export labels and keep a formula-like multiline note inside quotes', () => {
+  const csv = buildApplicantsCsv([
+    sampleApplication({
+      followUp: {
+        contactStatus: 'CONTACTED',
+        forfeitDecision: 'AGREED',
+        note: '=HYPERLINK("x")\nน้องขอเวลา 3 วัน จะรีบโอน',
+        updatedAt: '2026-12-04T03:00:00Z',
+        updatedBy: 'staff1',
+      },
+    }),
+    sampleApplication({
+      id: 'CC25-TEST02',
+      followUp: {
+        contactStatus: 'PENDING',
+        forfeitDecision: 'NOT_YET',
+        note: '',
+        updatedAt: '2026-12-04T03:00:00Z',
+        updatedBy: 'staff1',
+      },
+    }),
+    sampleApplication({ id: 'CC25-TEST03' }),
+  ]);
+
+  assert.deepEqual(CSV_HEADERS.slice(-3), ['การติดต่อ', 'การสละสิทธิ์', 'บันทึกของพี่ค่าย']);
+
+  const [, ...rows] = csv.replace(/^\uFEFF/, '').trimEnd().split('\r\n');
+  assert.ok(rows[0].endsWith(',ติดต่อแล้ว,ตกลงสละสิทธิ์,"\'=HYPERLINK(""x"")\nน้องขอเวลา 3 วัน จะรีบโอน"'));
+  assert.ok(rows[1].endsWith(',รอติดต่อ,ยังไม่สละสิทธิ์,'));
+  // No follow-up row at all: the defaults, never an empty contact/forfeit cell.
+  assert.ok(rows[2].endsWith(',รอติดต่อ,ยังไม่ระบุ,'));
 });
 
 test('F-01 verifyPaymentSlip rejects missing or malformed paymentId before issuing a request', async () => {
