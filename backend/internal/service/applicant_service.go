@@ -167,6 +167,9 @@ type ApplicationResponse struct {
 	// PaymentExtendedUntil (RFC3339) is the later payment deadline staff granted, when there is one.
 	// Not personal data: /status needs it to count down to the right deadline.
 	PaymentExtendedUntil *string `json:"paymentExtendedUntil,omitempty"`
+	// FollowUp is the staff-only follow-up record (migration 000025). Admin responses only, and
+	// absent when no staff member has saved one; public lookups and the public list never set it.
+	FollowUp *FollowUpResponse `json:"followUp,omitempty"`
 }
 
 type ApplicantService struct {
@@ -950,10 +953,16 @@ func (s *ApplicantService) ListAll(ctx context.Context, status *domain.Applicati
 	if err != nil {
 		return nil, err
 	}
+	followUps, err := s.appRepo.ListFollowUps(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 
 	responses := make([]*ApplicationResponse, 0, len(list))
 	for _, a := range list {
-		responses = append(responses, s.toAdminWithPayment(a, latestPayments[a.ID]))
+		res := s.toAdminWithPayment(a, latestPayments[a.ID])
+		res.FollowUp = followUpResponse(followUps[a.ID])
+		responses = append(responses, res)
 	}
 	return responses, nil
 }
@@ -1475,7 +1484,13 @@ func (s *ApplicantService) toAdmin(ctx context.Context, a *domain.Applicant) (*A
 	if err != nil {
 		return nil, err
 	}
-	return s.toAdminWithPayment(a, p), nil
+	res := s.toAdminWithPayment(a, p)
+	followUps, err := s.appRepo.ListFollowUps(ctx, []uuid.UUID{a.ID})
+	if err != nil {
+		return nil, err
+	}
+	res.FollowUp = followUpResponse(followUps[a.ID])
+	return res, nil
 }
 
 func (s *ApplicantService) toAdminWithPayment(a *domain.Applicant, p *domain.Payment) *ApplicationResponse {

@@ -690,6 +690,40 @@
         }
       }
     },
+    "/admin/applications/{id}/follow-up": {
+      "patch": {
+        "tags": ["Admin Management"],
+        "summary": "Admin Save Applicant Follow-up",
+        "description": "บันทึกสถานะการติดตามผู้สมัครรายคน (เฉพาะพี่ค่าย): ติดต่อแล้วหรือยัง ตกลงสละสิทธิ์หรือยัง และบันทึกส่วนตัวไม่เกิน 500 ตัวอักษร ทุกคีย์ต้องส่งครบและแทนที่ทั้งระเบียน (forfeitDecision เป็น null ได้ = ยังไม่ระบุ) เก็บในตารางแยก ไม่แตะ applicants.updated_at จึงไม่เลื่อนกำหนดชำระเงิน และ AGREED ไม่เปลี่ยนสถานะใบสมัคร (พี่ค่ายยังเปลี่ยนสถานะด้วย PATCH /admin/applications/{id} ตามเดิม) ข้อมูลนี้ไม่ปรากฏในผลค้นสถานะ รายชื่อสาธารณะ อีเมล หรือค่าใน audit (audit เก็บแค่ contactStatus, forfeitDecision, noteChanged, ip) สิทธิ์: admin",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "รหัสใบสมัคร เช่น CC25-8A4B2C",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/FollowUpRequest" },
+              "example": { "contactStatus": "CONTACTED", "forfeitDecision": "AGREED", "note": "น้องขอเวลา 3 วัน จะรีบโอน" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "บันทึกสำเร็จ (ข้อมูลเต็มแบบเดียวกับ PATCH /admin/applications/{id}/profile พร้อม followUp)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplicationResponse" } } } },
+          "400": { "description": "code VALIDATION_ERROR: ขาดคีย์, ค่า enum ไม่ถูกต้อง, หรือ note มีอักขระควบคุม (นอกจากขึ้นบรรทัดใหม่) หรือยาวเกิน 500 ตัวอักษร", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "401": { "description": "ไม่มี token, token หมดอายุ หรือบัญชีถูกระงับ", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "403": { "description": "บทบาทของบัญชีนี้ไม่มีสิทธิ์ (code FORBIDDEN) สิทธิ์: admin", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "404": { "description": "ไม่พบใบสมัคร (รวมใบที่ถูกลบแล้ว)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "413": { "description": "Request body เกิน 64 KB", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
     "/admin/applications/{id}/slip": {
       "get": {
         "tags": ["Admin Management"],
@@ -1916,7 +1950,8 @@
           "verifiedAt": { "type": "string", "format": "date-time", "nullable": true, "description": "เฉพาะ /api/admin/*: เวลาที่ตรวจสลิปล่าสุด (RFC 3339)" },
           "createdAt": { "type": "string", "format": "date-time" },
           "updatedAt": { "type": "string", "format": "date-time" },
-          "paymentExtendedUntil": { "type": "string", "format": "date-time", "nullable": true, "description": "กำหนดชำระเงินที่พี่ค่ายขยายให้ (RFC 3339, UTC) ไม่มี key นี้ = ไม่มีการขยาย ระบบไม่ตัดสิทธิ์ก่อนเวลานี้ ไม่ใช่ข้อมูลส่วนบุคคล จึงอยู่ในผลค้นด้วยรหัส ผลค้นด้วยเบอร์ และ /api/admin/* แต่ไม่อยู่ใน /applications/public" }
+          "paymentExtendedUntil": { "type": "string", "format": "date-time", "nullable": true, "description": "กำหนดชำระเงินที่พี่ค่ายขยายให้ (RFC 3339, UTC) ไม่มี key นี้ = ไม่มีการขยาย ระบบไม่ตัดสิทธิ์ก่อนเวลานี้ ไม่ใช่ข้อมูลส่วนบุคคล จึงอยู่ในผลค้นด้วยรหัส ผลค้นด้วยเบอร์ และ /api/admin/* แต่ไม่อยู่ใน /applications/public" },
+          "followUp": { "nullable": true, "allOf": [{ "$ref": "#/components/schemas/FollowUpResponse" }], "description": "เฉพาะ /api/admin/*: ระเบียนติดตามของพี่ค่าย ไม่มี key นี้ = ยังไม่เคยบันทึก ไม่อยู่ในผลค้นสถานะ รายชื่อสาธารณะ หรืออีเมลใด ๆ" }
         }
       },
       "PhoneLookupResponse": {
@@ -1997,6 +2032,27 @@
         "properties": {
           "extendedUntil": { "type": "string", "format": "date-time", "nullable": true, "example": "2026-12-05T23:59:00+07:00", "description": "RFC 3339 หลังเวลาปัจจุบันและไม่เกิน 30 วัน (ตัดเศษวินาที) หรือ null = ยกเลิกการขยาย; ต้องส่ง key นี้เสมอ" },
           "reason": { "type": "string", "maxLength": 500, "example": "ผู้ปกครองขอเลื่อนการโอน" }
+        }
+      },
+      "FollowUpRequest": {
+        "type": "object",
+        "description": "ระเบียนติดตามผู้สมัคร (เฉพาะ /api/admin/*) ทุกคีย์ต้องส่งครบและแทนที่ทั้งระเบียน forfeitDecision เป็น null ได้ (ยังไม่ระบุ)",
+        "required": ["contactStatus", "forfeitDecision", "note"],
+        "properties": {
+          "contactStatus": { "type": "string", "enum": ["PENDING", "CONTACTED"], "description": "PENDING = รอติดต่อ, CONTACTED = ติดต่อแล้ว" },
+          "forfeitDecision": { "type": "string", "enum": ["AGREED", "NOT_YET"], "nullable": true, "description": "AGREED = ตกลงสละสิทธิ์, NOT_YET = ยังไม่สละสิทธิ์, null = ยังไม่ระบุ (ไม่เปลี่ยนสถานะใบสมัคร)" },
+          "note": { "type": "string", "maxLength": 500, "example": "น้องขอเวลา 3 วัน จะรีบโอน", "description": "บันทึกของพี่ค่าย (ตัดอักขระ zero-width, ห้ามอักขระควบคุมนอกจากขึ้นบรรทัดใหม่, ไม่เกิน 500 ตัวอักษร); ว่างได้" }
+        }
+      },
+      "FollowUpResponse": {
+        "type": "object",
+        "description": "ระเบียนติดตามผู้สมัครที่มีอยู่ (เฉพาะ /api/admin/*) ไม่มี key นี้ = ยังไม่เคยบันทึก (เทียบเท่า PENDING / null / '')",
+        "properties": {
+          "contactStatus": { "type": "string", "enum": ["PENDING", "CONTACTED"] },
+          "forfeitDecision": { "type": "string", "enum": ["AGREED", "NOT_YET"], "nullable": true },
+          "note": { "type": "string", "maxLength": 500 },
+          "updatedAt": { "type": "string", "format": "date-time" },
+          "updatedBy": { "type": "string", "description": "username ของแอดมินที่บันทึกล่าสุด (ว่างถ้าบัญชีนั้นถูกลบ)" }
         }
       },
       "SlipUploadResponse": {
