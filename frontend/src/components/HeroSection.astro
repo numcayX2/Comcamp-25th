@@ -60,7 +60,7 @@ const {
           <summary class="hero__cert-info" aria-label="เงื่อนไขการพิจารณาพิเศษสำหรับ Portfolio">
             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="6" r="1.25" fill="currentColor" stroke="none"/><path d="M12 10.5v8.5"/></svg>
           </summary>
-          <p class="hero__cert-bubble">ได้รับการพิจารณาเป็นพิเศษ เฉพาะเมื่อยื่น<span class="ed-nw">แฟ้มสะสมผลงาน (Portfolio)</span> เข้าศึกษาต่อที่<span class="ed-nw">สาขาวิชาวิทยาการคอมพิวเตอร์</span> <span class="ed-nw">มหาวิทยาลัยแม่โจ้</span></p>
+          <p class="hero__cert-bubble"><span class="hero__cert-bubble-text">ได้รับการพิจารณาเป็นพิเศษ เฉพาะเมื่อยื่น<span class="ed-nw">แฟ้มสะสมผลงาน (Portfolio)</span> เข้าศึกษาต่อที่<span class="ed-nw">สาขาวิชาวิทยาการคอมพิวเตอร์</span> <span class="ed-nw">มหาวิทยาลัยแม่โจ้</span></span></p>
         </details>
       </div>
 
@@ -344,34 +344,111 @@ const {
       });
     }
 
-    // 3) Certificate info bubble — native <details> does the toggling; this only
-    // adds Escape-to-close and click-outside-to-close, both aborted on swap.
+    // 3) Certificate info bubble — native <details> does the toggling and stays the source
+    // of truth; this adds Escape / outside-pointerdown close and a spring close timeline that
+    // only intercepts the summary click while the details is open. Aborted on swap.
     const cert = section.querySelector<HTMLElement>('.hero__cert');
     const certMore = section.querySelector<HTMLDetailsElement>('.hero__cert-more');
     const certInfo = certMore?.querySelector<HTMLElement>('.hero__cert-info') ?? null;
     if (cert && certMore && certInfo) {
       const certAc = new AbortController();
+      const listenerOpts = { signal: certAc.signal };
+      // Checked on every use: reduced motion (or no CSS animation / linear() support) = native toggle.
+      const motionOK = () =>
+        !(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) &&
+        typeof certMore.animate === 'function' &&
+        (typeof CSS === 'undefined' || CSS.supports('animation-timing-function', 'linear(0, 1)'));
+
+      let closeTimer = 0;
+      let closing = false;
+
+      const cancelClose = () => {
+        if (closeTimer) window.clearTimeout(closeTimer);
+        closeTimer = 0;
+        closing = false;
+        certMore.classList.remove('is-closing');
+      };
+
+      const finishClose = () => {
+        if (!closing) return;
+        if (closeTimer) window.clearTimeout(closeTimer);
+        closeTimer = 0;
+        closing = false;
+        certMore.classList.remove('is-closing');
+        certMore.open = false;
+      };
+
+      const requestClose = (refocus = false) => {
+        if (!certMore.open || closing) return;
+        if (!motionOK()) {
+          certMore.open = false;
+          if (refocus) certInfo.focus();
+          return;
+        }
+        closing = true;
+        certMore.classList.add('is-closing');
+        const bubble = certMore.querySelector<HTMLElement>('.hero__cert-bubble');
+        bubble?.addEventListener(
+          'animationend',
+          (e) => {
+            if ((e as AnimationEvent).animationName === 'cert-bubble-out') finishClose();
+          },
+          { once: true, signal: certAc.signal }
+        );
+        // Safety net: animationend never fires if the animation is skipped (e.g. element hidden).
+        closeTimer = window.setTimeout(finishClose, 250);
+        if (refocus) certInfo.focus();
+      };
+
+      certInfo.addEventListener(
+        'click',
+        (e) => {
+          if (closing) {
+            // Click during the close animation reopens immediately.
+            e.preventDefault();
+            cancelClose();
+            return;
+          }
+          if (certMore.open && motionOK()) {
+            e.preventDefault();
+            requestClose();
+          }
+        },
+        listenerOpts
+      );
+
+      certMore.addEventListener(
+        'toggle',
+        () => {
+          if (certMore.open) cert.classList.add('is-seen');
+        },
+        listenerOpts
+      );
 
       document.addEventListener(
         'keydown',
         (e) => {
           if (e.key !== 'Escape' || !certMore.open) return;
-          certMore.open = false;
-          certInfo.focus();
+          requestClose(true);
         },
-        { signal: certAc.signal }
+        listenerOpts
       );
 
       document.addEventListener(
         'pointerdown',
         (e) => {
-          if (!certMore.open) return;
-          if (!cert.contains(e.target as Node)) certMore.open = false;
+          if (!certMore.open || closing) return;
+          if (!cert.contains(e.target as Node)) requestClose();
         },
-        { signal: certAc.signal }
+        listenerOpts
       );
 
-      cleanups.push(() => certAc.abort());
+      cleanups.push(() => {
+        certAc.abort();
+        if (closeTimer) window.clearTimeout(closeTimer);
+        closeTimer = 0;
+        closing = false;
+      });
     }
 
     activeHeroCleanup = (isSwap?: boolean) => {
