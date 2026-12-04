@@ -288,7 +288,8 @@
 
 @media (min-width: 900px) {
   .gd-body {
-    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+    /* ToC column hugs its longest label; the sections take the rest (owner 2026-12-04). */
+    grid-template-columns: max-content minmax(0, 1fr);
     column-gap: clamp(36px, 5vw, 72px);
   }
 }
