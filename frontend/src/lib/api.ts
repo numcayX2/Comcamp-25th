@@ -1209,7 +1209,7 @@ function createMockSlipInfo(id: string): AdminSlipInfo {
   const safeId = id.replace(/[^A-Za-z0-9_-]/g, '');
   const svg = [
     '<svg xmlns="http://www.w3.org/2000/svg" width="540" height="720" viewBox="0 0 540 720">',
-    '<rect width="540" height="720" fill="#F9F8F4"/>',
+    '<rect width="540" height="720" fill="#F5F5F5"/>',
     '<rect x="28" y="28" width="484" height="664" rx="16" fill="#FFFFFF" stroke="#1E1F24" stroke-width="2"/>',
     '<text x="270" y="92" text-anchor="middle" font-family="monospace" font-size="22" font-weight="700" fill="#1E1F24">MOCK PAYMENT SLIP (DEV)</text>',
     `<text x="270" y="142" text-anchor="middle" font-family="monospace" font-size="18" fill="#4B5563">REF: ${safeId}</text>`,

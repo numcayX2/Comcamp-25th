@@ -22,7 +22,7 @@
   --su-btn-bg: var(--rw-ink, var(--color-btn-dark));
   --su-btn-text: var(--rw-canvas, var(--color-btn-dark-text));
   --su-fill: color-mix(in srgb, var(--su-ink) 6%, transparent);
-  /* Solid success bar: #047857 on #F9F8F4 in light, #10B981 on the dark canvas (both >= 4.5:1). */
+  /* Solid success bar: #047857 on #F5F5F5 in light, #10B981 on the dark canvas (both >= 4.5:1). */
   --su-ok-bg: var(--rw-ok, #047857);
   --su-ok-fg: var(--su-bg);
   font-family: var(--font-sans, inherit);
