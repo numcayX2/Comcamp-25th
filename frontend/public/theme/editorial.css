@@ -8,12 +8,12 @@
      on mobile. Surface: --sec-bg (#DEDEDE light / #26272A dark).
    - 03 #essentials: split masthead (title | stat stack) over a raised bento
      mosaic (7/5 · 5/7 · 7/5 brick rhythm) and the archive photo strip.
-     Surface: --sec-bg (#F5F5F5 light / #18191B dark).
+     Surface: --sec-bg (#FFFFFF light / #18191B dark).
    - 04 #timeline: left masthead, a horizontal registration track (vertical
      rail on mobile) ending in a raised destination plate, then one raised
      care panel with hairline cells. Surface: --sec-bg (#DEDEDE light / #26272A dark).
    - 05 #faq: sticky question index beside stacked raised answer cards.
-     Surface: --sec-bg (#F5F5F5 light / #18191B dark).
+     Surface: --sec-bg (#FFFFFF light / #18191B dark).
    - CTA band: one centered raised plate. Footer: oversized wordmark colophon.
 
    Dividers: sections are separated by a surface change only; there is no ink
@@ -69,7 +69,7 @@ html:not(.dark):not([data-theme="dark"]) #timeline {
 }
 #essentials,
 #faq {
-  --sec-bg: #F5F5F5;
+  --sec-bg: #FFFFFF;
 }
 
 .ed-sec > .wrap,
