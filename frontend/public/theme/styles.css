@@ -354,8 +354,8 @@ html[data-reg-open="true"] .hero__cta:hover { border-color: var(--fern-600); bac
 .hero__cert-more[open] .hero__cert-info::before{background:#121316}
 @media(hover:hover) and (pointer:fine){.hero__cert-more:not([open]) .hero__cert-info:hover::before{background:#FFFFFF}}
 .hero__cert-info:focus-visible{outline:2px solid var(--hero-accent);outline-offset:2px}
-.hero__cert-bubble{position:absolute;left:0;right:0;top:calc(100% + 14px);z-index:5;margin:0;padding:16px 20px;border-radius:var(--r-card);background:var(--canvas-1);color:var(--hero-ink);font-size:.9375rem;font-weight:400;line-height:1.7;letter-spacing:0;text-wrap:pretty;box-shadow:var(--shadow-float)}
-.hero__cert-bubble::before{content:"";position:absolute;top:-8px;right:var(--cert-arrow-right);width:16px;height:16px;background:var(--canvas-1);rotate:45deg}
+.hero__cert-bubble{position:absolute;left:0;right:0;top:calc(100% + 16px);z-index:5;margin:0;padding:16px 20px;border-radius:var(--r-card);background:var(--canvas-1);color:var(--hero-ink);font-size:.9375rem;font-weight:400;line-height:1.7;letter-spacing:0;text-wrap:pretty;box-shadow:var(--shadow-float)}
+.hero__cert-bubble::before{content:"";position:absolute;top:-10px;right:calc(var(--cert-arrow-right) - 2px);width:20px;height:20px;background:var(--canvas-1);rotate:45deg}
 .hero__cert-bubble-text{display:block}
 @media(prefers-reduced-motion:no-preference){
   /* Wiggle (invites a tap): damped rotate + 1.08 scale on the disc and icon only — the 44px hit box never moves. */
@@ -370,7 +370,7 @@ html[data-reg-open="true"] .hero__cta:hover { border-color: var(--fern-600); bac
   @keyframes hero-cert-wiggle{0%{rotate:0deg;scale:1}4%{rotate:-14deg;scale:1.08}8%{rotate:11deg;scale:1.08}12%{rotate:-7deg;scale:1}16%{rotate:4deg;scale:1}20%{rotate:-2deg;scale:1}24%,100%{rotate:0deg;scale:1}}
   /* Open timeline: everything starts together (except the arrow/text stagger), all on the spring. */
   .hero__cert-more[open] .hero__cert-info::before{animation:cert-disc .52s var(--hero-spring) both}
-  .hero__cert-more[open] .hero__cert-bubble{transform-origin:calc(100% - var(--cert-arrow-right) - 8px) -8px;animation:cert-bubble-scale .56s var(--hero-spring) both,cert-bubble-fade .16s linear both}
+  .hero__cert-more[open] .hero__cert-bubble{transform-origin:calc(100% - var(--cert-arrow-right) - 8px) -14px;animation:cert-bubble-scale .56s var(--hero-spring) both,cert-bubble-fade .16s linear both}
   .hero__cert-more[open] .hero__cert-bubble::before{animation:cert-arrow .42s .06s var(--hero-spring) both}
   .hero__cert-more[open] .hero__cert-bubble-text{animation:cert-text .48s .12s var(--hero-spring) both}
   @keyframes cert-disc{from{scale:.88}to{scale:1}}
@@ -379,7 +379,7 @@ html[data-reg-open="true"] .hero__cta:hover { border-color: var(--fern-600); bac
   @keyframes cert-arrow{from{transform:scale(0)}to{transform:scale(1)}}
   @keyframes cert-text{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
   /* Spring close: 180ms ease-in reverse from the arrow tip; the script drops [open] at animationend. */
-  .hero__cert-more.is-closing .hero__cert-bubble{transform-origin:calc(100% - var(--cert-arrow-right) - 8px) -8px;animation:cert-bubble-out .18s ease-in both}
+  .hero__cert-more.is-closing .hero__cert-bubble{transform-origin:calc(100% - var(--cert-arrow-right) - 8px) -14px;animation:cert-bubble-out .18s ease-in both}
   .hero__cert-more.is-closing .hero__cert-bubble::before,
   .hero__cert-more.is-closing .hero__cert-bubble-text{animation:none}
   @keyframes cert-bubble-out{from{transform:scale(1);opacity:1}to{transform:scale(.92);opacity:0}}
