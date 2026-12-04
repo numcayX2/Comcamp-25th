@@ -223,6 +223,16 @@ type ApplicantRepository interface {
 	// with ErrStateConflict. It never touches updated_at (that would add the 24h grace).
 	// ErrNotFound when the application is missing or deleted.
 	SetPaymentExtension(ctx context.Context, id uuid.UUID, until *time.Time, audit *AuditEntry) error
+	// UpsertFollowUp replaces the staff follow-up record of a live application and writes the
+	// audit entry (with noteChanged added) in one transaction. It writes a separate table, so
+	// applicants.updated_at — and therefore the payment deadline — is never touched.
+	// adminName is the display name of the signed-in admin (the in-memory store keeps it; the
+	// PostgreSQL store reads admins.username from the row instead). ErrNotFound when the
+	// application is missing or deleted.
+	UpsertFollowUp(ctx context.Context, id uuid.UUID, f FollowUpFields, adminID *int64, adminName string, audit *AuditEntry) (*ApplicantFollowUp, error)
+	// ListFollowUps returns the follow-up record of each listed application, keyed by applicant id.
+	// Applications without a row are absent from the map.
+	ListFollowUps(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]*ApplicantFollowUp, error)
 	// HasForfeitedIdentity reports whether a live FORFEITED application holds this phone or this
 	// (non-empty) email.
 	HasForfeitedIdentity(ctx context.Context, phone, email string) (bool, error)

@@ -17,6 +17,9 @@ const (
 	// AuditPaymentDeadlineUpdate: staff granted, changed or cleared an applicant's payment deadline
 	// extension (PATCH /api/admin/applications/{id}/payment-deadline).
 	AuditPaymentDeadlineUpdate AuditAction = "application.payment_deadline.update"
+	// AuditFollowUpUpdate: staff saved the follow-up record of an applicant (contact status,
+	// forfeit decision, note). Details never carry the note text (migration 000025).
+	AuditFollowUpUpdate AuditAction = "application.followup.update"
 	// Confirmation email lifecycle events (no admin; Details use maskedEmail only).
 	AuditEmailRegistrationSent   AuditAction = "application.email.registration.sent"
 	AuditEmailRegistrationFailed AuditAction = "application.email.registration.failed"
