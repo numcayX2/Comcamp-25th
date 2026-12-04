@@ -343,6 +343,7 @@ html[data-reg-open="true"] .hero__cta:hover { border-color: var(--fern-600); bac
 .hero__cert-seal{display:grid;place-items:center;flex:none;width:48px;height:48px;border-radius:var(--r-pill);background:#F5A524;color:#121316}
 .hero__cert-seal svg{width:24px;height:24px}
 .hero__cert-text{flex:1 1 auto;min-width:0;font-size:1rem;font-weight:700;line-height:1.45;letter-spacing:0;color:#121316;text-wrap:balance}
+.hero__cert-lead{display:block}.hero__cert-note{display:block;margin-top:2px;font-size:.875rem;font-weight:400;line-height:1.7;letter-spacing:0;color:#121316}
 /* Phones get the short wording; display:none keeps the hidden variant out of the accessibility tree. */
 .hero__cert-text--short{display:none}
 .hero__cert-more{flex:none;margin-left:auto}
