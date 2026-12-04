@@ -88,8 +88,7 @@ function RadioPill<T extends string | null>({
         className="peer sr-only"
       />
       <span
-        className="inline-flex min-h-11 items-center justify-center rounded-full border px-4 py-2 text-sm font-semibold transition-colors peer-checked:border-[var(--color-btn-dark)] peer-checked:bg-[var(--color-btn-dark)] peer-checked:text-[var(--color-btn-dark-text)] peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--color-tech)] peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-[var(--bg-canvas)] peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
-        style={{ borderColor: RULE, color: INK }}
+        className="inline-flex min-h-11 items-center justify-center rounded-full border-(color:--color-border) px-4 py-2 text-sm font-semibold text-(color:--color-ink) transition-colors peer-checked:border-(color:--color-btn-dark) peer-checked:bg-(--color-btn-dark) peer-checked:text-(color:--color-btn-dark-text) peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--color-tech)] peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-[var(--bg-canvas)] peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
       >
         {children}
       </span>
