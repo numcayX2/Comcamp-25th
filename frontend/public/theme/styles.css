@@ -334,15 +334,27 @@ html[data-reg-open="true"] .hero__cta:hover { border-color: var(--fern-600); bac
 .hero__fee-label{font-size:clamp(.85rem,.5rem + 1vh,.95rem);line-height:1.7;color:var(--hero-ink-soft)}
 @media(min-width:1024px){.hero__fee{justify-content:flex-start;text-align:left}}
 
-/* Certificate note: tinted plate, hairline frame, fern rule + square icon chip. Sharp corners. */
-.hero__cert{position:relative;display:flex;align-items:center;gap:14px;box-sizing:border-box;max-width:34rem;margin:1.1rem auto 0;padding:12px 16px 12px 14px;background:color-mix(in srgb,var(--fern-500) 12%,transparent);border:1px solid color-mix(in srgb,var(--fern-500) 45%,transparent);border-radius:0;color:var(--hero-ink);text-align:left}
-.hero__cert-tag{display:flex;flex:none;flex-direction:column;align-items:center;gap:4px;min-width:3.6rem;padding-right:14px;border-right:1px solid color-mix(in srgb,var(--fern-500) 45%,transparent);font-size:.75rem;font-weight:700;line-height:1.3;letter-spacing:0;color:var(--hero-ink)}
-.hero__cert-tag svg{display:block;width:26px;height:26px;padding:4px;box-sizing:border-box;background:var(--fern-500);color:#121316;stroke-width:1.6}
-.hero__cert-text{flex:1 1 auto;min-width:0;font-size:1rem;font-weight:600;line-height:1.55;letter-spacing:0;color:var(--hero-ink);text-wrap:balance}
-.hero__cert-sub{display:block;margin-top:4px;padding-top:6px;border-top:1px solid color-mix(in srgb,var(--fern-500) 30%,transparent);font-size:.875rem;font-weight:400;line-height:1.7;letter-spacing:0;color:var(--hero-ink-soft);text-wrap:pretty}
+/* Certificate: a fern Full Pill — gold seal, one bold line, and an info bubble.
+   Native <details> is the source of truth (no JS, old FB/LINE WebViews still open it). */
+.hero__cert{position:relative;display:flex;align-items:center;gap:14px;box-sizing:border-box;max-width:34rem;margin:1.1rem auto 0;padding:10px;border-radius:var(--r-pill);background:var(--fern-500);color:#121316;text-align:left;--cert-pad-r:10px;--cert-arrow-right:calc(var(--cert-pad-r) + 22px - 8px)}
+.hero__cert-seal{display:grid;place-items:center;flex:none;width:48px;height:48px;border-radius:var(--r-pill);background:#F5A524;color:#121316}
+.hero__cert-seal svg{width:24px;height:24px}
+.hero__cert-text{flex:1 1 auto;min-width:0;font-size:1rem;font-weight:700;line-height:1.45;letter-spacing:0;color:#121316;text-wrap:balance}
 /* Phones get the short wording; display:none keeps the hidden variant out of the accessibility tree. */
 .hero__cert-text--short{display:none}
-@media(max-width:767px){.hero__cert-text--full{display:none}.hero__cert-text--short{display:block}.hero__cert{gap:12px;padding:10px 14px 10px 12px}.hero__cert-tag{padding-right:12px}}
+.hero__cert-more{flex:none;margin-left:auto}
+.hero__cert-info{position:relative;display:grid;place-items:center;width:44px;height:44px;flex:none;margin-left:auto;border-radius:var(--r-pill);color:#121316;cursor:pointer;list-style:none}
+.hero__cert-info::-webkit-details-marker{display:none}
+.hero__cert-info::before{content:"";position:absolute;inset:6px;border-radius:var(--r-pill);background:color-mix(in srgb,#FFFFFF 70%,var(--fern-500))}
+.hero__cert-info svg{position:relative}
+.hero__cert-more[open] .hero__cert-info{color:#FFFFFF}
+.hero__cert-more[open] .hero__cert-info::before{background:#121316}
+@media(hover:hover) and (pointer:fine){.hero__cert-more:not([open]) .hero__cert-info:hover::before{background:#FFFFFF}}
+.hero__cert-info:focus-visible{outline:2px solid var(--hero-accent);outline-offset:2px}
+.hero__cert-bubble{position:absolute;left:0;right:0;top:calc(100% + 14px);z-index:5;margin:0;padding:16px 20px;border-radius:var(--r-card);background:var(--canvas-1);color:var(--hero-ink);font-size:.9375rem;font-weight:400;line-height:1.7;letter-spacing:0;text-wrap:pretty;box-shadow:var(--shadow-float)}
+.hero__cert-bubble::before{content:"";position:absolute;top:-8px;right:var(--cert-arrow-right);width:16px;height:16px;background:var(--canvas-1);rotate:45deg}
+@media(prefers-reduced-motion:no-preference){.hero__cert-more[open] .hero__cert-bubble{animation:cert-bubble-in .18s ease-out both;transform-origin:calc(100% - var(--cert-arrow-right) - 8px) -8px}@keyframes cert-bubble-in{from{opacity:0;translate:0 -4px;scale:.98}to{opacity:1;translate:0 0;scale:1}}}
+@media(max-width:767px){.hero__cert-text--full{display:none}.hero__cert-text--short{display:block}.hero__cert{gap:12px}.hero__cert-seal{width:40px;height:40px}.hero__cert-seal svg{width:20px;height:20px}}
 @media(min-width:1024px){.hero__cert{margin-left:0;margin-right:0}}
 /* Short desktop windows (laptops at 720–820px tall): the copy column would run into the bottom
    venue bar. The department caption under the CTAs repeats the certificate line, so drop it there. */
