@@ -5,19 +5,19 @@
    One composition per section (CLAUDE_REVAMP_HANDOFF Phase 4.2):
    - 02 #experience (หลักสูตร): centered masthead over a central spine; step
      cards alternate left/right of the spine on desktop, hang off a left rail
-     on mobile. Surface: --canvas-1.
+     on mobile. Surface: --sec-bg (#DEDEDE light / #26272A dark).
    - 03 #essentials: split masthead (title | stat stack) over a raised bento
      mosaic (7/5 · 5/7 · 7/5 brick rhythm) and the archive photo strip.
-     Surface: --canvas-0.
+     Surface: --sec-bg (#F5F5F5 light / #18191B dark).
    - 04 #timeline: left masthead, a horizontal registration track (vertical
      rail on mobile) ending in a raised destination plate, then one raised
-     care panel with hairline cells. Surface: --canvas-1.
+     care panel with hairline cells. Surface: --sec-bg (#DEDEDE light / #26272A dark).
    - 05 #faq: sticky question index beside stacked raised answer cards.
-     Surface: --canvas-0.
+     Surface: --sec-bg (#F5F5F5 light / #18191B dark).
    - CTA band: one centered raised plate. Footer: oversized wordmark colophon.
 
-   Dividers: every .ed-sec opens on a full-bleed 1px ink rule carrying a pill
-   tab (.ed-index) that straddles it, plus a surface change.
+   Dividers: sections are separated by a surface change only; there is no ink
+   rule and no pill tab at the section edge.
    Neumorphic depth: panels use the section surface (--sec-bg) and get a
    light/dark shadow pair (--nm-out / --nm-in); selected = pressed in.
    Tokens: --nm-*, --canvas-0/1, --rule, radii 9999px / 24px / 28px.
@@ -53,14 +53,23 @@
 .ed-sec {
   position: relative;
   padding: var(--ed-pad) 0;
-  border-top: 1px solid var(--ink);
   background: var(--sec-bg);
-  /* Leave room for the fixed nav plus the divider tab that sits above the section edge. */
-  scroll-margin-top: calc(var(--nav-h, 68px) + 24px);
+  /* Leave room for the fixed nav. */
+  scroll-margin-top: var(--nav-h, 68px);
 }
 #experience,
 #timeline {
-  --sec-bg: var(--canvas-1);
+  --sec-bg: #DEDEDE;
+}
+/* WCAG AA on #DEDEDE: --ink-3 (#62666E) is 4.28:1; #565A62 holds 5.14:1.
+   Scoped to the light theme so the dark --ink-3 (#9A9CA1, 5.44:1 on #26272A) still applies. */
+html:not(.dark):not([data-theme="dark"]) #experience,
+html:not(.dark):not([data-theme="dark"]) #timeline {
+  --ink-3: #565A62;
+}
+#essentials,
+#faq {
+  --sec-bg: #F5F5F5;
 }
 
 .ed-sec > .wrap,
@@ -86,7 +95,7 @@
 .ed-anchor {
   display: block;
   height: 0;
-  scroll-margin-top: calc(var(--nav-h, 68px) + 24px);
+  scroll-margin-top: var(--nav-h, 68px);
 }
 
 /* ---------- Chapter index ---------- */
@@ -118,36 +127,6 @@
   margin-right: 12px;
   vertical-align: middle;
   background: var(--rule-strong);
-}
-
-/* Section divider tab: a pill that straddles the section's top ink rule */
-.ed-sec > .ed-index {
-  position: absolute;
-  top: -17px;
-  left: 20px;
-  left: max(20px, calc((100% - 1240px) / 2));
-  z-index: 2;
-  box-sizing: border-box;
-  height: 34px;
-  margin: 0;
-  padding: 0 16px;
-  border: 1px solid var(--ink);
-  border-radius: 9999px;
-  background: var(--sec-bg);
-  color: var(--ink);
-  white-space: nowrap;
-}
-@media (min-width: 768px) {
-  .ed-sec > .ed-index {
-    left: max(24px, calc((100% - 1240px) / 2));
-  }
-}
-.ed-sec > .ed-index .ed-index__label {
-  font-weight: 600;
-  color: var(--ink);
-}
-.ed-sec > .ed-index .ed-index__label::before {
-  content: none;
 }
 
 /* ---------- Section heads ---------- */
@@ -598,7 +577,7 @@
   aspect-ratio: 3 / 2;
   overflow: hidden;
   border-radius: 12px;
-  background: var(--canvas-1);
+  background: var(--sec-bg);
   box-shadow: var(--nm-out-sm);
 }
 @media (min-width: 640px) {
@@ -1482,6 +1461,20 @@ html[data-theme="dark"] .ed-footer {
   --fern-600: #22D31E;
   --nm-hi: rgba(255, 255, 255, 0.05);
   --nm-lo: rgba(0, 0, 0, 0.5);
+}
+
+/* Grey section surfaces, light and dark (PLAN §7). */
+html.dark #experience,
+html.dark #timeline,
+html[data-theme="dark"] #experience,
+html[data-theme="dark"] #timeline {
+  --sec-bg: #26272A;
+}
+html.dark #essentials,
+html.dark #faq,
+html[data-theme="dark"] #essentials,
+html[data-theme="dark"] #faq {
+  --sec-bg: #18191B;
 }
 
 /* Dark theme seats plate */
