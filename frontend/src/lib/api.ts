@@ -265,11 +265,37 @@ export interface ApplicantRecord {
    * responses and on the public code lookup; never on /applications/public.
    */
   paymentExtendedUntil?: string | null;
+  /**
+   * Admin only: the staff follow-up record (migration 000025). Absent/null when no one has saved
+   * one yet, which reads as PENDING / not answered / empty note. Never part of a public response.
+   */
+  followUp?: ApplicantFollowUp | null;
   createdAt: string;
   updatedAt?: string;
 }
 
 export type Application = ApplicantRecord;
+
+/** Did staff contact this applicant? PENDING = not yet. */
+export type ContactStatus = 'PENDING' | 'CONTACTED';
+
+/** Did the applicant agree to give up the seat? null = not asked / not answered. */
+export type ForfeitDecision = 'AGREED' | 'NOT_YET';
+
+/**
+ * Staff-only follow-up record on an application (GET /admin/applications). AGREED is a staff note
+ * only: it never changes the application status — staff still use the normal status change.
+ */
+export interface ApplicantFollowUp {
+  contactStatus: ContactStatus;
+  forfeitDecision: ForfeitDecision | null;
+  /** Free text, max 500 characters (newlines allowed). */
+  note: string;
+  /** RFC 3339, when the record was last saved. */
+  updatedAt: string;
+  /** Username of the admin who saved it; empty when that account was removed. */
+  updatedBy: string;
+}
 
 /**
  * GET /applications/status?q=<phone> answer. It never carries the application code (no `id`,
@@ -1110,6 +1136,30 @@ export async function updatePaymentDeadline(
     method: 'PATCH',
     headers: authHeader(token),
     body: JSON.stringify(trimmed ? { extendedUntil, reason: trimmed } : { extendedUntil }),
+  });
+  return { data, source: 'LIVE GO API' };
+}
+
+/**
+ * PATCH /admin/applications/:id/follow-up — body { contactStatus, forfeitDecision, note }.
+ * All three keys are required and the call replaces the whole record (forfeitDecision null = not
+ * answered yet; note '' clears it). The record lives in its own table, so it does not touch the
+ * payment deadline, and AGREED never changes the application status. Answers with the updated
+ * admin application. A mutation: no offline fallback.
+ */
+export async function updateFollowUp(
+  token: string,
+  id: string,
+  body: { contactStatus: ContactStatus; forfeitDecision: ForfeitDecision | null; note: string },
+): Promise<ApiResult<Application>> {
+  const data = await fetchJson<Application>(`/admin/applications/${encodeURIComponent(id)}/follow-up`, {
+    method: 'PATCH',
+    headers: authHeader(token),
+    body: JSON.stringify({
+      contactStatus: body.contactStatus,
+      forfeitDecision: body.forfeitDecision,
+      note: body.note,
+    }),
   });
   return { data, source: 'LIVE GO API' };
 }
