@@ -240,6 +240,7 @@ func NewRouter(svc Services, opt Options) http.Handler {
 				admin.With(super).Delete("/admin/sponsor-inquiries/{id}", sponsorDesk.DeleteInquiry)
 				admin.With(anyAdmin).Get("/admin/sponsor-inquiries/{id}/file", sponsorDesk.GetInquiryFile)
 				admin.With(anyAdmin).Get("/admin/sponsor-inquiries/{id}/slip", sponsorDesk.GetInquirySlip)
+				admin.With(anyAdmin).Get("/admin/sponsor-inquiries/{id}/photo", sponsorDesk.GetInquiryPhoto)
 				admin.With(anyAdmin).Get("/admin/sponsor-notify-emails", sponsorDesk.GetNotifyEmails)
 				admin.With(super).Put("/admin/sponsor-notify-emails", sponsorDesk.PutNotifyEmails)
 				admin.With(anyAdmin).Get("/admin/sponsor-donations", sponsorDesk.ListDonations)

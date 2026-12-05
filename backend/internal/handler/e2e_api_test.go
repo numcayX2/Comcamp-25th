@@ -170,7 +170,7 @@ func bearer(token string) map[string]string {
 const e2ePhone = "0819876543"
 
 func applicationJSON(phone, email string) *bytes.Buffer {
-	body, _ := json.Marshal(service.ApplicationCreateRequest{
+	body, _ := json.Marshal(service.ApplicationCreateRequest{ShirtChart: service.CurrentShirtChart,
 		FullName:   "สมเกียรติ สุขสมบูรณ์",
 		Nickname:   "เกียรติ",
 		Phone:      phone,

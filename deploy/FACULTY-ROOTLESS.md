@@ -128,7 +128,7 @@ curl -sSI https://comcampdev.csmju.com | head -n 1
 - เปิด `/`, `/register`, `/status`, `/admin` — ต้องไม่มีแถบ `[DEV MODE]` และ Turnstile โหลดได้
 - `/swagger`, `/docs` ต้องคืน `404`
 - ทดสอบจาก Wi-Fi มหาวิทยาลัยและเน็ตมือถือ แล้วดู log ว่า IP คนละตัวกัน (ไม่งั้นแก้ `TRUSTED_PROXIES`)
-- `client_max_body_size 10m;` บน proxy ชั้นหน้า — ไม่งั้นอัปโหลดสลิปจะถูกบล็อก
+- `client_max_body_size 12m;` บน proxy ชั้นหน้า — ไม่งั้นอัปโหลดสลิปจะถูกบล็อก
 
 ---
 

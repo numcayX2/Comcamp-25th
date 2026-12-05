@@ -20,9 +20,9 @@ import (
 const MaxSponsorDocRequestBytes = service.MaxSponsorDocBytes + 64<<10
 
 // MaxSponsorInquiryUploadBytes caps POST /api/sponsor-inquiries/upload: the 8 MB form, the 1.5 MB
-// transfer slip and 64 KB for the text fields and multipart framing (under the edge proxy's
-// client_max_body_size 10m).
-const MaxSponsorInquiryUploadBytes = service.MaxSponsorDocBytes + service.MaxSponsorSlipBytes + 64<<10
+// transfer slip, the 1.5 MB optional profile picture and 64 KB for the text fields and multipart
+// framing (under the edge proxy's client_max_body_size 10m).
+const MaxSponsorInquiryUploadBytes = service.MaxSponsorDocBytes + service.MaxSponsorSlipBytes + service.MaxSponsorPhotoBytes + 64<<10
 
 // maxInquiryFieldBytes bounds one text part of the upload form; the service enforces the real
 // per-field limits.
@@ -42,7 +42,8 @@ func writeSponsorDeskError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, service.ErrSponsorRecordNotFound):
 		response.ErrorCode(w, http.StatusNotFound, response.CodeNotFound, "Not found")
-	case errors.Is(err, service.ErrSponsorDocTooLarge), errors.Is(err, service.ErrSponsorSlipTooLarge):
+	case errors.Is(err, service.ErrSponsorDocTooLarge), errors.Is(err, service.ErrSponsorSlipTooLarge),
+		errors.Is(err, service.ErrSponsorPhotoTooLarge):
 		response.ErrorCode(w, http.StatusRequestEntityTooLarge, response.CodePayloadTooLarge, err.Error())
 	case errors.Is(err, service.ErrSponsorDocDimensions):
 		response.ErrorCode(w, http.StatusBadRequest, response.CodeInvalidImageDims, err.Error())
@@ -93,15 +94,20 @@ func (h *SponsorDeskHandler) SubmitInquiry(w http.ResponseWriter, r *http.Reques
 	response.Created(w, map[string]bool{"ok": true})
 }
 
-// SubmitInquiryUpload handles POST /api/sponsor-inquiries/upload, the money inquiry (the sponsor
-// transfers first). multipart/form-data with the SubmitInquiry text fields (name, phone, email,
-// kind, details, amount, taxId, addressLine, subdistrict, district, province, postcode,
-// turnstileToken, website; amount is required) plus "slip" (the transfer slip, JPG/PNG/WebP
-// ≤ 1.5 MB, required) and optionally "file" (the filled donation form, PDF/JPG/PNG/WebP ≤ 8 MB).
+// SubmitInquiryUpload handles POST /api/sponsor-inquiries/upload. multipart/form-data with the
+// SubmitInquiry text fields (name, phone, email, kind, details, amount, taxId, addressLine,
+// subdistrict, district, province, postcode, facebookUrl, facebookName, photoConsent,
+// turnstileToken, website) plus:
+//   - "slip" (the transfer slip, JPG/PNG/WebP ≤ 1.5 MB): required for money, forbidden for goods;
+//   - "file" (the filled donation form, PDF/JPG/PNG/WebP ≤ 8 MB): optional for money, forbidden
+//     for goods;
+//   - "photo" (the optional square profile picture / logo, JPG/PNG/WebP ≤ 1.5 MB, 200-2048 px per
+//     side): allowed for both kinds, needs photoConsent = "true".
+//
 // With "file" the tax ID and address parts are ignored (the form carries them); without it they
-// are required and validated like the JSON route. 201 {"ok":true}, nothing echoed back. Parts
-// are read in memory under hard caps, so a public upload never spills multipart temp files onto
-// the small /tmp tmpfs.
+// are required for money and validated like the JSON route. kind = goods must not send a form or a
+// slip (only an optional photo). 201 {"ok":true}, nothing echoed back. Parts are read in memory
+// under hard caps, so a public upload never spills multipart temp files onto the small /tmp tmpfs.
 func (h *SponsorDeskHandler) SubmitInquiryUpload(w http.ResponseWriter, r *http.Request) {
 	tooLarge := func() {
 		response.ErrorCode(w, http.StatusRequestEntityTooLarge, response.CodePayloadTooLarge, service.ErrSponsorDocTooLarge.Error())
@@ -130,6 +136,7 @@ func (h *SponsorDeskHandler) SubmitInquiryUpload(w http.ResponseWriter, r *http.
 		"details": &req.Details, "amount": &req.Amount, "turnstileToken": &req.TurnstileToken, "website": &req.Website,
 		"taxId": &req.TaxID, "addressLine": &req.AddressLine, "subdistrict": &req.Subdistrict,
 		"district": &req.District, "province": &req.Province, "postcode": &req.Postcode,
+		"facebookUrl": &req.FacebookURL, "facebookName": &req.FacebookName, "photoConsent": &req.PhotoConsent,
 	}
 	var upload service.SponsorInquiryUpload
 	for {
@@ -165,6 +172,14 @@ func (h *SponsorDeskHandler) SubmitInquiryUpload(w http.ResponseWriter, r *http.
 			}
 			data, err = io.ReadAll(io.LimitReader(part, service.MaxSponsorSlipBytes+1))
 			upload.Slip = data
+		case name == "photo":
+			if upload.Photo != nil {
+				part.Close()
+				invalid("only one photo is allowed")
+				return
+			}
+			data, err = io.ReadAll(io.LimitReader(part, service.MaxSponsorPhotoBytes+1))
+			upload.Photo = data
 		case fields[name] != nil:
 			data, err = io.ReadAll(io.LimitReader(part, maxInquiryFieldBytes+1))
 			if err == nil && len(data) > maxInquiryFieldBytes {
@@ -225,6 +240,25 @@ func (h *SponsorDeskHandler) GetInquirySlip(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	doc, err := h.inquiries.OpenSlip(r.Context(), id, adminID, ip)
+	if err != nil {
+		writeSponsorDeskError(w, r, err)
+		return
+	}
+	serveSponsorDoc(w, r, doc)
+}
+
+// GetInquiryPhoto handles GET /api/admin/sponsor-inquiries/{id}/photo: streams the optional
+// profile picture (path from the DB only) privately and uncached.
+func (h *SponsorDeskHandler) GetInquiryPhoto(w http.ResponseWriter, r *http.Request) {
+	adminID, ip, ok := adminIdentity(w, r)
+	if !ok {
+		return
+	}
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	doc, err := h.inquiries.OpenPhoto(r.Context(), id, adminID, ip)
 	if err != nil {
 		writeSponsorDeskError(w, r, err)
 		return

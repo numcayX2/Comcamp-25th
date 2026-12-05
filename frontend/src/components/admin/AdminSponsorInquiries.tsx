@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
-import { Check, Eye, FilePlus2, FileText, Image as ImageIcon, Mail, Phone, RotateCw, Trash2, TriangleAlert } from 'lucide-react';
+import { Check, Download, Eye, FilePlus2, FileText, Image as ImageIcon, Mail, Phone, RotateCw, Trash2, TriangleAlert } from 'lucide-react';
 import {
   SPONSOR_KIND_LABELS,
   deleteSponsorInquiry,
   fetchSponsorInquiries,
   fetchSponsorInquiryFile,
+  fetchSponsorInquiryPhoto,
   fetchSponsorInquirySlip,
   setSponsorInquiryHandled,
   type SponsorInquiry,
@@ -13,6 +14,7 @@ import {
 import { formatBytes } from '../../lib/slip-upload';
 import { formatThaiAddress, formatThaiTaxId } from '../../lib/thai-tax-id';
 import { DANGER, FOCUS, INK, INK_2, INK_3, PILL_DANGER, PILL_GHOST, RULE, SUCCESS, SURFACE_SUBTLE, WARNING } from '../admin-ui';
+import { FacebookProfileLink } from './FacebookProfileLink';
 import { RevealPanel } from './ui/RevealPanel';
 import { StatefulButton } from './ui/StatefulButton';
 import {
@@ -46,6 +48,13 @@ const VIEW_URL_TTL_MS = 60_000;
 
 const fileTypeLabel = (mime: string) => (mime === 'application/pdf' ? 'PDF' : 'รูปภาพ');
 
+/** "jpg" for image/jpeg, etc., for the download filename. */
+function photoExt(mime: string): string {
+  if (mime === 'image/png') return 'png';
+  if (mime === 'image/webp') return 'webp';
+  return 'jpg';
+}
+
 /**
  * Inquiries sent from the public /sponsor form: mark as contacted, open the attached donation
  * form, turn into a donation, delete.
@@ -62,7 +71,7 @@ export function AdminSponsorInquiries({ token, canEdit, onAuthError, onUnhandled
   /** Last successful "ติดต่อแล้ว" toggle, so only that row's button plays the success beat. */
   const [handledDone, setHandledDone] = useState<{ id: number; n: number } | null>(null);
   const loadingRef = useRef(false);
-  /** `${id}-file` or `${id}-slip` while that attachment is being opened. */
+  /** `${id}-file` / `${id}-slip` / `${id}-photo` while that attachment is being opened. */
   const [viewingKey, setViewingKey] = useState<string | null>(null);
   const viewRef = useRef(false);
   const viewUrlsRef = useRef(new Set<string>());
@@ -168,8 +177,8 @@ export function AdminSponsorInquiries({ token, canEdit, onAuthError, onUnhandled
     }
   }
 
-  async function onViewFile(inq: SponsorInquiry, part: 'file' | 'slip') {
-    const what = part === 'slip' ? 'สลิป' : 'แบบฟอร์ม';
+  async function onViewFile(inq: SponsorInquiry, part: 'file' | 'slip' | 'photo') {
+    const what = part === 'slip' ? 'สลิป' : part === 'photo' ? 'รูปโปรไฟล์' : 'แบบฟอร์ม';
     if (viewRef.current) return;
     // Open the tab inside the click so popup blockers allow it, then point it at the blob.
     const win = window.open('', '_blank');
@@ -182,7 +191,8 @@ export function AdminSponsorInquiries({ token, canEdit, onAuthError, onUnhandled
     setViewingKey(`${inq.id}-${part}`);
     setNotice(null);
     try {
-      const url = await (part === 'slip' ? fetchSponsorInquirySlip : fetchSponsorInquiryFile)(token, inq.id);
+      const fetchOne = part === 'slip' ? fetchSponsorInquirySlip : part === 'photo' ? fetchSponsorInquiryPhoto : fetchSponsorInquiryFile;
+      const url = await fetchOne(token, inq.id);
       viewUrlsRef.current.add(url);
       setTimeout(() => {
         URL.revokeObjectURL(url);
@@ -193,6 +203,32 @@ export function AdminSponsorInquiries({ token, canEdit, onAuthError, onUnhandled
       win.close();
       if (onAuthError(err)) return;
       setNotice({ kind: 'error', text: `เปิด${what}ไม่สำเร็จ: ${sponsorErrorText(err, UNKNOWN_ERROR)}` });
+      if (isNotFound(err)) load();
+    } finally {
+      viewRef.current = false;
+      setViewingKey(null);
+    }
+  }
+
+  /** Fetches the picture and saves it as `sponsor-<id>-photo.<ext>` (same no-store blob route). */
+  async function onDownloadPhoto(inq: SponsorInquiry) {
+    if (!inq.photo || viewRef.current) return;
+    viewRef.current = true;
+    setViewingKey(`${inq.id}-photo-download`);
+    setNotice(null);
+    try {
+      const url = await fetchSponsorInquiryPhoto(token, inq.id);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `sponsor-${inq.id}-photo.${photoExt(inq.photo.mime)}`;
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), VIEW_URL_TTL_MS);
+    } catch (err) {
+      if (onAuthError(err)) return;
+      setNotice({ kind: 'error', text: `ดาวน์โหลดรูปไม่สำเร็จ: ${sponsorErrorText(err, UNKNOWN_ERROR)}` });
       if (isNotFound(err)) load();
     } finally {
       viewRef.current = false;
@@ -312,6 +348,15 @@ export function AdminSponsorInquiries({ token, canEdit, onAuthError, onUnhandled
                           แนบสลิป · <span className="font-mono tabular-nums">{formatBytes(inq.slip.size)}</span>
                         </span>
                       )}
+                      {inq.photo && (
+                        <span
+                          className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium leading-5"
+                          style={{ borderColor: INK, color: INK }}
+                        >
+                          <ImageIcon aria-hidden="true" size={12} strokeWidth={2} />
+                          แนบรูปโปรไฟล์ · <span className="font-mono tabular-nums">{formatBytes(inq.photo.size)}</span>
+                        </span>
+                      )}
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm leading-7">
                       <a
@@ -334,6 +379,9 @@ export function AdminSponsorInquiries({ token, canEdit, onAuthError, onUnhandled
                           {inq.email}
                         </a>
                       )}
+                      {(inq.facebookUrl || inq.facebookName) && (
+                        <FacebookProfileLink url={inq.facebookUrl} name={inq.facebookName} />
+                      )}
                     </div>
                     {inq.kind === 'money' && inq.amount && (
                       <p className="mt-1.5 text-sm leading-6" style={{ color: INK_2 }}>
@@ -342,6 +390,12 @@ export function AdminSponsorInquiries({ token, canEdit, onAuthError, onUnhandled
                           {formatAmount(inq.amount)}
                         </span>{' '}
                         บาท
+                      </p>
+                    )}
+                    {inq.photo && (
+                      <p className="mt-1.5 text-sm leading-6" style={{ color: INK_2 }}>
+                        <span style={{ color: INK_3 }}>รูปโปรไฟล์: </span>
+                        {inq.photoConsent ? 'ยินยอมให้ใช้บนเว็บและโซเชียล' : 'ยังไม่มีบันทึกความยินยอม'}
                       </p>
                     )}
                     {(inq.taxId || formatThaiAddress(inq)) && (
@@ -387,6 +441,34 @@ export function AdminSponsorInquiries({ token, canEdit, onAuthError, onUnhandled
                         <Eye aria-hidden="true" size={16} strokeWidth={1.5} />
                         {viewingKey === `${inq.id}-slip` ? 'กำลังเปิด…' : 'ดูสลิป'}
                       </button>
+                    )}
+                    {inq.photo && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={viewingKey !== null}
+                          aria-busy={viewingKey === `${inq.id}-photo` || undefined}
+                          aria-label={`ดูรูปโปรไฟล์ที่ ${inq.name} แนบมา (เปิดในแท็บใหม่)`}
+                          onClick={() => onViewFile(inq, 'photo')}
+                          className={`${PILL_GHOST} gap-1.5`}
+                          style={{ borderColor: INK, color: INK }}
+                        >
+                          <Eye aria-hidden="true" size={16} strokeWidth={1.5} />
+                          {viewingKey === `${inq.id}-photo` ? 'กำลังเปิด…' : 'ดูรูป'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={viewingKey !== null}
+                          aria-busy={viewingKey === `${inq.id}-photo-download` || undefined}
+                          aria-label={`ดาวน์โหลดรูปโปรไฟล์ที่ ${inq.name} แนบมา`}
+                          onClick={() => onDownloadPhoto(inq)}
+                          className={`${PILL_GHOST} gap-1.5`}
+                          style={{ borderColor: RULE, color: INK }}
+                        >
+                          <Download aria-hidden="true" size={16} strokeWidth={1.5} />
+                          ดาวน์โหลด
+                        </button>
+                      </>
                     )}
                     {inq.file && (
                       <button
@@ -465,8 +547,8 @@ export function AdminSponsorInquiries({ token, canEdit, onAuthError, onUnhandled
                           <span className="min-w-0 break-words">ยืนยันลบรายการของ “{inq.name}”?</span>
                         </p>
                         <p className="mt-1 text-sm leading-6" style={{ color: INK_2 }}>
-                          {inq.file || inq.slip
-                            ? 'ข้อมูลติดต่อและไฟล์ที่แนบมา (แบบฟอร์ม/สลิป) จะหายไปถาวร กู้คืนไม่ได้ (รายการบริจาคที่สร้างไว้แล้วไม่ถูกลบ)'
+                          {inq.file || inq.slip || inq.photo
+                            ? 'ข้อมูลติดต่อและไฟล์ที่แนบมา (แบบฟอร์ม/สลิป/รูปโปรไฟล์) จะหายไปถาวร กู้คืนไม่ได้ (รายการบริจาคที่สร้างไว้แล้วไม่ถูกลบ)'
                             : 'ข้อมูลติดต่อนี้จะหายไปถาวร กู้คืนไม่ได้ (รายการบริจาคที่สร้างไว้แล้วไม่ถูกลบ)'}
                         </p>
                         <div className="mt-3 flex flex-wrap items-center gap-2">

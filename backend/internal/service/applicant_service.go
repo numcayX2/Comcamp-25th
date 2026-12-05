@@ -37,7 +37,14 @@ var (
 	ErrIdempotencyKeyReused  = errors.New("this idempotency key was already used for a different application")
 	ErrInvalidPhone          = newValidationError("invalid phone number (must be 10 digits starting with 0)")
 	ErrInvalidParentPhone    = newValidationError("invalid parent phone number (must be 10 digits starting with 0)")
-	ErrInvalidShirtSize      = newValidationError("invalid shirt size (choose SSS, SS, S, M, L, XL, 2XL, 3XL, 4XL)")
+	ErrInvalidShirtSize      = newValidationError("invalid shirt size (choose S, M, L, XL, 2XL, 3XL, 4XL)")
+
+	// ErrOutdatedRegistrationForm refuses a submission from a /register bundle loaded before the
+	// shirt chart changed (migration 000022): its labels S–4XL still parse but meant a bigger chest.
+	// The wording is deliberate. An outdated bundle maps VALIDATION_ERROR text by keyword: it must not
+	// contain "shirt" (that copy asks for a new size and loops on the same stale chips) and must
+	// contain "idempotency", whose copy tells the student to refresh the page.
+	ErrOutdatedRegistrationForm = newValidationError("outdated registration form: reload the page and submit again (form version / idempotency check)")
 	ErrInvalidEmail          = newValidationError("invalid email address")
 	ErrInvalidGrade          = newValidationError("invalid grade (choose ม.4–ม.6 / ปวช.1–ปวช.3, or enter your own level, 2–20 characters)")
 	ErrRequiredFields        = newValidationError("required fields cannot be blank")
@@ -106,6 +113,9 @@ type ApplicationCreateRequest struct {
 	School            string `json:"school"`
 	Grade             string `json:"grade"`
 	ShirtSize         string `json:"shirtSize"`
+	// ShirtChart is the size chart the form showed. The API accepts only CurrentShirtChart, so a
+	// tab opened before migration 000022 cannot save an old-chart label with the new meaning.
+	ShirtChart        int    `json:"shirtChart,omitempty"`
 	Motivation        string `json:"motivation"`
 	Allergies         string `json:"allergies,omitempty"`
 	MedicalConditions string `json:"medicalConditions,omitempty"`
@@ -114,6 +124,10 @@ type ApplicationCreateRequest struct {
 	// Optional for the API: older clients do not send them.
 	ReferralSources []string `json:"referralSources,omitempty"`
 	ReferralOther   string   `json:"referralOther,omitempty"`
+	// FacebookURL / FacebookName are the optional Facebook profile (facebook.go). Staff-only: the
+	// receipt, /status, the public list and every email leave them out.
+	FacebookURL  string `json:"facebookUrl,omitempty"`
+	FacebookName string `json:"facebookName,omitempty"`
 	// TurnstileToken is the single-use Cloudflare Turnstile response. It is verified, never
 	// stored, and never logged.
 	TurnstileToken string `json:"turnstileToken,omitempty"`
@@ -121,6 +135,10 @@ type ApplicationCreateRequest struct {
 	// carries "nationalId" is accepted and the value is dropped by the JSON decoder: it is never
 	// read, stored, logged or echoed.
 }
+
+// CurrentShirtChart is the size chart version POST /api/applications requires (factory chart v2,
+// S–4XL, migration 000022).
+const CurrentShirtChart = 2
 
 // ApplicationResponse is the applicant DTO. ID is the application code (CC25-XXXXXX), which is the
 // applicant's proof on /status, so a public response carries it only to someone who already holds
@@ -167,6 +185,12 @@ type ApplicationResponse struct {
 	// PaymentExtendedUntil (RFC3339) is the later payment deadline staff granted, when there is one.
 	// Not personal data: /status needs it to count down to the right deadline.
 	PaymentExtendedUntil *string `json:"paymentExtendedUntil,omitempty"`
+	// ShirtSizeLegacy is the old-chart size migration 000022 moved the applicant from, until staff
+	// change or confirm the size. Code lookup and admin only (never the phone lookup or public list).
+	ShirtSizeLegacy *string `json:"shirtSizeLegacy,omitempty"`
+	// FacebookURL / FacebookName (migration 000023) are set on admin responses only.
+	FacebookURL  string `json:"facebookUrl,omitempty"`
+	FacebookName string `json:"facebookName,omitempty"`
 	// FollowUp is the staff-only follow-up record (migration 000025). Admin responses only, and
 	// absent when no staff member has saved one; public lookups and the public list never set it.
 	FollowUp *FollowUpResponse `json:"followUp,omitempty"`
@@ -504,6 +528,8 @@ func (s *ApplicantService) SubmitWithKey(ctx context.Context, req ApplicationCre
 		MedicalConditions: &req.MedicalConditions,
 		ReferralSources:   req.ReferralSources,
 		ReferralOther:     req.ReferralOther,
+		FacebookURL:       nonEmptyPtr(req.FacebookURL),
+		FacebookName:      nonEmptyPtr(req.FacebookName),
 		// First come, first served: the quota check above is the selection, so the applicant holds
 		// a seat (and may upload a slip) straight away, with no staff step in between.
 		Status:              domain.StatusPassed,
@@ -610,6 +636,7 @@ type profileInput struct {
 	Motivation, Allergies, MedicalConditions string
 	ReferralSources                          []string
 	ReferralOther                            string
+	FacebookURL, FacebookName                string
 }
 
 func nonEmptyPtr(s string) *string {
@@ -640,6 +667,7 @@ func profileInputOfRequest(req ApplicationCreateRequest) profileInput {
 		ShirtSize: req.ShirtSize, Motivation: req.Motivation,
 		Allergies: req.Allergies, MedicalConditions: req.MedicalConditions,
 		ReferralSources: req.ReferralSources, ReferralOther: req.ReferralOther,
+		FacebookURL: req.FacebookURL, FacebookName: req.FacebookName,
 	}
 }
 
@@ -676,6 +704,17 @@ func normalizeProfile(p profileInput) profileInput {
 	p.MedicalConditions = strings.TrimSpace(stripZeroWidth(p.MedicalConditions))
 	p.ShirtSize = strings.ToUpper(strings.TrimSpace(stripZeroWidth(p.ShirtSize)))
 	p.ReferralSources, p.ReferralOther = normalizeReferral(p.ReferralSources, p.ReferralOther)
+	// A Facebook value that does not normalize is kept (trimmed) so validateProfile refuses it.
+	if v, err := normalizeFacebookURL(p.FacebookURL); err == nil {
+		p.FacebookURL = v
+	} else {
+		p.FacebookURL = strings.TrimSpace(stripZeroWidth(p.FacebookURL))
+	}
+	if v, err := normalizeFacebookName(p.FacebookName); err == nil {
+		p.FacebookName = v
+	} else {
+		p.FacebookName = strings.TrimSpace(stripZeroWidth(p.FacebookName))
+	}
 	return p
 }
 
@@ -689,6 +728,7 @@ func normalizeRequest(req ApplicationCreateRequest) ApplicationCreateRequest {
 		Motivation: p.Motivation, Allergies: p.Allergies, MedicalConditions: p.MedicalConditions,
 		Province:        p.Province,
 		ReferralSources: p.ReferralSources, ReferralOther: p.ReferralOther,
+		FacebookURL: p.FacebookURL, FacebookName: p.FacebookName,
 		TurnstileToken: strings.TrimSpace(req.TurnstileToken),
 	}
 }
@@ -802,7 +842,26 @@ func validateProfile(p profileInput, before *profileInput) error {
 	if err := validateReferral(p.ReferralSources, p.ReferralOther); err != nil {
 		return err
 	}
+	if err := validateFacebook(p, before); err != nil {
+		return err
+	}
 	return checkLengths(p, before)
+}
+
+// validateFacebook checks the optional Facebook profile. On a staff edit a stored value that is
+// left unchanged is accepted as it is.
+func validateFacebook(p profileInput, before *profileInput) error {
+	if before == nil || p.FacebookURL != before.FacebookURL {
+		if _, err := normalizeFacebookURL(p.FacebookURL); err != nil {
+			return err
+		}
+	}
+	if before == nil || p.FacebookName != before.FacebookName {
+		if _, err := normalizeFacebookName(p.FacebookName); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func validateRequest(req ApplicationCreateRequest) error {
@@ -1243,7 +1302,13 @@ type AdminProfileRequest struct {
 	// ReferralSources replaces the whole list when present (an empty array clears it).
 	ReferralSources *[]string `json:"referralSources,omitempty"`
 	ReferralOther   *string   `json:"referralOther,omitempty"`
-	Reason          string    `json:"reason,omitempty"`
+	// FacebookURL / FacebookName: "" clears the value. The audit row names them, never their values.
+	FacebookURL  *string `json:"facebookUrl,omitempty"`
+	FacebookName *string `json:"facebookName,omitempty"`
+	// ConfirmShirtSize clears the old-chart size (migration 000022) once staff confirmed the
+	// current size with the applicant; changing ShirtSize clears it as well.
+	ConfirmShirtSize bool   `json:"confirmShirtSize,omitempty"`
+	Reason           string `json:"reason,omitempty"`
 }
 
 // profileOf is the stored profile as the shared validators see it.
@@ -1275,6 +1340,12 @@ func profileOf(a *domain.Applicant) profileInput {
 	if a.MedicalConditions != nil {
 		p.MedicalConditions = *a.MedicalConditions
 	}
+	if a.FacebookURL != nil {
+		p.FacebookURL = *a.FacebookURL
+	}
+	if a.FacebookName != nil {
+		p.FacebookName = *a.FacebookName
+	}
 	return p
 }
 
@@ -1304,6 +1375,16 @@ func profileChanges(before, after profileInput) map[string]map[string]string {
 			changes[f.name] = map[string]string{"old": f.old, "new": f.new}
 		}
 	}
+	// The Facebook profile is named as changed with an empty entry: its values never enter the
+	// audit log (owner's ruling for migration 000023, like the sponsor tax fields).
+	for _, f := range []struct{ name, old, new string }{
+		{"facebookUrl", before.FacebookURL, after.FacebookURL},
+		{"facebookName", before.FacebookName, after.FacebookName},
+	} {
+		if f.old != f.new {
+			changes[f.name] = map[string]string{}
+		}
+	}
 	return changes
 }
 
@@ -1329,13 +1410,16 @@ func profileFieldsOf(p profileInput) (domain.ProfileFields, error) {
 		EmergencyPhone:    emergencyPhone,
 		ReferralSources:   p.ReferralSources,
 		ReferralOther:     p.ReferralOther,
+		FacebookURL:       nonEmptyPtr(p.FacebookURL),
+		FacebookName:      nonEmptyPtr(p.FacebookName),
 	}, nil
 }
 
 // AdminUpdateProfile is the staff edit of any application (any status). The merged profile gets
 // the same full validation as registration, a collision with another live applicant's phone or
 // email is ErrDuplicateApplicant, and keeping the applicant's own identifiers is fine. The change
-// and its audit row (old -> new per field, plus the reason) commit together.
+// and its audit row (old -> new per field, plus the reason; the Facebook profile by name only)
+// commit together.
 func (s *ApplicantService) AdminUpdateProfile(ctx context.Context, applicationNo string, req AdminProfileRequest, adminID *int64, ip string) (*ApplicationResponse, error) {
 	reason := strings.TrimSpace(stripZeroWidth(req.Reason))
 	if utf8.RuneCountInString(reason) > maxReasonRunes {
@@ -1369,6 +1453,12 @@ func (s *ApplicantService) AdminUpdateProfile(ctx context.Context, applicationNo
 	if req.ReferralOther != nil {
 		merged.ReferralOther = *req.ReferralOther
 	}
+	if req.FacebookURL != nil {
+		merged.FacebookURL = *req.FacebookURL
+	}
+	if req.FacebookName != nil {
+		merged.FacebookName = *req.FacebookName
+	}
 	after := normalizeProfile(merged)
 	stored := normalizeProfile(before)
 	if err := validateProfile(after, &stored); err != nil {
@@ -1379,6 +1469,10 @@ func (s *ApplicantService) AdminUpdateProfile(ctx context.Context, applicationNo
 	}
 
 	changes := profileChanges(before, after)
+	clearLegacy := applicant.ShirtSizeLegacy != nil && (req.ConfirmShirtSize || before.ShirtSize != after.ShirtSize)
+	if clearLegacy {
+		changes["shirtSizeLegacy"] = map[string]string{"old": *applicant.ShirtSizeLegacy, "new": ""}
+	}
 	if len(changes) == 0 {
 		return s.toAdmin(ctx, applicant)
 	}
@@ -1386,6 +1480,7 @@ func (s *ApplicantService) AdminUpdateProfile(ctx context.Context, applicationNo
 	if err != nil {
 		return nil, err
 	}
+	fields.ClearShirtSizeLegacy = clearLegacy
 	audit := &domain.AuditEntry{
 		AdminID:    adminID,
 		Action:     domain.AuditProfileUpdate,
@@ -1437,6 +1532,7 @@ func (s *ApplicantService) baseResponse(a *domain.Applicant) *ApplicationRespons
 		CreatedAt:            a.CreatedAt.Format(time.RFC3339),
 		UpdatedAt:            a.UpdatedAt.Format(time.RFC3339),
 		PaymentExtendedUntil: formatOptionalTime(a.PaymentExtendedUntil),
+		ShirtSizeLegacy:      a.ShirtSizeLegacy,
 	}
 }
 
@@ -1516,6 +1612,12 @@ func (s *ApplicantService) toAdminWithPayment(a *domain.Applicant, p *domain.Pay
 	}
 	res.ReferralSources = a.ReferralSources
 	res.ReferralOther = a.ReferralOther
+	if a.FacebookURL != nil {
+		res.FacebookURL = *a.FacebookURL
+	}
+	if a.FacebookName != nil {
+		res.FacebookName = *a.FacebookName
+	}
 	if p != nil {
 		res.HasSlip = true
 		st := p.Status
@@ -1651,7 +1753,7 @@ func isValidNamePrefix(prefix string) bool {
 
 func isValidShirtSize(size string) bool {
 	switch size {
-	case "SSS", "SS", "XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL":
+	case "S", "M", "L", "XL", "2XL", "3XL", "4XL": // factory chart v2 (migration 000022)
 		return true
 	}
 	return false

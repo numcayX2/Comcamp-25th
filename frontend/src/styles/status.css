@@ -1063,6 +1063,16 @@
   font-weight: 600;
   color: var(--color-ink);
 }
+/* Shirt chart v2 (migration 000022): why the size differs from the one picked. */
+.sd-shirt-note {
+  margin: 8px 0 0;
+  font-size: 0.875rem;
+  line-height: 1.7;
+  color: var(--color-ink-muted);
+}
+.sd-shirt-note--warn {
+  color: var(--color-warning-text);
+}
 
 .sd-staff__list {
   margin: 0;

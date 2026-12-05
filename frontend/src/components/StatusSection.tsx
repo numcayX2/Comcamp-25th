@@ -819,7 +819,7 @@ export function StatusSection() {
             </h3>
             <p className="mt-1.5 text-sm leading-7" style={{ color: INK_MUTED }}>
               ค่าสมัคร <strong className="font-mono tabular-nums" style={{ color: INK }}>{feeText}</strong> บาท (โอนภายใน <span className="font-mono tabular-nums">{PAYMENT_WINDOW_DAYS}</span> วันหลังสมัคร)
-              รวม 7 รายการ: ที่พัก 2 คืน · อาหารหลัก 6 มื้อ · อาหารว่าง 5 มื้อ · เสื้อค่าย (SSS–4XL) · กระเป๋าพร้อมปั๊มลาย · เอกสารอบรม · เกียรติบัตร
+              รวม 7 รายการ: ที่พัก 2 คืน · อาหารหลัก 6 มื้อ · อาหารว่าง 5 มื้อ · เสื้อค่าย (S–4XL) · กระเป๋าพร้อมปั๊มลาย · เอกสารอบรม · เกียรติบัตร
             </p>
             <p className="mt-1.5 text-sm leading-7" style={{ color: INK_MUTED }}>
               ระบบส่งอีเมลแจ้งผลอัตโนมัติ 2 ช่วง (หลังสมัคร <span className="font-mono">PASSED</span> และหลังอนุมัติสลิป <span className="font-mono">CONFIRMED</span>)

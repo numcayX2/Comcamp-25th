@@ -26,20 +26,29 @@ func NewSponsorInquiryPostgresRepo(pool *pgxpool.Pool) *SponsorInquiryPostgresRe
 	return &SponsorInquiryPostgresRepo{pool: pool}
 }
 
+// facebook_url / facebook_name are NULL when not given (migration 000023) and read as "".
+// The photo_* columns are NULL together when no profile picture was sent (migration 000026);
+// photo_consent is always true when they are set (the DB checks it).
 const inquiryColumns = `id, name, phone, email, kind, details, trim_scale(amount)::text,
 	tax_id, address_line, address_subdistrict, address_district, address_province, address_postcode,
+	COALESCE(facebook_url, ''), COALESCE(facebook_name, ''),
 	file_path, file_mime, file_size, file_sha256,
-	slip_path, slip_mime, slip_size, slip_sha256, handled_at, created_at`
+	slip_path, slip_mime, slip_size, slip_sha256,
+	photo_path, photo_mime, photo_size, photo_sha256, photo_consent,
+	handled_at, created_at`
 
 func scanInquiry(s scannable) (*domain.SponsorInquiry, error) {
 	var i domain.SponsorInquiry
-	var path, mime, hash, slipPath, slipMIME, slipHash *string
-	var size, slipSize *int
+	var path, mime, hash, slipPath, slipMIME, slipHash, photoPath, photoMIME, photoHash *string
+	var size, slipSize, photoSize *int
 	if err := s.Scan(
 		&i.ID, &i.Name, &i.Phone, &i.Email, &i.Kind, &i.Details, &i.Amount,
 		&i.TaxID, &i.AddressLine, &i.Subdistrict, &i.District, &i.Province, &i.Postcode,
+		&i.FacebookURL, &i.FacebookName,
 		&path, &mime, &size, &hash,
-		&slipPath, &slipMIME, &slipSize, &slipHash, &i.HandledAt, &i.CreatedAt,
+		&slipPath, &slipMIME, &slipSize, &slipHash,
+		&photoPath, &photoMIME, &photoSize, &photoHash, &i.PhotoConsent,
+		&i.HandledAt, &i.CreatedAt,
 	); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, domain.ErrNotFound
@@ -51,6 +60,9 @@ func scanInquiry(s scannable) (*domain.SponsorInquiry, error) {
 	}
 	if slipPath != nil && slipMIME != nil && slipSize != nil && slipHash != nil {
 		i.Slip = &domain.SponsorInquiryFile{Path: *slipPath, MIME: *slipMIME, SizeBytes: *slipSize, SHA256: *slipHash}
+	}
+	if photoPath != nil && photoMIME != nil && photoSize != nil && photoHash != nil {
+		i.Photo = &domain.SponsorInquiryFile{Path: *photoPath, MIME: *photoMIME, SizeBytes: *photoSize, SHA256: *photoHash}
 	}
 	return &i, nil
 }
@@ -70,27 +82,34 @@ func (r *SponsorInquiryPostgresRepo) Create(ctx context.Context, inq *domain.Spo
 	}
 	defer tx.Rollback(ctx)
 
-	var path, mime, hash, slipPath, slipMIME, slipHash *string
-	var size, slipSize *int
+	var path, mime, hash, slipPath, slipMIME, slipHash, photoPath, photoMIME, photoHash *string
+	var size, slipSize, photoSize *int
 	if f := inq.File; f != nil {
 		path, mime, size, hash = &f.Path, &f.MIME, &f.SizeBytes, &f.SHA256
 	}
 	if f := inq.Slip; f != nil {
 		slipPath, slipMIME, slipSize, slipHash = &f.Path, &f.MIME, &f.SizeBytes, &f.SHA256
 	}
+	if f := inq.Photo; f != nil {
+		photoPath, photoMIME, photoSize, photoHash = &f.Path, &f.MIME, &f.SizeBytes, &f.SHA256
+	}
 	err = tx.QueryRow(ctx, `
 		INSERT INTO sponsor_inquiries (
 			name, phone, email, kind, details, amount,
 			tax_id, address_line, address_subdistrict, address_district, address_province, address_postcode,
 			file_path, file_mime, file_size, file_sha256,
-			slip_path, slip_mime, slip_size, slip_sha256
+			slip_path, slip_mime, slip_size, slip_sha256,
+			photo_path, photo_mime, photo_size, photo_sha256, photo_consent,
+			facebook_url, facebook_name
 		)
 		VALUES ($1, $2, $3, $4, $5, $6::text::numeric, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-			$17, $18, $19, $20)
+			$17, $18, $19, $20, $21, $22, $23, $24, $25, NULLIF($26, ''), NULLIF($27, ''))
 		RETURNING id, created_at
 	`, inq.Name, inq.Phone, inq.Email, inq.Kind, inq.Details, inq.Amount,
 		inq.TaxID, inq.AddressLine, inq.Subdistrict, inq.District, inq.Province, inq.Postcode,
-		path, mime, size, hash, slipPath, slipMIME, slipSize, slipHash).Scan(&inq.ID, &inq.CreatedAt)
+		path, mime, size, hash, slipPath, slipMIME, slipSize, slipHash,
+		photoPath, photoMIME, photoSize, photoHash, inq.PhotoConsent,
+		inq.FacebookURL, inq.FacebookName).Scan(&inq.ID, &inq.CreatedAt)
 	if err != nil {
 		return fmt.Errorf("insert sponsor inquiry: %w", err)
 	}
@@ -234,6 +253,7 @@ func NewSponsorDonationPostgresRepo(pool *pgxpool.Pool) *SponsorDonationPostgres
 const donationColumns = `id, donor_name, address, phone, kind, trim_scale(amount)::text, goods_description,
 	COALESCE(to_char(donated_on, 'YYYY-MM-DD'), ''), note,
 	tax_id, address_line, address_subdistrict, address_district, address_province, address_postcode,
+	COALESCE(facebook_url, ''), COALESCE(facebook_name, ''),
 	faculty_submitted_at, created_at, updated_at`
 
 const donationFileColumns = `donation_id, kind, path, mime, size_bytes, sha256, uploaded_at`
@@ -243,6 +263,7 @@ func scanDonation(s scannable) (*domain.SponsorDonation, error) {
 	err := s.Scan(&d.ID, &d.DonorName, &d.Address, &d.Phone, &d.Kind, &d.Amount, &d.GoodsDescription,
 		&d.DonatedOn, &d.Note,
 		&d.TaxID, &d.AddressLine, &d.Subdistrict, &d.District, &d.Province, &d.Postcode,
+		&d.FacebookURL, &d.FacebookName,
 		&d.FacultySubmittedAt, &d.CreatedAt, &d.UpdatedAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -356,13 +377,15 @@ func (r *SponsorDonationPostgresRepo) Create(ctx context.Context, f domain.Spons
 		INSERT INTO sponsor_donations (
 			donor_name, address, phone, kind, amount, goods_description, donated_on, note,
 			tax_id, address_line, address_subdistrict, address_district, address_province, address_postcode,
-			faculty_submitted_at
+			faculty_submitted_at, facebook_url, facebook_name
 		)
 		VALUES ($1, $2, $3, $4, $5::text::numeric, $6, NULLIF($7, '')::date, $8,
-			$9, $10, $11, $12, $13, $14, CASE WHEN $15 THEN now() ELSE NULL END)
+			$9, $10, $11, $12, $13, $14, CASE WHEN $15 THEN now() ELSE NULL END,
+			NULLIF($16, ''), NULLIF($17, ''))
 		RETURNING `+donationColumns,
 		f.DonorName, f.Address, f.Phone, f.Kind, f.Amount, f.GoodsDescription, f.DonatedOn, f.Note,
-		f.TaxID, f.AddressLine, f.Subdistrict, f.District, f.Province, f.Postcode, f.FacultySubmitted))
+		f.TaxID, f.AddressLine, f.Subdistrict, f.District, f.Province, f.Postcode, f.FacultySubmitted,
+		f.FacebookURL, f.FacebookName))
 	if err != nil {
 		return nil, fmt.Errorf("insert sponsor donation: %w", err)
 	}
@@ -397,10 +420,12 @@ func (r *SponsorDonationPostgresRepo) Update(ctx context.Context, id int64, f do
 			tax_id = $10, address_line = $11, address_subdistrict = $12, address_district = $13,
 			address_province = $14, address_postcode = $15,
 			faculty_submitted_at = CASE WHEN $16 THEN COALESCE(faculty_submitted_at, now()) ELSE NULL END,
+			facebook_url = NULLIF($17, ''), facebook_name = NULLIF($18, ''),
 			updated_at = now()
 		WHERE id = $1
 	`, id, f.DonorName, f.Address, f.Phone, f.Kind, f.Amount, f.GoodsDescription, f.DonatedOn, f.Note,
-		f.TaxID, f.AddressLine, f.Subdistrict, f.District, f.Province, f.Postcode, f.FacultySubmitted); err != nil {
+		f.TaxID, f.AddressLine, f.Subdistrict, f.District, f.Province, f.Postcode, f.FacultySubmitted,
+		f.FacebookURL, f.FacebookName); err != nil {
 		return nil, fmt.Errorf("update sponsor donation: %w", err)
 	}
 	if audit != nil {

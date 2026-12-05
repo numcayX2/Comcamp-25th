@@ -415,15 +415,19 @@ func (m *AsyncSMTPMailer) EnqueueSponsorInquiry(data SponsorInquiryEmailData) {
 	if data.HasSlip {
 		slip = "แนบสลิปโอนเงินแล้ว เปิดดูได้ในหน้าแอดมิน"
 	}
+	photo := ""
+	if data.HasPhoto {
+		photo = "มีรูปโปรไฟล์แนบ (ยินยอมให้ใช้) เปิดดูได้ในหน้าแอดมิน"
+	}
 	amount := ""
 	if data.Amount != nil {
 		amount = formatBahtAmount(*data.Amount) + " บาท"
 	}
 	view := struct {
-		Name, Phone, Email, Kind, Amount, Details, File, Slip, Time, AdminURL string
+		Name, Phone, Email, Kind, Amount, Details, File, Slip, Photo, Time, AdminURL string
 	}{
-		Name: data.Name, Phone: data.Phone, Email: email, Kind: kind, Amount: amount, Details: details, File: file, Slip: slip,
-		Time: formatBangkokThaiDateTime(createdAt), AdminURL: m.adminURL,
+		Name: data.Name, Phone: data.Phone, Email: email, Kind: kind, Amount: amount, Details: details, File: file,
+		Slip: slip, Photo: photo, Time: formatBangkokThaiDateTime(createdAt), AdminURL: m.adminURL,
 	}
 	subject := "[ComCamp #25] มีผู้สนใจสนับสนุนค่าย: " + truncateRunes(stripCRLF(data.Name), 60)
 	raw, err := buildMultipartMIME(m.fromHeader, to, subject, sponsorInquiryTextTmpl, sponsorInquiryHTMLTmpl, view)
@@ -896,6 +900,7 @@ var sponsorInquiryTextTmpl = texttmpl.Must(texttmpl.New("sponsorText").Parse(`�
 {{end}}รายละเอียด: {{.Details}}
 ไฟล์แนบ: {{.File}}
 {{if .Slip}}สลิปโอนเงิน: {{.Slip}}
+{{end}}{{if .Photo}}รูปโปรไฟล์: {{.Photo}}
 {{end}}เวลา: {{.Time}}
 
 ดูและจัดการในหน้าแอดมิน: {{.AdminURL}}
@@ -913,6 +918,7 @@ var sponsorInquiryHTMLTmpl = htmltmpl.Must(htmltmpl.New("sponsorHTML").Parse(`<!
   <p style="margin:0 0 6px;white-space:pre-line;"><strong>รายละเอียด:</strong> {{.Details}}</p>
   <p style="margin:0 0 6px;"><strong>ไฟล์แนบ:</strong> {{.File}}</p>
   {{if .Slip}}<p style="margin:0 0 6px;"><strong>สลิปโอนเงิน:</strong> {{.Slip}}</p>{{end}}
+  {{if .Photo}}<p style="margin:0 0 6px;"><strong>รูปโปรไฟล์:</strong> {{.Photo}}</p>{{end}}
   <p style="margin:0;"><strong>เวลา:</strong> {{.Time}}</p>
 </div>
 <p><a href="{{.AdminURL}}" style="display:inline-block;padding:10px 20px;background:#121316;color:#f5f4ef;text-decoration:none;font-weight:600;">เปิดหน้าแอดมิน</a></p>

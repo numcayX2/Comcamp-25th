@@ -21,28 +21,37 @@ const (
 // Amount is the declared baht amount as a canonical decimal string (required for money inquiries
 // since migration 000018; nil for goods and older rows). TaxID and the five structured address
 // fields are populated for typed money inquiries (empty for goods inquiries and uploaded forms).
+// FacebookURL (normalized) and FacebookName are the optional Facebook profile of any inquiry
+// (migration 000023, "" = not given; stored as NULL).
+// Photo is the optional square profile picture / logo of a money or goods sponsor (migration
+// 000026, nil = none); PhotoConsent records that the sponsor allowed its use in the camp's
+// thank-you images and social posts, and is always true when Photo is set. Both are staff-only.
 type SponsorInquiry struct {
-	ID          int64
-	Name        string
-	Phone       string
-	Email       string
-	Kind        string
-	Details     string
-	Amount      *string
-	TaxID       string
-	AddressLine string
-	Subdistrict string
-	District    string
-	Province    string
-	Postcode    string
-	File        *SponsorInquiryFile
-	Slip        *SponsorInquiryFile
-	HandledAt   *time.Time
-	CreatedAt   time.Time
+	ID           int64
+	Name         string
+	Phone        string
+	Email        string
+	Kind         string
+	Details      string
+	Amount       *string
+	TaxID        string
+	AddressLine  string
+	Subdistrict  string
+	District     string
+	Province     string
+	Postcode     string
+	FacebookURL  string
+	FacebookName string
+	File         *SponsorInquiryFile
+	Slip         *SponsorInquiryFile
+	Photo        *SponsorInquiryFile
+	PhotoConsent bool
+	HandledAt    *time.Time
+	CreatedAt    time.Time
 }
 
-// SponsorInquiryFile is the stored metadata of an attached form (migration 000016) or transfer
-// slip (migration 000019). Path is
+// SponsorInquiryFile is the stored metadata of an attached form (migration 000016), transfer
+// slip (migration 000019) or profile picture (migration 000026). Path is
 // relative to UPLOAD_DIR ("sponsor-docs/<name>") and never serialized; the upload time is the
 // inquiry's CreatedAt.
 type SponsorInquiryFile struct {
@@ -65,7 +74,8 @@ type SponsorDonationFile struct {
 
 // SponsorDonation is a donation recorded by staff. Amount is a canonical decimal string (nil = not
 // set); DonatedOn is "YYYY-MM-DD" or "". TaxID and structured address fields are optional for money
-// donations and always empty for goods donations.
+// donations and always empty for goods donations. FacebookURL / FacebookName are the optional
+// Facebook profile (migration 000023, "" = none) of either kind.
 type SponsorDonation struct {
 	ID                 int64
 	DonorName          string
@@ -82,6 +92,8 @@ type SponsorDonation struct {
 	District           string
 	Province           string
 	Postcode           string
+	FacebookURL        string
+	FacebookName       string
 	FacultySubmittedAt *time.Time
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
@@ -106,13 +118,15 @@ type SponsorDonationFields struct {
 	District         string
 	Province         string
 	Postcode         string
+	FacebookURL      string
+	FacebookName     string
 	FacultySubmitted bool
 }
 
 // ChangedFields returns the JSON names of the editable fields f would change on d (audit details
 // carry names only, never values).
 func (d *SponsorDonation) ChangedFields(f SponsorDonationFields) []string {
-	changed := make([]string, 0, 15)
+	changed := make([]string, 0, 17)
 	add := func(cond bool, name string) {
 		if cond {
 			changed = append(changed, name)
@@ -132,6 +146,8 @@ func (d *SponsorDonation) ChangedFields(f SponsorDonationFields) []string {
 	add(d.District != f.District, "district")
 	add(d.Province != f.Province, "province")
 	add(d.Postcode != f.Postcode, "postcode")
+	add(d.FacebookURL != f.FacebookURL, "facebookUrl")
+	add(d.FacebookName != f.FacebookName, "facebookName")
 	add((d.FacultySubmittedAt != nil) != f.FacultySubmitted, "facultySubmitted")
 	return changed
 }

@@ -71,6 +71,8 @@ export function AdminSponsorHub({ token, canEdit, onAuthError, onUnhandledCount,
         district: isMoney ? inq.district : '',
         province: isMoney ? inq.province : '',
         postcode: isMoney ? inq.postcode : '',
+        facebookUrl: inq.facebookUrl,
+        facebookName: inq.facebookName,
       },
       ...(isMoney && inq.slip ? { fromInquiryId: inq.id } : {}),
     }));

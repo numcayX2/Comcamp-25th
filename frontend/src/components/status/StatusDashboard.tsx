@@ -49,6 +49,7 @@ import {
   SIZE_LENGTH,
   STAFF_CONTACTS,
 } from '../register/model';
+import { describeShirtResize } from '../../lib/shirt-size';
 import { SlipUploadPanel } from '../slip/SlipUploadPanel';
 
 const HOUR_MS = 3_600_000;
@@ -189,6 +190,35 @@ function Digits({ text }: { text: string }) {
   }
   if (last < text.length) out.push(text.slice(last));
   return <>{out}</>;
+}
+
+/** Size labels (S, 2XL) in Mono; Thai around them stays in the sans face. */
+function Size({ s }: { s: string }) {
+  return <span className="font-mono tabular-nums">{s}</span>;
+}
+
+/**
+ * Why the shirt size is not the label the applicant picked: the chart changed (migration 000022)
+ * and the system moved them to the label with the same chest. When no label matches the chest
+ * (SSS, SS, 4XL) staff call to confirm, so that variant reads as a warning.
+ */
+function ShirtResizeNote({ legacy, current }: { legacy?: string; current: Application['shirtSize'] }) {
+  const r = describeShirtResize(legacy, current);
+  if (!r) return null;
+  if (!r.needsFollowUp) {
+    return (
+      <p className="sd-shirt-note">
+        ตารางไซส์เสื้อปรับตามโรงงานผลิตจริง ระบบเปลี่ยนไซส์ของน้องจาก <Size s={r.from} /> เป็น <Size s={r.to} />{' '}
+        เพื่อให้ได้รอบอก <Size s={String(r.toChest)} /> นิ้วเท่าที่เลือกไว้ หากต้องการเปลี่ยนไซส์ ติดต่อพี่ค่าย
+      </p>
+    );
+  }
+  return (
+    <p className="sd-shirt-note sd-shirt-note--warn">
+      ไซส์ <Size s={r.from} /> (รอบอก <Size s={String(r.fromChest)} /> นิ้ว) ไม่มีในตารางใหม่ ระบบปรับเป็น{' '}
+      <Size s={r.to} /> (รอบอก <Size s={String(r.toChest)} /> นิ้ว) ไว้ก่อน พี่ค่ายจะติดต่อเพื่อยืนยันไซส์
+    </p>
+  );
 }
 
 const reduceMotion = () =>
@@ -925,19 +955,22 @@ export function StatusDashboard({
                   </dd>
                 </div>
               </dl>
-              <p className="sd-zone sd-zone--bottom sd-row">
-                <span className="sd-row__label">เสื้อค่ายของน้อง</span>
-                <span className="sd-row__value">
-                  ไซส์ <span className="font-mono tabular-nums">{app.shirtSize}</span>
-                  {SIZE_CHEST[app.shirtSize] && SIZE_LENGTH[app.shirtSize] && (
-                    <>
-                      {' '}
-                      (อก <span className="font-mono tabular-nums">{SIZE_CHEST[app.shirtSize]}"</span> ยาว{' '}
-                      <span className="font-mono tabular-nums">{SIZE_LENGTH[app.shirtSize]}"</span>)
-                    </>
-                  )}
-                </span>
-              </p>
+              <div className="sd-zone sd-zone--bottom">
+                <p className="sd-row">
+                  <span className="sd-row__label">เสื้อค่ายของน้อง</span>
+                  <span className="sd-row__value">
+                    ไซส์ <span className="font-mono tabular-nums">{app.shirtSize}</span>
+                    {SIZE_CHEST[app.shirtSize] && SIZE_LENGTH[app.shirtSize] && (
+                      <>
+                        {' '}
+                        (อก <span className="font-mono tabular-nums">{SIZE_CHEST[app.shirtSize]}"</span> ยาว{' '}
+                        <span className="font-mono tabular-nums">{SIZE_LENGTH[app.shirtSize]}"</span>)
+                      </>
+                    )}
+                  </span>
+                </p>
+                <ShirtResizeNote legacy={app.shirtSizeLegacy} current={app.shirtSize} />
+              </div>
             </section>
           </>
         )}

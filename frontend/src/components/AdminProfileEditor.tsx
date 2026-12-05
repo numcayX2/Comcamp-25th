@@ -16,6 +16,13 @@ import {
 } from '../lib/api';
 import { normalizeReferralCodes } from '../lib/applicant-tools';
 import {
+  facebookNameError,
+  facebookUrlError,
+  normalizeFacebookName,
+  normalizeFacebookUrl,
+} from '../lib/facebook-profile';
+import { describeShirtResize } from '../lib/shirt-size';
+import {
   ALLERGIES_MAX,
   GRADES,
   GRADE_OTHER,
@@ -33,6 +40,7 @@ import {
 import { canonicalProvince } from '../lib/provinces';
 import { ProvinceCombobox } from './ProvinceCombobox';
 import {
+  AMBER_TEXT,
   BG_CARD,
   BTN_DARK,
   BTN_DARK_TEXT,
@@ -63,6 +71,9 @@ interface Form {
   nickname: string;
   phone: string;
   email: string;
+  /** Optional Facebook profile (migration 000023); '' = none. */
+  facebookUrl: string;
+  facebookName: string;
   parentName: string;
   parentRelation: string;
   parentPhone: string;
@@ -76,6 +87,8 @@ interface Form {
   medicalConditions: string;
   referralSources: ReferralCode[];
   referralOther: string;
+  /** Staff confirmed the current size with the applicant (clears the old-chart size, migration 000022). */
+  confirmShirtSize: boolean;
   reason: string;
 }
 
@@ -86,6 +99,8 @@ const ORDER: (keyof Form)[] = [
   'nickname',
   'phone',
   'email',
+  'facebookUrl',
+  'facebookName',
   'parentName',
   'parentRelation',
   'parentPhone',
@@ -94,6 +109,7 @@ const ORDER: (keyof Form)[] = [
   'grade',
   'gradeOther',
   'shirtSize',
+  'confirmShirtSize',
   'motivation',
   'allergies',
   'medicalConditions',
@@ -113,6 +129,8 @@ function initialForm(a: Application): Form {
     nickname: a.nickname ?? '',
     phone: a.phone,
     email: a.email ?? '',
+    facebookUrl: a.facebookUrl ?? '',
+    facebookName: a.facebookName ?? '',
     parentName: withParent.parentName ?? '',
     parentRelation: withParent.parentRelation ?? '',
     parentPhone: withParent.parentPhone ?? '',
@@ -125,6 +143,7 @@ function initialForm(a: Application): Form {
     medicalConditions: a.medicalConditions ?? '',
     referralSources: normalizeReferralCodes(a.referralSources),
     referralOther: a.referralOther ?? '',
+    confirmShirtSize: false,
     reason: '',
   };
 }
@@ -186,6 +205,16 @@ function validate(f: Form, stored: Form): Errors {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || domain.startsWith('.') || domain.endsWith('.')) {
       e.email = 'รูปแบบอีเมลไม่ถูกต้อง เช่น name@example.com';
     }
+  }
+
+  // Same rules as the server, which also lets an unchanged stored value through.
+  if (f.facebookUrl !== stored.facebookUrl) {
+    const fb = facebookUrlError(f.facebookUrl);
+    if (fb) e.facebookUrl = fb;
+  }
+  if (f.facebookName !== stored.facebookName) {
+    const fbn = facebookNameError(f.facebookName);
+    if (fbn) e.facebookName = fbn;
   }
 
   const parentName = cleanSingleLine(f.parentName);
@@ -252,6 +281,8 @@ function describeSaveError(err: unknown): string {
     }
     if (err.status === 400) {
       const m = err.message.toLowerCase();
+      if (m.includes('facebookname')) return 'ชื่อใน Facebook ไม่ถูกต้องหรือยาวเกิน 100 ตัวอักษร';
+      if (m.includes('facebook')) return 'ลิงก์โปรไฟล์ Facebook ไม่ถูกต้อง (เช่น facebook.com/ชื่อผู้ใช้) หรือเว้นว่างไว้';
       if (m.includes('parent phone')) return 'เบอร์โทรผู้ปกครองไม่ถูกต้อง ต้องเป็นตัวเลข 10 หลักและขึ้นต้นด้วย 0';
       if (m.includes('phone')) return 'เบอร์โทรไม่ถูกต้อง ต้องเป็นตัวเลข 10 หลักและขึ้นต้นด้วย 0';
       if (m.includes('email')) return 'รูปแบบอีเมลไม่ถูกต้อง';
@@ -326,6 +357,7 @@ export function AdminProfileEditor({
   const pid = `pe-${app.id}`;
 
   const dirty = useMemo(() => isFormDirty(form, baseForm), [form, baseForm]);
+  const shirtResize = describeShirtResize(app.shirtSizeLegacy, app.shirtSize);
 
   useEffect(() => {
     firstRef.current?.focus();
@@ -398,6 +430,12 @@ export function AdminProfileEditor({
       ? cleanedOther !== storedOther
       : baseForm.referralOther.trim() !== '';
 
+    // Facebook: sent only when changed ('' clears). The audit log records the field name only.
+    const fbUrl = normalizeFacebookUrl(form.facebookUrl);
+    const fbName = normalizeFacebookName(form.facebookName);
+    const facebookUrl = fbUrl.ok ? fbUrl.value : form.facebookUrl.trim();
+    const facebookName = fbName.ok ? fbName.value : form.facebookName.trim();
+
     const payload: AdminProfilePayload = {
       fullName: cleanSingleLine(form.fullName),
       nickname: cleanSingleLine(form.nickname),
@@ -415,6 +453,9 @@ export function AdminProfileEditor({
       medicalConditions: stripZeroWidth(form.medicalConditions).trim(),
       ...(referralsChanged ? { referralSources: orderedReferrals } : {}),
       ...(shouldSendReferralOther ? { referralOther: hasOther ? cleanedOther : '' } : {}),
+      ...(form.confirmShirtSize ? { confirmShirtSize: true } : {}),
+      ...(facebookUrl !== baseForm.facebookUrl ? { facebookUrl } : {}),
+      ...(facebookName !== baseForm.facebookName ? { facebookName } : {}),
       reason: stripZeroWidth(form.reason).trim() || undefined,
     };
     savingRef.current = true;
@@ -483,7 +524,7 @@ export function AdminProfileEditor({
         )}
       </div>
       <p className="mt-1 max-w-[62ch] text-sm leading-7" style={{ color: INK_3 }}>
-        พี่ค่ายแก้ไขได้ทุกช่อง รวมถึงเบอร์โทรและอีเมล ระบบตรวจสอบข้อมูลเหมือนตอนสมัคร และบันทึกค่าเก่า → ค่าใหม่พร้อมเหตุผลลงประวัติการใช้งาน
+        พี่ค่ายแก้ไขได้ทุกช่อง รวมถึงเบอร์โทรและอีเมล ระบบตรวจสอบข้อมูลเหมือนตอนสมัคร และบันทึกค่าเก่า → ค่าใหม่พร้อมเหตุผลลงประวัติการใช้งาน (ช่อง Facebook บันทึกเฉพาะว่ามีการแก้ไข ไม่บันทึกค่า)
       </p>
 
       <div className="mt-5 grid gap-x-6 gap-y-4 md:grid-cols-2">
@@ -509,6 +550,20 @@ export function AdminProfileEditor({
             <input {...input('email', { type: 'email', inputMode: 'email', autoComplete: 'off' })} />
           </Field>
         </div>
+        <Field id={`${pid}-facebookUrl`} label="ลิงก์โปรไฟล์ Facebook" hint="ไม่บังคับ" error={errors.facebookUrl}>
+          <input
+            {...input('facebookUrl', {
+              inputMode: 'url',
+              autoComplete: 'off',
+              autoCapitalize: 'none',
+              spellCheck: false,
+              placeholder: 'facebook.com/ชื่อผู้ใช้',
+            })}
+          />
+        </Field>
+        <Field id={`${pid}-facebookName`} label="ชื่อใน Facebook" hint="ไม่บังคับ" error={errors.facebookName}>
+          <input {...input('facebookName', { autoComplete: 'off' })} />
+        </Field>
         <div className="md:col-span-2">
           <Field id={`${pid}-parentName`} label="ชื่อ-นามสกุลผู้ปกครอง" hint="ไม่บังคับ" error={errors.parentName}>
             <input {...input('parentName', { autoComplete: 'off', maxLength: PARENT_NAME_MAX })} />
@@ -568,6 +623,31 @@ export function AdminProfileEditor({
             ))}
           </select>
         </Field>
+        {shirtResize && (
+          <div className="md:col-span-2">
+            <p className="text-sm leading-[1.7]" style={{ color: shirtResize.needsFollowUp ? AMBER_TEXT : INK_2 }}>
+              เดิมเลือก <span className="font-mono tabular-nums">{shirtResize.from}</span> ตามตารางเก่า (รอบอก{' '}
+              <span className="font-mono tabular-nums">{shirtResize.fromChest}</span> นิ้ว) ระบบปรับเป็น{' '}
+              <span className="font-mono tabular-nums">{shirtResize.to}</span> (รอบอก{' '}
+              <span className="font-mono tabular-nums">{shirtResize.toChest}</span> นิ้ว)
+              {shirtResize.needsFollowUp ? ' · รอบอกไม่ตรงกับที่เลือกไว้ ต้องโทรยืนยันกับน้อง' : ''}
+            </p>
+            <label className="mt-1 inline-flex min-h-11 cursor-pointer items-center gap-2.5 text-sm" style={{ color: INK }}>
+              <input
+                id={`${pid}-confirmShirtSize`}
+                type="checkbox"
+                checked={form.confirmShirtSize}
+                onChange={(ev) => set('confirmShirtSize', ev.target.checked)}
+                disabled={saving}
+                className="size-4 accent-[var(--color-tech)]"
+              />
+              <span>ยืนยันไซส์กับน้องแล้ว</span>
+            </label>
+            <p className="text-xs leading-[1.7]" style={{ color: INK_3 }}>
+              บันทึกแล้วระบบจะลบไซส์เดิมออก (การเปลี่ยนไซส์ก็ลบให้เช่นกัน) และน้องจะไม่เห็นข้อความแจ้งการปรับไซส์ที่หน้าตรวจสอบสถานะอีก
+            </p>
+          </div>
+        )}
         {form.grade === GRADE_OTHER && (
           <div className="md:col-span-2">
             <Field id={`${pid}-gradeOther`} label="ระบุระดับชั้น" hint={`ไม่เกิน ${GRADE_OTHER_MAX} ตัวอักษร`} error={errors.gradeOther}>

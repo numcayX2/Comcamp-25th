@@ -4,6 +4,7 @@
  */
 import { fetchSharedPublicSettings } from './public-settings-cache.ts';
 import { CAMP_FEE, MAX_CAPACITY, REGISTRATION_CLOSE_AT, REGISTRATION_OPEN_AT } from './camp-facts.ts';
+import { SHIRT_CHART } from './shirt-size.ts';
 
 export interface PublicSettings {
   serverTime: string;
@@ -111,8 +112,8 @@ export function holdsSeat(status: ApplicationStatus): boolean {
   return status === 'PENDING' || status === 'PASSED' || status === 'RESERVE' || status === 'CONFIRMED';
 }
 
-/** Official IDO IDEA shirt sizes (strictly synced with register/model.ts & ErrInvalidShirtSize; backend keeps 'XS' only for legacy DB rows). */
-export type ShirtSize = 'SSS' | 'SS' | 'S' | 'M' | 'L' | 'XL' | '2XL' | '3XL' | '4XL';
+/** Factory chart v2 shirt sizes (2026-12-03, migration 000022; synced with lib/shirt-size.ts & ErrInvalidShirtSize). */
+export type ShirtSize = 'S' | 'M' | 'L' | 'XL' | '2XL' | '3XL' | '4XL';
 
 /**
  * "Where did you hear about the camp" answers, in form order. Mirrors backend referralCodes
@@ -207,6 +208,12 @@ export interface ApplicationPayload {
   referralSources?: ReferralCode[];
   /** Required when `referralSources` includes 'other'; dropped otherwise. */
   referralOther?: string;
+  /**
+   * Optional Facebook profile link and name (lib/facebook-profile rules; '' = none). Staff-only:
+   * returned by /admin endpoints only, never by /status, /applications/public or any email.
+   */
+  facebookUrl?: string;
+  facebookName?: string;
   /** Cloudflare Turnstile response token (single-use). Verified by the server, never stored. */
   turnstileToken?: string;
 }
@@ -265,6 +272,18 @@ export interface ApplicantRecord {
    * responses and on the public code lookup; never on /applications/public.
    */
   paymentExtendedUntil?: string | null;
+  /**
+   * Old-chart size migration 000022 moved this applicant from (`shirtSize` is the new-chart label
+   * with the same chest; see lib/shirt-size describeShirtResize). Absent once staff changed or
+   * confirmed the size. Code lookup and admin only; never on the phone lookup or the public list.
+   */
+  shirtSizeLegacy?: string;
+  /**
+   * Admin responses only: normalized Facebook profile link (https://www.facebook.com/…) and name;
+   * absent when not given. Render the link through facebookHref (lib/facebook-profile).
+   */
+  facebookUrl?: string;
+  facebookName?: string;
   /**
    * Admin only: the staff follow-up record (migration 000025). Absent/null when no one has saved
    * one yet, which reads as PENDING / not answered / empty note. Never part of a public response.
@@ -688,7 +707,8 @@ export async function submitApplication(
     const data = await fetchJson<Application>('/applications', {
       method: 'POST',
       headers: { 'X-Idempotency-Key': idempotencyKey },
-      body: JSON.stringify(payload),
+      // shirtChart: the server refuses a form that showed another size chart (stale tab).
+      body: JSON.stringify({ ...payload, shirtChart: SHIRT_CHART }),
     });
     return { data, source: 'LIVE GO API' };
   } catch (err) {
@@ -862,6 +882,11 @@ export interface AdminProfilePayload {
   /** Replaces the whole list when sent. */
   referralSources?: ReferralCode[];
   referralOther?: string;
+  /** '' clears; left out keeps the stored value. The audit log records the field name only. */
+  facebookUrl?: string;
+  facebookName?: string;
+  /** Staff confirmed the current size with the applicant: clears `shirtSizeLegacy`. */
+  confirmShirtSize?: boolean;
   reason?: string;
 }
 
@@ -1644,6 +1669,9 @@ export interface SponsorInquiryPayload {
   district?: string;
   province?: string;
   postcode?: string;
+  /** Optional on every kind and route (lib/facebook-profile rules). Never in the notification email. */
+  facebookUrl?: string;
+  facebookName?: string;
   turnstileToken: string;
   website?: string;
 }
@@ -1657,25 +1685,35 @@ export async function submitSponsorInquiry(payload: SponsorInquiryPayload): Prom
 }
 
 /**
- * Body of POST /sponsor-inquiries/upload besides the files: `kind` defaults to money server-side,
- * so amount is required. Tax ID + address are required (web mode) only when no form `file` is sent.
+ * Body of POST /sponsor-inquiries/upload besides the files. `kind` defaults to money server-side.
+ * Money needs `amount` and a slip; tax ID + address are required only when no form `file` is sent.
+ * Goods needs neither amount nor slip nor form — it may still carry a `photo`.
  */
-export type SponsorFormUploadPayload = Pick<
+export type SponsorInquiryUploadPayload = Pick<
   SponsorInquiryPayload,
   'name' | 'phone' | 'email' | 'details' | 'turnstileToken' | 'website'
   | 'taxId' | 'addressLine' | 'subdistrict' | 'district' | 'province' | 'postcode'
-> & { amount: string };
+  | 'facebookUrl' | 'facebookName'
+> & { kind: SponsorKind; amount?: string };
+
+export interface SponsorInquiryUploadFiles {
+  /** The optional square profile picture / logo. Sent only with `photoConsent`. */
+  photo: File | null;
+  /** The filled donation form (money, file mode). */
+  form?: File | null;
+  /** The transfer slip (money only). */
+  slip?: File | null;
+}
 
 /**
- * POST /sponsor-inquiries/upload — public multipart for every money inquiry: the transfer `slip`
- * (JPG/PNG/WebP ≤ 1.5 MB, required) plus either the filled donation form (`file`, PDF/JPG/PNG/WebP
- * ≤ 8 MB) or the typed tax ID + address. XHR for upload progress; 2 min timeout so an 8 MB scan
- * still makes it over a slow mobile uplink. No mock fallback.
+ * POST /sponsor-inquiries/upload — public multipart for every inquiry that carries a file: a money
+ * inquiry (slip required, plus either the filled form or the typed tax ID + address) and a goods
+ * inquiry with a profile photo (no slip, no form). XHR for upload progress; 2 min timeout so an
+ * 8 MB scan still makes it over a slow mobile uplink. No mock fallback.
  */
-export async function submitSponsorFormUpload(
-  payload: SponsorFormUploadPayload,
-  file: File | null,
-  slip: File,
+export async function submitSponsorInquiryUpload(
+  payload: SponsorInquiryUploadPayload,
+  files: SponsorInquiryUploadFiles,
   onProgress?: (percent: number) => void,
 ): Promise<void> {
   const form = new FormData();
@@ -1683,12 +1721,14 @@ export async function submitSponsorFormUpload(
   form.append('phone', payload.phone);
   form.append('email', payload.email ?? '');
   form.append('details', payload.details ?? '');
-  form.append('amount', payload.amount);
+  form.append('kind', payload.kind);
+  if (payload.kind === 'money') form.append('amount', payload.amount ?? '');
+  // Kept in both modes (unlike the tax fields, which the attached form already carries).
+  form.append('facebookUrl', payload.facebookUrl ?? '');
+  form.append('facebookName', payload.facebookName ?? '');
   form.append('turnstileToken', payload.turnstileToken);
   form.append('website', payload.website ?? '');
-  if (file) {
-    form.append('file', file, file.name);
-  } else {
+  if (payload.kind === 'money' && !files.form) {
     form.append('taxId', payload.taxId ?? '');
     form.append('addressLine', payload.addressLine ?? '');
     form.append('subdistrict', payload.subdistrict ?? '');
@@ -1696,7 +1736,12 @@ export async function submitSponsorFormUpload(
     form.append('province', payload.province ?? '');
     form.append('postcode', payload.postcode ?? '');
   }
-  form.append('slip', slip, slip.name);
+  if (files.form) form.append('file', files.form, files.form.name);
+  if (files.slip) form.append('slip', files.slip, files.slip.name);
+  if (files.photo) {
+    form.append('photo', files.photo, files.photo.name);
+    form.append('photoConsent', 'true');
+  }
   await xhrUpload<{ ok?: boolean }>(`${API_BASE}/sponsor-inquiries/upload`, form, onProgress, 120000);
 }
 
@@ -1715,10 +1760,17 @@ export interface SponsorInquiry {
   district: string;
   province: string;
   postcode: string;
+  /** Normalized Facebook profile link / name, or '' when not given. */
+  facebookUrl: string;
+  facebookName: string;
   /** The filled donation form the sponsor attached (uploadedAt = createdAt); null when typed. */
   file: SponsorDonationFile | null;
   /** The transfer slip sent with a money inquiry (uploadedAt = createdAt); null for goods and older rows. */
   slip: SponsorDonationFile | null;
+  /** The optional square profile picture / logo (migration 000026); null when none was sent. */
+  photo: SponsorDonationFile | null;
+  /** True only when a photo is attached: the sponsor agreed to its use on the site and social posts. */
+  photoConsent: boolean;
   handled: boolean;
   handledAt: string | null;
   createdAt: string;
@@ -1758,6 +1810,8 @@ export interface SponsorDonation {
   district: string;
   province: string;
   postcode: string;
+  facebookUrl: string;
+  facebookName: string;
   facultySubmitted: boolean;
   facultySubmittedAt: string | null;
   files: Record<SponsorFileKind, SponsorDonationFile | null>;
@@ -1781,6 +1835,9 @@ export interface SponsorDonationInput {
   district: string;
   province: string;
   postcode: string;
+  /** Optional for both kinds ('' = none); PATCH replaces it like every other field. */
+  facebookUrl: string;
+  facebookName: string;
   facultySubmitted: boolean;
   /** Create only: copy this money inquiry's transfer slip into the new donation's `slip` file. */
   fromInquiryId?: number;
@@ -1807,8 +1864,12 @@ function pickInquiry(raw: unknown): SponsorInquiry | null {
     district: str(r.district),
     province: str(r.province),
     postcode: str(r.postcode),
+    facebookUrl: str(r.facebookUrl),
+    facebookName: str(r.facebookName),
     file: pickDonationFile(r.file),
     slip: pickDonationFile(r.slip),
+    photo: pickDonationFile(r.photo),
+    photoConsent: r.photoConsent === true,
     handled: r.handled === true,
     handledAt: strOrNull(r.handledAt),
     createdAt: str(r.createdAt),
@@ -1843,6 +1904,8 @@ function pickDonation(raw: unknown): SponsorDonation | null {
     district: str(r.district),
     province: str(r.province),
     postcode: str(r.postcode),
+    facebookUrl: str(r.facebookUrl),
+    facebookName: str(r.facebookName),
     facultySubmitted: r.facultySubmitted === true,
     facultySubmittedAt: strOrNull(r.facultySubmittedAt),
     files: { signed: pickDonationFile(files.signed), slip: pickDonationFile(files.slip) },
@@ -1888,7 +1951,12 @@ export function fetchSponsorInquirySlip(token: string, id: number): Promise<stri
   return fetchInquiryBlob(token, id, 'slip');
 }
 
-async function fetchInquiryBlob(token: string, id: number, part: 'file' | 'slip'): Promise<string> {
+/** GET the profile picture a sponsor attached as a blob: URL (admin-only, no-store). Revoke it when done. */
+export function fetchSponsorInquiryPhoto(token: string, id: number): Promise<string> {
+  return fetchInquiryBlob(token, id, 'photo');
+}
+
+async function fetchInquiryBlob(token: string, id: number, part: 'file' | 'slip' | 'photo'): Promise<string> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 30000);
   try {

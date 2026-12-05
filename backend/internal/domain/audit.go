@@ -75,6 +75,8 @@ const (
 	AuditSponsorInquiryDelete    AuditAction = "sponsor.inquiry.delete"
 	AuditSponsorInquiryFileView  AuditAction = "sponsor.inquiry.file.view"
 	AuditSponsorInquirySlipView  AuditAction = "sponsor.inquiry.slip.view"
+	// AuditSponsorInquiryPhotoView: staff opened the optional profile picture (migration 000026).
+	AuditSponsorInquiryPhotoView AuditAction = "sponsor.inquiry.photo.view"
 	AuditSponsorNotifyUpdate     AuditAction = "sponsor.notify.update"
 	AuditSponsorDonationCreate   AuditAction = "sponsor.donation.create"
 	AuditSponsorDonationUpdate   AuditAction = "sponsor.donation.update"

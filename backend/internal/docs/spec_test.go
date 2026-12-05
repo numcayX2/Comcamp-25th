@@ -37,6 +37,8 @@ func TestOpenAPISpec(t *testing.T) {
 		"/admin/sponsor-inquiries":                   "get",
 		"/admin/sponsor-inquiries/{id}":              "patch",
 		"/admin/sponsor-inquiries/{id}/file":         "get",
+		"/admin/sponsor-inquiries/{id}/slip":         "get",
+		"/admin/sponsor-inquiries/{id}/photo":        "get",
 		"/admin/sponsor-notify-emails":               "put",
 		"/admin/sponsor-donations":                   "post",
 		"/admin/sponsor-donations/{id}":              "delete",

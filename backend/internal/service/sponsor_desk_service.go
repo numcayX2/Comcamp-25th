@@ -29,7 +29,10 @@ import (
 const (
 	MaxSponsorDocBytes          = 8 << 20    // 8 MB per signed form / slip scan
 	MaxSponsorSlipBytes         = 1536 << 10 // 1.5 MB per public inquiry transfer slip (compressed in the browser)
+	MaxSponsorPhotoBytes        = 1536 << 10 // 1.5 MB per optional profile picture (cropped to a square in the browser)
 	MaxSponsorDocDimension      = 10000
+	MaxSponsorPhotoSide         = 2048 // a profile picture is square, 200-2048 px per side (migration 000026)
+	MinSponsorPhotoSide         = 200
 	MaxSponsorNotifyEmails      = 10
 	maxInquiryNameRunes         = 120
 	maxInquiryDetailsRunes      = 500
@@ -40,6 +43,7 @@ const (
 	sponsorDocsSubdir           = "sponsor-docs"
 	sponsorInquiryFilePrefix    = "inquiry"
 	sponsorInquirySlipPrefix    = "inquiry-slip"
+	sponsorInquiryPhotoPrefix   = "inquiry-photo"
 	sponsorDonationAmountMaxTHB = 10_000_000
 )
 
@@ -47,10 +51,13 @@ var (
 	ErrSponsorRecordNotFound = errors.New("not found")
 	ErrSponsorDocTooLarge    = errors.New("file must not exceed 8 MB")
 	ErrSponsorSlipTooLarge   = errors.New("slip must not exceed 1.5 MB")
+	ErrSponsorPhotoTooLarge  = errors.New("photo must not exceed 1.5 MB")
 	ErrSponsorDocDimensions  = fmt.Errorf("image must be between 1×1 and %d×%d pixels", MaxSponsorDocDimension, MaxSponsorDocDimension)
 	errSponsorDocType        = newValidationError("invalid file type: only PDF, JPG, PNG and WebP files are allowed")
 	errSponsorSlipType       = newValidationError("invalid slip type: only JPG, PNG and WebP images are allowed")
+	errSponsorPhotoType      = newValidationError("invalid photo type: only JPG, PNG and WebP images are allowed")
 	errSponsorSlipRequired   = newValidationError("slip is required for money donations")
+	errSponsorPhotoNotSquare = newValidationError(fmt.Sprintf("photo must be square (width and height differ by at most 1 px) with a side of %d-%d px", MinSponsorPhotoSide, MaxSponsorPhotoSide))
 )
 
 // sponsorDocTypes maps sniffed MIME types to stored extensions. SVG, HTML and GIF are excluded.
@@ -66,8 +73,12 @@ var sponsorAmountRe = regexp.MustCompile(`^[0-9]{1,8}(\.[0-9]{1,2})?$`)
 // SponsorInquiryRequest is the body of POST /api/sponsor-inquiries. Website is a honeypot.
 // Amount (baht, > 0, ≤ 2 decimals, ≤ 10,000,000) is required for money inquiries in both routes
 // and rejected for goods. Money inquiries need a transfer slip, so the JSON route accepts goods
-// only. POST /api/sponsor-inquiries/upload (money) requires taxId and the five address fields when
-// no filled form is attached (web mode) and ignores them when one is (the form carries them).
+// only. POST /api/sponsor-inquiries/upload accepts money (slip required) and goods (no form, no
+// slip); it requires taxId and the five address fields for money when no filled form is attached
+// (web mode) and ignores them when one is (the form carries them).
+// FacebookURL / FacebookName (optional, facebook.go) are accepted for every kind and mode.
+// PhotoConsent must be "true" when the upload route carries a photo part (migration 000026); it is
+// ignored and stored false otherwise.
 type SponsorInquiryRequest struct {
 	Name           string `json:"name"`
 	Phone          string `json:"phone"`
@@ -81,37 +92,47 @@ type SponsorInquiryRequest struct {
 	District       string `json:"district"`
 	Province       string `json:"province"`
 	Postcode       string `json:"postcode"`
+	FacebookURL    string `json:"facebookUrl"`
+	FacebookName   string `json:"facebookName"`
+	PhotoConsent   string `json:"photoConsent"`
 	TurnstileToken string `json:"turnstileToken"`
 	Website        string `json:"website"`
 }
 
 // SponsorInquiryEntry is one inquiry in the admin API. File is the attached donation form's
 // metadata (uploadedAt = createdAt), never its path; nil when the sponsor typed the form instead.
-// Slip is the attached transfer slip's metadata in the same shape (nil = none).
+// Slip is the attached transfer slip's metadata in the same shape (nil = none). Photo is the
+// optional profile picture / logo metadata in the same shape (nil = none) and PhotoConsent says
+// the sponsor allowed its use.
 type SponsorInquiryEntry struct {
-	ID          int64                     `json:"id"`
-	Name        string                    `json:"name"`
-	Phone       string                    `json:"phone"`
-	Email       string                    `json:"email"`
-	Kind        string                    `json:"kind"`
-	Details     string                    `json:"details"`
-	Amount      *string                   `json:"amount"`
-	TaxID       string                    `json:"taxId"`
-	AddressLine string                    `json:"addressLine"`
-	Subdistrict string                    `json:"subdistrict"`
-	District    string                    `json:"district"`
-	Province    string                    `json:"province"`
-	Postcode    string                    `json:"postcode"`
-	File        *SponsorDonationFileEntry `json:"file"`
-	Slip        *SponsorDonationFileEntry `json:"slip"`
-	Handled     bool                      `json:"handled"`
-	HandledAt   *time.Time                `json:"handledAt"`
-	CreatedAt   time.Time                 `json:"createdAt"`
+	ID           int64                     `json:"id"`
+	Name         string                    `json:"name"`
+	Phone        string                    `json:"phone"`
+	Email        string                    `json:"email"`
+	Kind         string                    `json:"kind"`
+	Details      string                    `json:"details"`
+	Amount       *string                   `json:"amount"`
+	TaxID        string                    `json:"taxId"`
+	AddressLine  string                    `json:"addressLine"`
+	Subdistrict  string                    `json:"subdistrict"`
+	District     string                    `json:"district"`
+	Province     string                    `json:"province"`
+	Postcode     string                    `json:"postcode"`
+	FacebookURL  string                    `json:"facebookUrl"`
+	FacebookName string                    `json:"facebookName"`
+	File         *SponsorDonationFileEntry `json:"file"`
+	Slip         *SponsorDonationFileEntry `json:"slip"`
+	Photo        *SponsorDonationFileEntry `json:"photo"`
+	PhotoConsent bool                      `json:"photoConsent"`
+	Handled      bool                      `json:"handled"`
+	HandledAt    *time.Time                `json:"handledAt"`
+	CreatedAt    time.Time                 `json:"createdAt"`
 }
 
 // SponsorInquiryEmailData is one staff notification about a new inquiry (one per recipient).
-// FileMIME is the attached form's type ("" = no file); HasSlip reports an attached transfer slip.
-// Neither file is ever emailed.
+// FileMIME is the attached form's type ("" = no file); HasSlip reports an attached transfer slip
+// and HasPhoto an attached profile picture. No file is ever emailed, nor the tax ID, address,
+// Facebook profile or photo path (staff read those in /admin).
 type SponsorInquiryEmailData struct {
 	InquiryID int64
 	To        string
@@ -123,6 +144,7 @@ type SponsorInquiryEmailData struct {
 	Amount    *string // canonical baht amount (money inquiries), nil otherwise
 	FileMIME  string
 	HasSlip   bool
+	HasPhoto  bool
 	CreatedAt time.Time
 }
 
@@ -163,12 +185,14 @@ func (s *SponsorInquiryService) WithNotifier(n SponsorInquiryNotifier) *SponsorI
 	return s
 }
 
-// SponsorInquiryUpload carries the files of POST /api/sponsor-inquiries/upload (a money inquiry).
-// File is the optional filled donation form (nil = web mode: tax ID and address typed); Slip is
-// the required transfer slip.
+// SponsorInquiryUpload carries the files of POST /api/sponsor-inquiries/upload. File is the
+// optional filled donation form (nil = web mode: tax ID and address typed); Slip is the transfer
+// slip, required for a money inquiry and forbidden for goods; Photo is the optional square profile
+// picture / logo, allowed for both kinds (nil = none).
 type SponsorInquiryUpload struct {
-	File []byte
-	Slip []byte
+	File  []byte
+	Slip  []byte
+	Photo []byte
 }
 
 // sponsorInquiryDoc is a validated file ready to be written under docsDir.
@@ -179,17 +203,20 @@ type sponsorInquiryDoc struct {
 
 // Submit validates and stores a public inquiry, then notifies staff after commit. upload is nil
 // from the JSON route, which accepts goods only (money needs a transfer slip). From the upload
-// route the inquiry is money; the slip is required and the filled form optional (without it the
-// tax ID and address are required like a typed inquiry, with it they are ignored). Both files are
-// validated (magic bytes, header-only dimensions, EXIF stripped) before Turnstile, written
-// exclusively with fsync before the DB insert and removed again when the insert fails. A filled
-// honeypot answers success without storing or sending anything. The client IP comes from ctx
-// (WithRemoteIP).
+// route a money inquiry needs the transfer slip and may carry the optional filled form (without it
+// the tax ID and address are required like a typed inquiry, with it they are ignored), while a
+// goods inquiry must carry no form and no slip. Either kind may attach one square profile picture
+// (migration 000026), which needs photoConsent = "true"; without a picture consent is ignored and
+// stored false. Files are validated (magic bytes, header-only dimensions, EXIF stripped) before
+// Turnstile, written exclusively with fsync before the DB insert and removed again when the insert
+// fails. A filled honeypot answers success without storing or sending anything. The client IP
+// comes from ctx (WithRemoteIP).
 func (s *SponsorInquiryService) Submit(ctx context.Context, req SponsorInquiryRequest, upload *SponsorInquiryUpload) error {
 	if strings.TrimSpace(req.Website) != "" {
 		return nil
 	}
 	withFile := upload != nil && upload.File != nil
+	withPhoto := upload != nil && upload.Photo != nil
 	if upload == nil {
 		if kind, err := sponsorKind(req.Kind); err == nil && kind == domain.SponsorKindMoney {
 			return errSponsorSlipRequired
@@ -207,23 +234,40 @@ func (s *SponsorInquiryService) Submit(ctx context.Context, req SponsorInquiryRe
 	if err != nil {
 		return err
 	}
-	var form, slip *sponsorInquiryDoc
+	if withPhoto {
+		// Consent is mandatory with a picture: it is the sponsor's permission to use it on the
+		// website and social pages. A consent tick without a picture is ignored (stored false).
+		if !strings.EqualFold(strings.TrimSpace(req.PhotoConsent), "true") {
+			return newValidationError("photoConsent is required when a photo is attached")
+		}
+		inq.PhotoConsent = true
+	}
+	var form, slip, photo *sponsorInquiryDoc
 	if upload != nil {
-		if inq.Kind != domain.SponsorKindMoney {
-			// The faculty form and the transfer slip are for cash donations: goods cannot be claimed
-			// as a tax deduction and are never transferred. A bare upload (no kind) is money.
-			return newValidationError("uploads are for cash donations only")
-		}
-		if upload.Slip == nil {
-			return errSponsorSlipRequired
-		}
-		if withFile {
-			if form, err = prepareInquiryDoc(upload.File); err != nil {
+		switch inq.Kind {
+		case domain.SponsorKindMoney:
+			if upload.Slip == nil {
+				return errSponsorSlipRequired
+			}
+			if withFile {
+				if form, err = prepareInquiryDoc(upload.File); err != nil {
+					return err
+				}
+			}
+			if slip, err = prepareInquirySlip(upload.Slip); err != nil {
 				return err
 			}
+		case domain.SponsorKindGoods:
+			// The faculty form and the transfer slip are for cash donations: goods cannot be claimed
+			// as a tax deduction and are never transferred. A goods inquiry may only carry a photo.
+			if upload.File != nil || upload.Slip != nil {
+				return newValidationError("goods inquiries must not include a form or a transfer slip")
+			}
 		}
-		if slip, err = prepareInquirySlip(upload.Slip); err != nil {
-			return err
+		if withPhoto {
+			if photo, err = prepareInquiryPhoto(upload.Photo); err != nil {
+				return err
+			}
 		}
 	}
 	// Validation runs first so a typo or a wrong file does not burn the single-use Turnstile token.
@@ -259,6 +303,17 @@ func (s *SponsorInquiryService) Submit(ctx context.Context, req SponsorInquiryRe
 		inq.Slip = stored
 		details["slipMime"] = stored.MIME
 		details["slipSize"] = stored.SizeBytes
+	}
+	if photo != nil {
+		stored, dest, err := s.writeInquiryDoc(sponsorInquiryPhotoPrefix, photo)
+		if err != nil {
+			cleanup()
+			return fmt.Errorf("save sponsor inquiry photo: %w", err)
+		}
+		written = append(written, dest)
+		inq.Photo = stored
+		// Audit carries that a picture exists, never its type, size or path.
+		details["hasPhoto"] = true
 	}
 	audit := &domain.AuditEntry{
 		Action:     domain.AuditSponsorInquiryCreate,
@@ -310,6 +365,50 @@ func prepareInquirySlip(data []byte) (*sponsorInquiryDoc, error) {
 	return doc, err
 }
 
+// prepareInquiryPhoto is prepareSponsorDoc for the optional profile picture: images only (no
+// PDF), ≤ 1.5 MB, and square within 1 px with a side of 200-2048 px. The dimension rule lives in
+// Go (the DB only checks the file columns), and it runs on the header, so a huge picture is never
+// decoded.
+func prepareInquiryPhoto(data []byte) (*sponsorInquiryDoc, error) {
+	if len(data) == 0 {
+		return nil, newValidationError("photo is empty")
+	}
+	if len(data) > MaxSponsorPhotoBytes {
+		return nil, ErrSponsorPhotoTooLarge
+	}
+	doc, err := prepareInquiryDoc(data)
+	if errors.Is(err, errSponsorDocType) || (err == nil && doc.mime == "application/pdf") {
+		return nil, errSponsorPhotoType
+	}
+	if err != nil {
+		return nil, err
+	}
+	w, h, dimErr := slipDimensions(doc.data, doc.mime)
+	if dimErr != nil {
+		return nil, errSponsorPhotoType
+	}
+	if !validSponsorPhotoDimensions(w, h) {
+		return nil, errSponsorPhotoNotSquare
+	}
+	return doc, nil
+}
+
+// validSponsorPhotoDimensions reports whether a header is square within 1 px (rounding) and its
+// side is within MinSponsorPhotoSide..MaxSponsorPhotoSide.
+func validSponsorPhotoDimensions(width, height int) bool {
+	if width <= 0 || height <= 0 || width > MaxSponsorPhotoSide || height > MaxSponsorPhotoSide {
+		return false
+	}
+	side := max(width, height)
+	if side < MinSponsorPhotoSide {
+		return false
+	}
+	if width > height {
+		return width-height <= 1
+	}
+	return height-width <= 1
+}
+
 func (s *SponsorInquiryService) notify(ctx context.Context, inq *domain.SponsorInquiry) {
 	if s.notifier == nil {
 		return
@@ -327,6 +426,7 @@ func (s *SponsorInquiryService) notify(ctx context.Context, inq *domain.SponsorI
 		s.notifier.EnqueueSponsorInquiry(SponsorInquiryEmailData{
 			InquiryID: inq.ID, To: to, Name: inq.Name, Phone: inq.Phone, Email: inq.Email,
 			Kind: inq.Kind, Details: inq.Details, Amount: inq.Amount, FileMIME: fileMIME, HasSlip: inq.Slip != nil,
+			HasPhoto: inq.Photo != nil,
 			CreatedAt: inq.CreatedAt,
 		})
 	}
@@ -356,7 +456,8 @@ func (s *SponsorInquiryService) SetHandled(ctx context.Context, id int64, handle
 	return &e, nil
 }
 
-// Delete removes the inquiry and audit row atomically, then its attached form and slip after commit.
+// Delete removes the inquiry and audit row atomically, then its attached form, slip and photo
+// after commit.
 func (s *SponsorInquiryService) Delete(ctx context.Context, id int64, adminID int64, ip string) error {
 	if id <= 0 {
 		return ErrSponsorRecordNotFound
@@ -365,7 +466,7 @@ func (s *SponsorInquiryService) Delete(ctx context.Context, id int64, adminID in
 	if err != nil {
 		return sponsorRecordNotFoundOr(err)
 	}
-	for _, f := range []*domain.SponsorInquiryFile{inq.File, inq.Slip} {
+	for _, f := range []*domain.SponsorInquiryFile{inq.File, inq.Slip, inq.Photo} {
 		if f != nil {
 			removeSponsorDoc(s.docsDir, f.Path)
 		}
@@ -382,6 +483,38 @@ func (s *SponsorInquiryService) OpenFile(ctx context.Context, id int64, adminID 
 // OpenSlip is OpenFile for the attached transfer slip (audit sponsor.inquiry.slip.view).
 func (s *SponsorInquiryService) OpenSlip(ctx context.Context, id int64, adminID int64, ip string) (*SponsorDocFile, error) {
 	return s.open(ctx, id, true, adminID, ip)
+}
+
+// OpenPhoto is OpenFile for the optional profile picture (audit sponsor.inquiry.photo.view).
+func (s *SponsorInquiryService) OpenPhoto(ctx context.Context, id int64, adminID int64, ip string) (*SponsorDocFile, error) {
+	if id <= 0 {
+		return nil, ErrSponsorRecordNotFound
+	}
+	inq, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return nil, sponsorRecordNotFoundOr(err)
+	}
+	f := inq.Photo
+	if f == nil {
+		return nil, ErrSponsorRecordNotFound
+	}
+	ext, ok := sponsorDocTypes[f.MIME]
+	if !ok {
+		return nil, ErrSponsorRecordNotFound
+	}
+	full, ok := resolveSponsorDoc(s.docsDir, f.Path)
+	if !ok {
+		log.Printf("sponsor docs: unusable path for inquiry %d (photo)", id)
+		return nil, ErrSponsorRecordNotFound
+	}
+	if s.audit != nil {
+		_ = s.audit.Log(ctx, sponsorAudit(domain.AuditSponsorInquiryPhotoView, domain.AuditTargetSponsorInquiry, id, adminID, ip, nil))
+	}
+	return &SponsorDocFile{
+		Path:        full,
+		ContentType: f.MIME,
+		FileName:    fmt.Sprintf("sponsor-inquiry-photo-%d.%s", id, ext),
+	}, nil
 }
 
 func (s *SponsorInquiryService) open(ctx context.Context, id int64, slip bool, adminID int64, ip string) (*SponsorDocFile, error) {
@@ -502,11 +635,29 @@ func validateSponsorInquiry(req SponsorInquiryRequest, withFile bool) (*domain.S
 			return nil, err
 		}
 	}
+	fbURL, fbName, err := sponsorFacebook(req.FacebookURL, req.FacebookName)
+	if err != nil {
+		return nil, err
+	}
 	return &domain.SponsorInquiry{
 		Name: name, Phone: phone, Email: email, Kind: kind, Details: details, Amount: amount,
 		TaxID: tax.taxID, AddressLine: tax.addressLine, Subdistrict: tax.subdistrict,
 		District: tax.district, Province: tax.province, Postcode: tax.postcode,
+		FacebookURL: fbURL, FacebookName: fbName,
 	}, nil
+}
+
+// sponsorFacebook normalizes the optional Facebook profile of an inquiry or donation.
+func sponsorFacebook(rawURL, rawName string) (string, string, error) {
+	fbURL, err := normalizeFacebookURL(rawURL)
+	if err != nil {
+		return "", "", err
+	}
+	fbName, err := normalizeFacebookName(rawName)
+	if err != nil {
+		return "", "", err
+	}
+	return fbURL, fbName, nil
 }
 
 type sponsorTaxAddress struct {
@@ -591,6 +742,7 @@ func toInquiryEntry(i *domain.SponsorInquiry) SponsorInquiryEntry {
 		ID: i.ID, Name: i.Name, Phone: i.Phone, Email: i.Email, Kind: i.Kind, Details: i.Details, Amount: canonicalAmount(i.Amount),
 		TaxID: i.TaxID, AddressLine: i.AddressLine, Subdistrict: i.Subdistrict,
 		District: i.District, Province: i.Province, Postcode: i.Postcode,
+		FacebookURL: i.FacebookURL, FacebookName: i.FacebookName,
 		Handled: i.HandledAt != nil, HandledAt: i.HandledAt, CreatedAt: i.CreatedAt,
 	}
 	if i.File != nil {
@@ -599,6 +751,10 @@ func toInquiryEntry(i *domain.SponsorInquiry) SponsorInquiryEntry {
 	if i.Slip != nil {
 		e.Slip = &SponsorDonationFileEntry{MIME: i.Slip.MIME, Size: i.Slip.SizeBytes, UploadedAt: i.CreatedAt}
 	}
+	if i.Photo != nil {
+		e.Photo = &SponsorDonationFileEntry{MIME: i.Photo.MIME, Size: i.Photo.SizeBytes, UploadedAt: i.CreatedAt}
+	}
+	e.PhotoConsent = i.PhotoConsent
 	return e
 }
 
@@ -620,6 +776,8 @@ type SponsorDonationInput struct {
 	District         string  `json:"district"`
 	Province         string  `json:"province"`
 	Postcode         string  `json:"postcode"`
+	FacebookURL      string  `json:"facebookUrl"`
+	FacebookName     string  `json:"facebookName"`
 	FacultySubmitted bool    `json:"facultySubmitted"`
 	FromInquiryID    *int64  `json:"fromInquiryId"`
 }
@@ -653,6 +811,8 @@ type SponsorDonationEntry struct {
 	District           string               `json:"district"`
 	Province           string               `json:"province"`
 	Postcode           string               `json:"postcode"`
+	FacebookURL        string               `json:"facebookUrl"`
+	FacebookName       string               `json:"facebookName"`
 	FacultySubmitted   bool                 `json:"facultySubmitted"`
 	FacultySubmittedAt *time.Time           `json:"facultySubmittedAt"`
 	Files              SponsorDonationFiles `json:"files"`
@@ -1011,6 +1171,9 @@ func validateDonationInput(in SponsorDonationInput) (domain.SponsorDonationField
 	f.District = tax.district
 	f.Province = tax.province
 	f.Postcode = tax.postcode
+	if f.FacebookURL, f.FacebookName, err = sponsorFacebook(in.FacebookURL, in.FacebookName); err != nil {
+		return f, err
+	}
 	f.FacultySubmitted = in.FacultySubmitted
 	return f, nil
 }
@@ -1106,6 +1269,7 @@ func toDonationEntry(d *domain.SponsorDonation) SponsorDonationEntry {
 		Note:  d.Note,
 		TaxID: d.TaxID, AddressLine: d.AddressLine, Subdistrict: d.Subdistrict,
 		District: d.District, Province: d.Province, Postcode: d.Postcode,
+		FacebookURL: d.FacebookURL, FacebookName: d.FacebookName,
 		FacultySubmitted: d.FacultySubmittedAt != nil, FacultySubmittedAt: d.FacultySubmittedAt,
 		Files:     SponsorDonationFiles{Signed: toDonationFileEntry(d.Signed), Slip: toDonationFileEntry(d.Slip)},
 		CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,

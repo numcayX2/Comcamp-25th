@@ -516,7 +516,22 @@ func TestApplicantService_ParentContactFields(t *testing.T) {
 
 func TestApplicantService_OfficialShirtSizes(t *testing.T) {
 	svc, _, _ := setupTestServices()
-	sizes := []string{"SSS", "SS", "S", "M", "L", "XL", "2XL", "3XL", "4XL"}
+	// Factory chart v2 (migration 000022): S–4XL only.
+	sizes := []string{"S", "M", "L", "XL", "2XL", "3XL", "4XL"}
+	for i, sz := range []string{"SSS", "SS", "XS"} {
+		_, err := svc.Submit(context.Background(), service.ApplicationCreateRequest{
+			FullName:  "สมชาย ทดสอบ",
+			Nickname:  "ชาย",
+			Phone:     "08300000" + string(rune('1'+i)) + "0",
+			Email:     "old" + sz + "@test.com",
+			School:    "โรงเรียนแม่โจ้วิทยาคม",
+			Grade:     "ม.5",
+			ShirtSize: sz,
+		})
+		if !errors.Is(err, service.ErrInvalidShirtSize) {
+			t.Fatalf("old-chart size %q must be refused with ErrInvalidShirtSize, got %v", sz, err)
+		}
+	}
 	for i, sz := range sizes {
 		res, err := svc.Submit(context.Background(), service.ApplicationCreateRequest{
 			FullName:  "สมชาย ทดสอบ",

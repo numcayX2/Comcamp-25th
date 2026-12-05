@@ -33,7 +33,7 @@ export function SizeChips({
   }
 
   // Scope all GSAP tweens (thumb + tactile press) to this grid for clean unmount revert, and keep
-  // the pill snapped to its chip across reflows (3 <-> 5 columns at 360px, font load, rotation).
+  // the pill snapped to its chip across reflows (4 <-> 7 columns at 560px, font load, rotation).
   useLayoutEffect(() => {
     const root = box.current;
     const el = thumb.current;

@@ -114,6 +114,7 @@
                 "school": "โรงเรียนแม่โจ้วิทยาคม",
                 "grade": "ม.5",
                 "shirtSize": "L",
+                "shirtChart": 2,
                 "motivation": "อยากเรียนรู้การเขียนโปรแกรม IoT และต่อวงจรฮาร์ดแวร์จริง"
               }
             }
@@ -624,7 +625,7 @@
       "patch": {
         "tags": ["Admin Management"],
         "summary": "Admin Edit Application Profile",
-        "description": "พี่ค่ายแก้ไขข้อมูลใบสมัครได้ทุกฟิลด์ รวมถึง fullName, phone, email (ทุกสถานะ) ส่งเฉพาะฟิลด์ที่ต้องการแก้ได้ ฟิลด์ที่ไม่ส่งจะคงค่าเดิม (ฟิลด์ที่ไม่รู้จักจากหน้าเว็บรุ่นเก่าถูกละทิ้ง) ระบบตรวจสอบข้อมูลทั้งหมดเหมือนตอนสมัคร (เบอร์ 10 หลัก, อีเมล, ไซส์ SSS–4XL, ความยาว) เบอร์/อีเมลซ้ำกับผู้สมัครอื่นที่ยังไม่ถูกลบตอบ 409 DUPLICATE_APPLICATION ส่งค่าเดิมของตัวเองได้ บันทึก audit_logs (application.profile.update) พร้อมค่าเก่า → ค่าใหม่และ reason ใน transaction เดียวกัน สิทธิ์: admin",
+        "description": "พี่ค่ายแก้ไขข้อมูลใบสมัครได้ทุกฟิลด์ รวมถึง fullName, phone, email (ทุกสถานะ) ส่งเฉพาะฟิลด์ที่ต้องการแก้ได้ ฟิลด์ที่ไม่ส่งจะคงค่าเดิม (ฟิลด์ที่ไม่รู้จักจากหน้าเว็บรุ่นเก่าถูกละทิ้ง) ระบบตรวจสอบข้อมูลทั้งหมดเหมือนตอนสมัคร (เบอร์ 10 หลัก, อีเมล, ไซส์ S–4XL, ความยาว) เบอร์/อีเมลซ้ำกับผู้สมัครอื่นที่ยังไม่ถูกลบตอบ 409 DUPLICATE_APPLICATION ส่งค่าเดิมของตัวเองได้ บันทึก audit_logs (application.profile.update) พร้อมค่าเก่า → ค่าใหม่และ reason ใน transaction เดียวกัน สิทธิ์: admin",
         "security": [{ "BearerAuth": [] }],
         "parameters": [
           {
@@ -1257,7 +1258,7 @@
       "post": {
         "tags": ["Sponsors"],
         "summary": "Submit Sponsor Inquiry",
-        "description": "ฟอร์มแจ้งความประสงค์สนับสนุนจากหน้า /sponsor บันทึกคำขอและส่งอีเมลแจ้งทีมงานตามรายชื่อใน /admin (สูงสุด 30 ฉบับต่อชั่วโมงทั้งระบบ) ตรวจข้อมูลก่อน Turnstile เมื่อเปิดใช้ rate limit 5 ครั้งต่อ 10 นาทีต่อ IP ช่อง website เป็น honeypot: ถ้ามีค่าจะตอบ 201 แต่ไม่บันทึกและไม่ส่งอีเมล route JSON นี้รับเฉพาะ kind = goods: การบริจาคเงินต้องแนบสลิปโอนเงินจึงต้องส่งผ่าน POST /sponsor-inquiries/upload (kind = money ที่นี่ → 400 VALIDATION_ERROR \"slip is required for money donations\") กติกาของ amount (มากกว่า 0 ทศนิยมไม่เกิน 2 ตำแหน่ง ไม่เกิน 10,000,000 รับเลขไทยและจุลภาค) taxId (13 หลัก checksum ถูกต้อง) และที่อยู่ 5 ช่อง (addressLine, subdistrict, district, province, postcode) ของเงินตรวจที่ route upload เมื่อ kind = goods หากส่งช่องเหล่านี้ (รวม amount) ไม่ว่างจะตอบ 400 VALIDATION_ERROR อีเมลแจ้งเตือนแสดงจำนวนเงินแต่ไม่ส่ง taxId/ที่อยู่ และไม่บันทึกค่าเหล่านี้ (รวม amount) ลง audit_logs",
+        "description": "ฟอร์มแจ้งความประสงค์สนับสนุนจากหน้า /sponsor บันทึกคำขอและส่งอีเมลแจ้งทีมงานตามรายชื่อใน /admin (สูงสุด 30 ฉบับต่อชั่วโมงทั้งระบบ) ตรวจข้อมูลก่อน Turnstile เมื่อเปิดใช้ rate limit 5 ครั้งต่อ 10 นาทีต่อ IP ช่อง website เป็น honeypot: ถ้ามีค่าจะตอบ 201 แต่ไม่บันทึกและไม่ส่งอีเมล route JSON นี้รับเฉพาะ kind = goods ที่ไม่มีรูป: การบริจาคเงินต้องแนบสลิปโอนเงินจึงต้องส่งผ่าน POST /sponsor-inquiries/upload และการแนบรูปโปรไฟล์ (photo) ก็ต้องส่งผ่าน /upload เช่นกัน (kind = money ที่นี่ → 400 VALIDATION_ERROR \"slip is required for money donations\") กติกาของ amount (มากกว่า 0 ทศนิยมไม่เกิน 2 ตำแหน่ง ไม่เกิน 10,000,000 รับเลขไทยและจุลภาค) taxId (13 หลัก checksum ถูกต้อง) และที่อยู่ 5 ช่อง (addressLine, subdistrict, district, province, postcode) ของเงินตรวจที่ route upload เมื่อ kind = goods หากส่งช่องเหล่านี้ (รวม amount) ไม่ว่างจะตอบ 400 VALIDATION_ERROR อีเมลแจ้งเตือนแสดงจำนวนเงินแต่ไม่ส่ง taxId/ที่อยู่ และไม่บันทึกค่าเหล่านี้ (รวม amount) ลง audit_logs รูปโปรไฟล์และ consent ไม่เคยมาที่ route นี้",
         "requestBody": {
           "required": true,
           "content": {
@@ -1302,32 +1303,36 @@
     "/sponsor-inquiries/upload": {
       "post": {
         "tags": ["Sponsors"],
-        "summary": "Submit Money Sponsor Inquiry With Transfer Slip",
-        "description": "คำขอสนับสนุนแบบเงิน (โอนเข้าบัญชีคณะก่อน แล้วส่งฟอร์มพร้อมสลิป) เป็น multipart/form-data มีช่องข้อความ (name, phone, email, kind, details, amount, taxId, addressLine, subdistrict, district, province, postcode, turnstileToken, website) ต้องมี slip (สลิปโอนเงิน 1 ไฟล์ ไม่เกิน 1.5 MB รับเฉพาะ JPEG, PNG, WebP ตรวจจาก magic bytes ขนาด 1×1 ถึง 10000×10000 ลบ EXIF ของ JPEG ไม่รับ PDF) และแนบ file ได้ (แบบฟอร์มบริจาคที่กรอกแล้ว 1 ไฟล์ ไม่เกิน 8 MB รับ PDF, JPEG, PNG, WebP กติกาเดียวกัน) kind ว่าง = money จึงบังคับ amount (กติกาเดียวกับ POST /sponsor-inquiries) kind = goods → 400 มี file = แนบแบบฟอร์ม ไม่บังคับและละเว้น taxId/ที่อยู่ (ในแบบฟอร์มมีอยู่แล้ว) ไม่มี file = กรอกบนเว็บ บังคับและตรวจ taxId กับที่อยู่ 5 ช่องเหมือน POST /sponsor-inquiries ขนาดคำขอรวมไม่เกิน 8 MB + 1.5 MB + 64 KB ตรวจข้อมูลและไฟล์ทั้งหมดก่อน Turnstile แล้วเขียนไฟล์ (inquiry-<uuid> และ inquiry-slip-<uuid>) ก่อนบันทึกแถว (ลบไฟล์เมื่อบันทึกไม่สำเร็จ) audit บันทึกเพียง kind และ mime/size ของแต่ละไฟล์ ไฟล์ไม่เปิดสาธารณะ พี่ค่ายเปิดดูได้ที่ GET /admin/sponsor-inquiries/{id}/file และ /slip เท่านั้น อีเมลแจ้งทีมงานบอกเพียงว่ามีไฟล์/สลิปแนบ (พร้อมจำนวนเงิน) ใช้ rate limit ถังเดียวกับ POST /sponsor-inquiries (5 ครั้งต่อ 10 นาทีต่อ IP) honeypot website มีค่า = ตอบ 201 แต่ไม่บันทึกทั้งแถวและไฟล์",
+        "summary": "Submit Sponsor Inquiry With Transfer Slip or Profile Photo",
+        "description": "คำขอสนับสนุนเป็น multipart/form-data มีช่องข้อความ (name, phone, email, kind, details, amount, taxId, addressLine, subdistrict, district, province, postcode, facebookUrl, facebookName, photoConsent, turnstileToken, website) รับทั้งเงินและสิ่งของ: kind ว่าง = money จึงบังคับ amount (กติกาเดียวกับ POST /sponsor-inquiries) และต้องมี slip (สลิปโอนเงิน 1 ไฟล์ ไม่เกิน 1.5 MB รับเฉพาะ JPEG, PNG, WebP ตรวจจาก magic bytes ขนาด 1×1 ถึง 10000×10000 ลบ EXIF ของ JPEG ไม่รับ PDF) และแนบ file ได้ (แบบฟอร์มบริจาคที่กรอกแล้ว 1 ไฟล์ ไม่เกิน 8 MB รับ PDF, JPEG, PNG, WebP กติกาเดียวกัน) kind = goods ห้ามส่ง slip และ file (ส่งมาจะได้ 400) และใช้กติกาสิ่งของเหมือน POST /sponsor-inquiries (ห้าม amount, taxId, ที่อยู่) พร้อมกันนั้นทั้งสอง kind แนบ photo ได้: รูปโปรไฟล์/โลโก้ 1 ไฟล์ ไม่เกิน 1.5 MB JPEG/PNG/WebP ต้องเป็นรูปสี่เหลี่ยมจัตุรัส (ต่างกันไม่เกิน 1 px) ด้านละ 200–2048 px และต้องส่ง photoConsent = \"true\" ไม่งั้น 400 VALIDATION_ERROR (ข้อความมีคำว่า photoConsent); ไม่มี photo = photoConsent ถูกเมินและบันทึกเป็น false มี file = แนบแบบฟอร์ม ไม่บังคับและละเว้น taxId/ที่อยู่ (ในแบบฟอร์มมีอยู่แล้ว) ไม่มี file = กรอกบนเว็บ บังคับและตรวจ taxId กับที่อยู่ 5 ช่องเหมือน POST /sponsor-inquiries ขนาดคำขอรวมไม่เกิน 8 MB + 1.5 MB + 1.5 MB + 64 KB ตรวจข้อมูลและไฟล์ทั้งหมดก่อน Turnstile แล้วเขียนไฟล์ (inquiry-, inquiry-slip-, inquiry-photo-<uuid>) ก่อนบันทึกแถว (ลบไฟล์เมื่อบันทึกไม่สำเร็จ) audit บันทึกเพียง kind และ mime/size ของแบบฟอร์ม/สลิป และ hasPhoto (ไม่บันทึกชนิด/ขนาด/ที่อยู่ของรูป) ไฟล์ไม่เปิดสาธารณะ พี่ค่ายเปิดดูได้ที่ GET /admin/sponsor-inquiries/{id}/file, /slip และ /photo เท่านั้น รูปและ consent ไม่ปรากฏบน endpoint สาธารณะ อีเมลแจ้งทีมงานบอกเพียงว่ามีไฟล์/สลิป/รูปแนบ (พร้อมจำนวนเงิน) ใช้ rate limit ถังเดียวกับ POST /sponsor-inquiries (5 ครั้งต่อ 10 นาทีต่อ IP) honeypot website มีค่า = ตอบ 201 แต่ไม่บันทึกทั้งแถวและไฟล์",
         "requestBody": {
           "required": true,
           "content": {
             "multipart/form-data": {
               "schema": {
                 "type": "object",
-                "required": ["name", "phone", "amount", "slip"],
+                "required": ["name", "phone"],
                 "properties": {
                   "name": { "type": "string", "minLength": 1, "maxLength": 120 },
                   "phone": { "type": "string", "description": "9–10 หลักขึ้นต้นด้วย 0 รวมเบอร์บ้าน/สำนักงาน (รับเลขไทย ขีด และช่องว่าง)" },
                   "email": { "type": "string", "maxLength": 150 },
-                  "kind": { "type": "string", "enum": ["money"], "description": "ว่าง = money; route นี้ใช้กับการบริจาคเงินเท่านั้น (สิ่งของไม่มีสลิปและลดหย่อนภาษีไม่ได้) — goods → 400 VALIDATION_ERROR" },
+                  "kind": { "type": "string", "enum": ["money", "goods"], "description": "ว่าง = money; money ต้องมี amount และ slip; goods ห้ามส่ง slip/file (มีได้แค่ photo) และห้าม amount/taxId/ที่อยู่" },
                   "details": { "type": "string", "maxLength": 500 },
-                  "amount": { "type": "string", "example": "1500", "description": "จำนวนเงินบาท (บังคับ) มากกว่า 0 ทศนิยมไม่เกิน 2 ตำแหน่ง ไม่เกิน 10,000,000 รับเลขไทยและจุลภาค" },
-                  "taxId": { "type": "string", "description": "บังคับเมื่อไม่แนบ file (13 หลัก checksum ถูกต้อง) ละเว้นเมื่อแนบ file" },
-                  "addressLine": { "type": "string", "maxLength": 200, "description": "บังคับเมื่อไม่แนบ file ละเว้นเมื่อแนบ file" },
-                  "subdistrict": { "type": "string", "maxLength": 100, "description": "บังคับเมื่อไม่แนบ file ละเว้นเมื่อแนบ file" },
-                  "district": { "type": "string", "maxLength": 100, "description": "บังคับเมื่อไม่แนบ file ละเว้นเมื่อแนบ file" },
-                  "province": { "type": "string", "maxLength": 100, "description": "บังคับเมื่อไม่แนบ file (1 ใน 77 จังหวัด) ละเว้นเมื่อแนบ file" },
-                  "postcode": { "type": "string", "description": "บังคับเมื่อไม่แนบ file (5 หลัก) ละเว้นเมื่อแนบ file" },
+                  "amount": { "type": "string", "example": "1500", "description": "จำนวนเงินบาท (บังคับเมื่อ kind = money) มากกว่า 0 ทศนิยมไม่เกิน 2 ตำแหน่ง ไม่เกิน 10,000,000 รับเลขไทยและจุลภาค; ต้องว่างเมื่อ kind = goods" },
+                  "taxId": { "type": "string", "description": "บังคับเมื่อ kind = money และไม่แนบ file (13 หลัก checksum ถูกต้อง) ละเว้นเมื่อแนบ file; ต้องว่างเมื่อ kind = goods" },
+                  "addressLine": { "type": "string", "maxLength": 200, "description": "บังคับเมื่อ kind = money และไม่แนบ file; ละเว้นเมื่อแนบ file; ต้องว่างเมื่อ kind = goods" },
+                  "subdistrict": { "type": "string", "maxLength": 100, "description": "บังคับเมื่อ kind = money และไม่แนบ file; ละเว้นเมื่อแนบ file; ต้องว่างเมื่อ kind = goods" },
+                  "district": { "type": "string", "maxLength": 100, "description": "บังคับเมื่อ kind = money และไม่แนบ file; ละเว้นเมื่อแนบ file; ต้องว่างเมื่อ kind = goods" },
+                  "province": { "type": "string", "maxLength": 100, "description": "บังคับเมื่อ kind = money และไม่แนบ file (1 ใน 77 จังหวัด); ละเว้นเมื่อแนบ file; ต้องว่างเมื่อ kind = goods" },
+                  "postcode": { "type": "string", "description": "บังคับเมื่อ kind = money และไม่แนบ file (5 หลัก); ละเว้นเมื่อแนบ file; ต้องว่างเมื่อ kind = goods" },
+                  "facebookUrl": { "type": "string", "maxLength": 1000, "description": "ไม่บังคับ ทั้งโหมดกรอกบนเว็บและโหมดแนบแบบฟอร์ม (ไม่ถูกละเว้นเหมือนช่องภาษี) กฎเดียวกับ POST /sponsor-inquiries" },
+                  "facebookName": { "type": "string", "maxLength": 100, "description": "ไม่บังคับ ไม่เกิน 100 ตัวอักษร" },
                   "turnstileToken": { "type": "string" },
                   "website": { "type": "string", "description": "honeypot ต้องว่าง" },
-                  "slip": { "type": "string", "format": "binary", "description": "สลิปโอนเงิน 1 ไฟล์ (บังคับ) JPEG/PNG/WebP ไม่เกิน 1.5 MB" },
-                  "file": { "type": "string", "format": "binary", "description": "แบบฟอร์มที่กรอกแล้ว 1 ไฟล์ (ไม่บังคับ) PDF/JPEG/PNG/WebP ไม่เกิน 8 MB" }
+                  "photoConsent": { "type": "string", "enum": ["true"], "description": "บังคับเมื่อส่ง photo (ต้องเป็น \"true\") = ยินยอมให้ค่ายใช้รูปประกอบภาพขอบคุณบนเว็บและโซเชียล; ไม่มี photo = เมินและบันทึกเป็น false" },
+                  "slip": { "type": "string", "format": "binary", "description": "สลิปโอนเงิน 1 ไฟล์ (บังคับเมื่อ kind = money, ห้ามเมื่อ kind = goods) JPEG/PNG/WebP ไม่เกิน 1.5 MB" },
+                  "file": { "type": "string", "format": "binary", "description": "แบบฟอร์มที่กรอกแล้ว 1 ไฟล์ (ไม่บังคับเมื่อ kind = money, ห้ามเมื่อ kind = goods) PDF/JPEG/PNG/WebP ไม่เกิน 8 MB" },
+                  "photo": { "type": "string", "format": "binary", "description": "รูปโปรไฟล์/โลโก้ 1 ไฟล์ (ไม่บังคับ ทั้ง money และ goods) JPEG/PNG/WebP ไม่เกิน 1.5 MB ต้องเป็นสี่เหลี่ยมจัตุรัส (ต่างไม่เกิน 1 px) ด้านละ 200–2048 px" }
                 }
               }
             }
@@ -1339,7 +1344,7 @@
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/OkResponse" } } }
           },
           "400": {
-            "description": "ข้อมูลหรือไฟล์ไม่ถูกต้อง ไม่มีสลิป (\"slip is required for money donations\") สลิปเป็น PDF/ชนิดอื่น ไม่ได้แนบ file แต่ขาด taxId/ที่อยู่ หรือมี file/slip มากกว่าอย่างละ 1 ไฟล์ (VALIDATION_ERROR / INVALID_IMAGE_DIMENSIONS)",
+            "description": "ข้อมูลหรือไฟล์ไม่ถูกต้อง ไม่มีสลิป/photoConsent, สลิปหรือรูปเป็น PDF/ชนิดอื่น, รูปไม่จัตุรัสหรือด้านผิดช่วง, goods ส่ง slip/file, ไม่ได้แนบ file แต่ขาด taxId/ที่อยู่ หรือมี file/slip/photo มากกว่าอย่างละ 1 ไฟล์ (VALIDATION_ERROR / INVALID_IMAGE_DIMENSIONS)",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
           },
           "403": {
@@ -1347,7 +1352,7 @@
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
           },
           "413": {
-            "description": "แบบฟอร์มเกิน 8 MB สลิปเกิน 1.5 MB หรือคำขอรวมเกินเพดาน (code PAYLOAD_TOO_LARGE)",
+            "description": "แบบฟอร์มเกิน 8 MB สลิปหรือรูปเกิน 1.5 MB หรือคำขอรวมเกินเพดาน (code PAYLOAD_TOO_LARGE)",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
           },
           "429": {
@@ -1432,7 +1437,7 @@
       "delete": {
         "tags": ["Sponsors", "Admin Management"],
         "summary": "Admin Delete Sponsor Inquiry",
-        "description": "ลบคำขอ (ลบไฟล์แบบฟอร์มที่แนบมาหลัง commit) บันทึก audit sponsor.inquiry.delete สิทธิ์: admin",
+        "description": "ลบคำขอ (ลบไฟล์แบบฟอร์ม สลิป และรูปโปรไฟล์ที่แนบมาหลัง commit) บันทึก audit sponsor.inquiry.delete สิทธิ์: admin",
         "security": [{ "BearerAuth": [] }],
         "parameters": [
           {
@@ -1531,6 +1536,44 @@
           },
           "404": {
             "description": "ไม่พบคำขอหรือคำขอนี้ไม่มีสลิป (code NOT_FOUND)",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/admin/sponsor-inquiries/{id}/photo": {
+      "get": {
+        "tags": ["Sponsors", "Admin Management"],
+        "summary": "Admin View Sponsor Inquiry Profile Photo",
+        "description": "ส่งรูปโปรไฟล์/โลโก้ที่ผู้สนับสนุนแนบมาตาม path ใน DB เท่านั้น Cache-Control: private, no-store, X-Content-Type-Options: nosniff และ Content-Disposition: inline บันทึก audit sponsor.inquiry.photo.view สิทธิ์: admin (anyAdmin)",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "format": "int64", "minimum": 1 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "รูปที่บันทึกไว้",
+            "content": {
+              "image/jpeg": { "schema": { "type": "string", "format": "binary" } },
+              "image/png": { "schema": { "type": "string", "format": "binary" } },
+              "image/webp": { "schema": { "type": "string", "format": "binary" } }
+            }
+          },
+          "401": {
+            "description": "ไม่มี token, token หมดอายุ หรือบัญชีถูกระงับ (code UNAUTHORIZED)",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          },
+          "403": {
+            "description": "บทบาทของบัญชีนี้ไม่มีสิทธิ์ (code FORBIDDEN)",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          },
+          "404": {
+            "description": "ไม่พบคำขอหรือคำขอนี้ไม่มีรูป (code NOT_FOUND)",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
           }
         }
@@ -1891,7 +1934,7 @@
       "ApplicationCreateRequest": {
         "type": "object",
         "description": "ไม่มีฟิลด์เลขประจำตัวประชาชน (migration 000011) ฟิลด์ nationalId ที่ฟอร์มรุ่นเก่าส่งมาจะถูกละทิ้งโดยไม่อ่าน",
-        "required": ["fullName", "nickname", "phone", "email", "school", "grade", "shirtSize"],
+        "required": ["fullName", "nickname", "phone", "email", "school", "grade", "shirtSize", "shirtChart"],
         "properties": {
           "fullName": { "type": "string", "example": "สมชาย ใจดี" },
           "nickname": { "type": "string", "example": "ชาย" },
@@ -1902,12 +1945,15 @@
           "parentPhone": { "type": "string", "example": "0898765432", "description": "เบอร์โทรศัพท์ผู้ปกครอง 10 หลักขึ้นต้นด้วย 0" },
           "school": { "type": "string", "example": "โรงเรียนแม่โจ้วิทยาคม" },
           "grade": { "type": "string", "description": "ม.4–ม.6, ปวช.1–ปวช.3 หรือระบุเอง 2–20 ตัวอักษร", "example": "ม.5" },
-          "shirtSize": { "type": "string", "enum": ["SSS", "SS", "XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL"], "example": "L" },
+          "shirtSize": { "type": "string", "enum": ["S", "M", "L", "XL", "2XL", "3XL", "4XL"], "example": "L" },
+          "shirtChart": { "type": "integer", "example": 2, "description": "ตารางไซส์ที่ฟอร์มแสดง ต้องเป็น 2 (ตาราง S–4XL ตั้งแต่ migration 000022) ไม่มีหรือค่าอื่น = 400 VALIDATION_ERROR ข้อความ outdated registration form ให้รีเฟรชหน้า" },
           "motivation": { "type": "string", "maxLength": 1000, "example": "อยากเรียนรู้ IoT และเขียนโปรแกรม Arduino" },
           "allergies": { "type": "string", "maxLength": 500, "example": "แพ้อาหารทะเล / ถั่วลิสง" },
           "medicalConditions": { "type": "string", "maxLength": 500, "example": "หอบหืด (พกยาพ่นประจำตัว)" },
           "referralSources": { "type": "array", "items": { "type": "string", "enum": ["social_facebook", "social_instagram", "social_tiktok", "google", "website", "word_friend", "word_senior", "word_junior", "word_teacher", "parent", "last_year", "other"] }, "description": "รู้จักค่ายจากช่องทางใด (เลือกได้หลายข้อ ไม่บังคับฝั่ง API เพื่อรองรับหน้าเว็บรุ่นเก่า) ระบบตัดค่าซ้ำและเรียงตามลำดับในฟอร์ม รหัสที่ไม่รู้จักตอบ 400", "example": ["social_facebook", "word_teacher"] },
           "referralOther": { "type": "string", "maxLength": 50, "description": "จำเป็นเมื่อเลือก other; ถูกละทิ้งถ้าไม่ได้เลือก other" },
+          "facebookUrl": { "type": "string", "maxLength": 1000, "example": "facebook.com/somchai.jaidee", "description": "ไม่บังคับ ลิงก์โปรไฟล์ Facebook: facebook.com หรือ fb.com (รวม www. m. web.; ไม่ต้องมี https://) เท่านั้น: facebook.com/<username>, profile.php?id=<ตัวเลข>, people/<ชื่อ>/<ตัวเลข> หรือ share/<token> ระบบ normalize เป็น https://www.facebook.com/... (ตัด query อื่นนอกจาก id ของ profile.php และ fragment) หลัง normalize ไม่เกิน 200 ตัวอักษร; ว่าง = ไม่มี (NULL); host/scheme อื่น, userinfo, port หรือ path อื่น → 400 VALIDATION_ERROR (ข้อความมีคำว่า facebook) เห็นเฉพาะ /api/admin/* (ไม่อยู่ในผลค้น /applications/status, /applications/public, อีเมลใดๆ หรือค่าใน audit)" },
+          "facebookName": { "type": "string", "maxLength": 100, "example": "Somchai Jaidee", "description": "ไม่บังคับ ชื่อที่แสดงใน Facebook: ไม่เกิน 100 ตัวอักษร ตัดอักขระล่องหนและรวมช่องว่าง ห้ามอักขระควบคุม; ว่าง = ไม่มี (NULL) เห็นเฉพาะ /api/admin/*" },
           "province": { "type": "string", "example": "เชียงใหม่", "description": "ชื่อทางการของจังหวัดใดจังหวัดหนึ่งใน 77 จังหวัด (คำนำหน้า จังหวัด / จ. และชื่อย่อ กทม / กรุงเทพฯ / อยุธยา / โคราช ถูกแปลงเป็นชื่อทางการ) ค่าอื่น → 400 VALIDATION_ERROR" },
           "turnstileToken": { "type": "string", "maxLength": 2048, "description": "Cloudflare Turnstile response token (single-use, ได้จาก widget ในหน้า /register). จำเป็นเมื่อเซิร์ฟเวอร์ตั้ง TURNSTILE_SECRET_KEY (production บังคับเสมอ) ไม่ถูกบันทึกลงฐานข้อมูลหรือ log. ถ้าส่งซ้ำด้วย X-Idempotency-Key เดิมที่บันทึกไว้แล้ว ระบบคืนใบสมัครเดิมโดยไม่ตรวจ token อีก" }
         }
@@ -1951,6 +1997,9 @@
           "createdAt": { "type": "string", "format": "date-time" },
           "updatedAt": { "type": "string", "format": "date-time" },
           "paymentExtendedUntil": { "type": "string", "format": "date-time", "nullable": true, "description": "กำหนดชำระเงินที่พี่ค่ายขยายให้ (RFC 3339, UTC) ไม่มี key นี้ = ไม่มีการขยาย ระบบไม่ตัดสิทธิ์ก่อนเวลานี้ ไม่ใช่ข้อมูลส่วนบุคคล จึงอยู่ในผลค้นด้วยรหัส ผลค้นด้วยเบอร์ และ /api/admin/* แต่ไม่อยู่ใน /applications/public" },
+          "shirtSizeLegacy": { "type": "string", "description": "ไซส์ตามตารางเก่าก่อน migration 000022 ที่ระบบย้ายผู้สมัครมา (shirtSize = ไซส์ตารางใหม่ที่รอบอกเท่ากัน) ไม่มี key นี้ = เลือกจากตารางใหม่ หรือพี่ค่ายเปลี่ยน/ยืนยันไซส์แล้ว มีเฉพาะผลค้นด้วยรหัสและ /api/admin/* (ไม่อยู่ในผลค้นด้วยเบอร์และ /applications/public)" },
+          "facebookUrl": { "type": "string", "example": "https://www.facebook.com/somchai.jaidee", "description": "เฉพาะ /api/admin/*: ลิงก์โปรไฟล์ Facebook ที่ normalize แล้ว ไม่มี key นี้ = ไม่ได้กรอก" },
+          "facebookName": { "type": "string", "description": "เฉพาะ /api/admin/*: ชื่อที่แสดงใน Facebook ไม่มี key นี้ = ไม่ได้กรอก" },
           "followUp": { "nullable": true, "allOf": [{ "$ref": "#/components/schemas/FollowUpResponse" }], "description": "เฉพาะ /api/admin/*: ระเบียนติดตามของพี่ค่าย ไม่มี key นี้ = ยังไม่เคยบันทึก ไม่อยู่ในผลค้นสถานะ รายชื่อสาธารณะ หรืออีเมลใด ๆ" }
         }
       },
@@ -2017,12 +2066,15 @@
           "school": { "type": "string", "maxLength": 150 },
           "province": { "type": "string", "description": "ชื่อทางการของ 77 จังหวัด (กฎเดียวกับตอนสมัคร) ค่าเดิมที่บันทึกไว้ก่อนมีรายชื่อจังหวัดส่งกลับมาโดยไม่แก้ได้" },
           "grade": { "type": "string", "example": "ม.6" },
-          "shirtSize": { "type": "string", "enum": ["SSS", "SS", "XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL"] },
+          "shirtSize": { "type": "string", "enum": ["S", "M", "L", "XL", "2XL", "3XL", "4XL"] },
           "motivation": { "type": "string", "description": "ไม่เกิน 1,000 ตัวอักษร ยกเว้นข้อความเดิมที่บันทึกไว้ก่อนลดเพดาน ซึ่งส่งกลับมาโดยไม่แก้ได้" },
           "allergies": { "type": "string", "maxLength": 500 },
           "medicalConditions": { "type": "string", "maxLength": 500 },
           "referralSources": { "type": "array", "items": { "type": "string" }, "description": "แทนที่รายการทั้งหมดเมื่อส่งมา (array ว่าง = ล้าง)" },
           "referralOther": { "type": "string", "maxLength": 50 },
+          "facebookUrl": { "type": "string", "maxLength": 1000, "description": "ไม่ส่ง key = คงเดิม, \"\" = ล้าง; กฎเดียวกับ POST /applications; audit บันทึกเฉพาะชื่อช่อง (changes.facebookUrl = {}) ไม่บันทึกค่า" },
+          "facebookName": { "type": "string", "maxLength": 100, "description": "ไม่ส่ง key = คงเดิม, \"\" = ล้าง; ไม่เกิน 100 ตัวอักษร ตัดอักขระล่องหนและรวมช่องว่าง ห้ามอักขระควบคุม; ว่าง = ไม่มี (NULL); audit บันทึกเฉพาะชื่อช่อง" },
+          "confirmShirtSize": { "type": "boolean", "description": "true = พี่ค่ายยืนยันไซส์ปัจจุบันกับผู้สมัครแล้ว ล้าง shirtSizeLegacy (การเปลี่ยน shirtSize ก็ล้างเช่นกัน) บันทึก audit เป็น changes.shirtSizeLegacy old → \"\"; ไม่มีไซส์เดิม = ไม่มีผล" },
           "reason": { "type": "string", "maxLength": 500, "example": "ผู้ปกครองแจ้งว่ากรอกเบอร์โทรผิด" }
         }
       },
@@ -2327,6 +2379,8 @@
             "pattern": "^[0-9]{5}$",
             "description": "รหัสไปรษณีย์ 5 หลัก (บังคับเมื่อ kind = money; ต้องว่างเมื่อ kind = goods)"
           },
+          "facebookUrl": { "type": "string", "maxLength": 1000, "example": "facebook.com/somchai.jaidee", "description": "ไม่บังคับ ทุก kind (เส้นทางนี้และ /sponsor-inquiries/upload): facebook.com หรือ fb.com (รวม www. m. web.; ไม่ต้องมี https://) เท่านั้น: facebook.com/<username>, profile.php?id=<ตัวเลข>, people/<ชื่อ>/<ตัวเลข> หรือ share/<token> ระบบ normalize เป็น https://www.facebook.com/... (ตัด query อื่นนอกจาก id ของ profile.php และ fragment) หลัง normalize ไม่เกิน 200 ตัวอักษร; ว่าง = ไม่มี (NULL); host/scheme อื่น, userinfo, port หรือ path อื่น → 400 VALIDATION_ERROR (ข้อความมีคำว่า facebook) ไม่อยู่ในอีเมลแจ้งเตือนหรือค่าใน audit" },
+          "facebookName": { "type": "string", "maxLength": 100, "description": "ไม่บังคับ: ไม่เกิน 100 ตัวอักษร ตัดอักขระล่องหนและรวมช่องว่าง ห้ามอักขระควบคุม; ว่าง = ไม่มี (NULL)" },
           "turnstileToken": { "type": "string" },
           "website": { "type": "string", "description": "honeypot ต้องว่าง" }
         }
@@ -2347,8 +2401,12 @@
           "district",
           "province",
           "postcode",
+          "facebookUrl",
+          "facebookName",
           "file",
           "slip",
+          "photo",
+          "photoConsent",
           "handled",
           "handledAt",
           "createdAt"
@@ -2371,6 +2429,8 @@
           "district": { "type": "string" },
           "province": { "type": "string" },
           "postcode": { "type": "string" },
+          "facebookUrl": { "type": "string", "description": "ลิงก์ที่ normalize แล้ว หรือ \"\" (ไม่ได้กรอก)" },
+          "facebookName": { "type": "string", "description": "ชื่อใน Facebook หรือ \"\"" },
           "file": {
             "allOf": [{ "$ref": "#/components/schemas/SponsorDonationFile" }],
             "nullable": true,
@@ -2381,6 +2441,12 @@
             "nullable": true,
             "description": "สลิปโอนเงินที่แนบมา (JPEG/PNG/WebP, uploadedAt = createdAt) เปิดดูที่ GET /admin/sponsor-inquiries/{id}/slip null สำหรับสิ่งของหรือคำขอก่อน migration 000019"
           },
+          "photo": {
+            "allOf": [{ "$ref": "#/components/schemas/SponsorDonationFile" }],
+            "nullable": true,
+            "description": "รูปโปรไฟล์/โลโก้ที่แนบมา (JPG/PNG/WebP, uploadedAt = createdAt) เปิดดูที่ GET /admin/sponsor-inquiries/{id}/photo null เมื่อไม่มีรูป (migration 000026)"
+          },
+          "photoConsent": { "type": "boolean", "description": "ผู้สนับสนุนยินยอมให้ใช้รูปบนเว็บและโซเชียล (true เสมอเมื่อมี photo, false เมื่อไม่มีรูป)" },
           "handled": { "type": "boolean" },
           "handledAt": { "type": "string", "format": "date-time", "nullable": true },
           "createdAt": { "type": "string", "format": "date-time" }
@@ -2431,6 +2497,8 @@
           "district",
           "province",
           "postcode",
+          "facebookUrl",
+          "facebookName",
           "facultySubmitted",
           "facultySubmittedAt",
           "files",
@@ -2462,6 +2530,8 @@
           "district": { "type": "string" },
           "province": { "type": "string" },
           "postcode": { "type": "string" },
+          "facebookUrl": { "type": "string", "description": "ลิงก์ที่ normalize แล้ว หรือ \"\"" },
+          "facebookName": { "type": "string", "description": "ชื่อใน Facebook หรือ \"\"" },
           "facultySubmitted": { "type": "boolean" },
           "facultySubmittedAt": { "type": "string", "format": "date-time", "nullable": true },
           "files": {
@@ -2529,6 +2599,8 @@
             "type": "string",
             "description": "money: ว่าง หรือ 5 หลัก; goods: ต้องว่าง"
           },
+          "facebookUrl": { "type": "string", "maxLength": 1000, "description": "ไม่บังคับ ทั้งเงินและสิ่งของ; PATCH แทนที่ทุกช่อง (ไม่ส่ง หรือ \"\" = ล้าง); กฎเดียวกับ POST /applications; audit บันทึกเฉพาะชื่อช่อง" },
+          "facebookName": { "type": "string", "maxLength": 100, "description": "ไม่บังคับ; ไม่เกิน 100 ตัวอักษร ตัดอักขระล่องหนและรวมช่องว่าง ห้ามอักขระควบคุม; ว่าง = ไม่มี (NULL)" },
           "facultySubmitted": {
             "type": "boolean",
             "description": "true ตั้ง facultySubmittedAt = now() ถ้ายังไม่มี; false ล้างค่า"

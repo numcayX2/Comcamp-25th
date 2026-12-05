@@ -321,6 +321,10 @@ func (m *MemoryApplicantRepo) UpdateProfile(ctx context.Context, id uuid.UUID, p
 	a.Motivation, a.Allergies, a.MedicalConditions = p.Motivation, p.Allergies, p.MedicalConditions
 	a.ParentName, a.ParentRelation, a.ParentPhone = p.ParentName, p.ParentRelation, p.ParentPhone
 	a.ReferralSources, a.ReferralOther = append([]string{}, p.ReferralSources...), p.ReferralOther
+	a.FacebookURL, a.FacebookName = p.FacebookURL, p.FacebookName
+	if p.ClearShirtSizeLegacy {
+		a.ShirtSizeLegacy = nil
+	}
 	if !requireActive { // staff edits count as activity; a self-service edit must not extend the unpaid-expiry grace
 		a.UpdatedAt = time.Now().UTC()
 	}
@@ -530,6 +534,23 @@ func (m *MemoryApplicantRepo) SetTimestampsForTest(id uuid.UUID, createdAt, upda
 	}
 	a.CreatedAt = createdAt.UTC()
 	a.UpdatedAt = updatedAt.UTC()
+	return nil
+}
+
+// SetShirtSizeLegacyForTest stores an old-chart shirt size as migration 000022 would (used by tests).
+func (m *MemoryApplicantRepo) SetShirtSizeLegacyForTest(id uuid.UUID, legacy *string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	a, ok := m.data[id]
+	if !ok {
+		return domain.ErrNotFound
+	}
+	if legacy == nil {
+		a.ShirtSizeLegacy = nil
+	} else {
+		v := *legacy
+		a.ShirtSizeLegacy = &v
+	}
 	return nil
 }
 

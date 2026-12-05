@@ -378,6 +378,7 @@ func TestRBAC_NoTokenIs401OnEveryAdminRoute(t *testing.T) {
 		{http.MethodGet, "/api/admin/sponsor-inquiries"},
 		{http.MethodPatch, "/api/admin/sponsor-inquiries/1"},
 		{http.MethodDelete, "/api/admin/sponsor-inquiries/1"},
+		{http.MethodGet, "/api/admin/sponsor-inquiries/1/photo"},
 		{http.MethodGet, "/api/admin/sponsor-notify-emails"},
 		{http.MethodPut, "/api/admin/sponsor-notify-emails"},
 		{http.MethodGet, "/api/admin/sponsor-donations"},

@@ -14,6 +14,7 @@ import {
   CSV_HEADERS,
   buildApplicantsCsv,
   csvField,
+  listShirtFollowUps,
   matchesApplicantQuery,
   sanitizeCsvCell,
 } from './applicant-tools.ts';
@@ -112,9 +113,10 @@ test('F-04 buildApplicantsCsv applies BOM, RFC 4180 quoting, and formula escapin
   assert.ok(csv.includes(",'\t+1+1,"));
   assert.ok(csv.includes(",'@SUM(A1),"));
   assert.ok(csv.includes(',"อยากเข้าค่าย\nเพราะสนใจ IoT",\'=cmd|calc,"หอบหืด\nพกยาพ่น",'));
-  // The referral columns now sit before the three follow-up columns.
+  // Before the trailing old-chart size, Facebook and follow-up columns: referral labels (known
+  // codes only, form order) and the free-text "other" answer, formula-escaped.
   const row = csv.split('\r\n')[1];
-  const [labels, other] = row.split(',').slice(-5, -3);
+  const [labels, other] = row.split(',').slice(-8, -6);
   assert.equal(labels, `${REFERRAL_LABELS.social_facebook}; ${REFERRAL_LABELS.other}`);
   assert.equal(other, '"\'=HYPERLINK(""x"")"');
   assert.deepEqual(row.split(',').slice(-3), ['รอติดต่อ', 'ยังไม่ระบุ', '']);
@@ -364,4 +366,59 @@ test('extensionTargetMs adds days to max(deadline, now) and caps at now + 30 day
   assert.equal(extensionTargetMs(Number.NaN, now, 7), now + 7 * DAY);
   // Capped.
   assert.equal(extensionTargetMs(now + 28 * DAY, now, 7), now + 30 * DAY);
+});
+
+test('listShirtFollowUps: seat holders whose chest changed with chart v2, oldest first', () => {
+  const apps = [
+    sampleApplication({ id: 'CC25-F4XL01', status: 'PASSED', shirtSize: '4XL', shirtSizeLegacy: '4XL', phone: '0810000003', createdAt: '2026-11-21T10:00:00Z' }),
+    sampleApplication({ id: 'CC25-FSSS01', status: 'CONFIRMED', shirtSize: 'S', shirtSizeLegacy: 'SSS', phone: '0810000002', createdAt: '2026-11-20T10:00:00Z' }),
+    sampleApplication({ id: 'CC25-FSS001', status: 'PASSED', shirtSize: 'S', shirtSizeLegacy: 'SS', createdAt: '2026-11-22T10:00:00Z' }),
+    // Same chest: no call needed.
+    sampleApplication({ id: 'CC25-SAME01', status: 'PASSED', shirtSize: 'XL', shirtSizeLegacy: 'L' }),
+    // No seat: no shirt.
+    sampleApplication({ id: 'CC25-GONE01', status: 'FORFEITED', shirtSize: 'S', shirtSizeLegacy: 'SSS' }),
+    // Chosen from the new chart, or staff already confirmed.
+    sampleApplication({ id: 'CC25-NEW001', status: 'PASSED', shirtSize: 'S' }),
+  ];
+  const list = listShirtFollowUps(apps);
+  assert.deepEqual(
+    list.map((x) => x.id),
+    ['CC25-FSSS01', 'CC25-F4XL01', 'CC25-FSS001'],
+  );
+  assert.equal(list[0].phone, '0810000002');
+  assert.equal(list[0].nickname, 'ชาย');
+  assert.deepEqual(list[0].resize, { from: 'SSS', to: 'S', fromChest: 30, toChest: 34, needsFollowUp: true });
+  assert.deepEqual(list[1].resize, { from: '4XL', to: '4XL', fromChest: 60, toChest: 56, needsFollowUp: true });
+});
+
+test('CSV has the old-chart size column before the Facebook columns (empty when there is none)', () => {
+  assert.equal(CSV_HEADERS[CSV_HEADERS.length - 6], 'ไซส์เดิม (ตารางเก่า)');
+  const csv = buildApplicantsCsv([
+    sampleApplication({ id: 'CC25-LEG001', shirtSize: 'XL', shirtSizeLegacy: 'L', referralOther: '' }),
+    sampleApplication({ id: 'CC25-NEW002', shirtSize: 'M', referralOther: '' }),
+  ]);
+  const [, moved, fresh] = csv.replace(/^﻿/, '').split('\r\n');
+  assert.ok(moved.endsWith(',L,,,รอติดต่อ,ยังไม่ระบุ,'), moved);
+  assert.ok(fresh.endsWith(',,,,รอติดต่อ,ยังไม่ระบุ,'), fresh);
+  assert.equal(fresh.split(',').length, CSV_HEADERS.length);
+});
+
+test('CSV ends with the staff-only Facebook link and name, formula-safe', () => {
+  assert.deepEqual(CSV_HEADERS.slice(-5, -3), ['Facebook (ลิงก์)', 'Facebook (ชื่อ)']);
+  const csv = buildApplicantsCsv([
+    sampleApplication({
+      id: 'CC25-FB0001',
+      referralOther: '',
+      facebookUrl: 'https://www.facebook.com/somchai.test',
+      facebookName: 'Somchai, Test',
+    }),
+    // A name typed by the applicant can start with a formula trigger.
+    sampleApplication({ id: 'CC25-FB0002', referralOther: '', facebookName: '=HYPERLINK("x")' }),
+    sampleApplication({ id: 'CC25-FB0003', referralOther: '' }),
+  ]);
+  const [header, withFb, formula, none] = csv.replace(/^﻿/, '').split('\r\n');
+  assert.ok(header.includes(',ไซส์เดิม (ตารางเก่า),Facebook (ลิงก์),Facebook (ชื่อ),การติดต่อ,การสละสิทธิ์,บันทึกของพี่ค่าย'), header);
+  assert.ok(withFb.endsWith(',https://www.facebook.com/somchai.test,"Somchai, Test",รอติดต่อ,ยังไม่ระบุ,'), withFb);
+  assert.ok(formula.endsWith(',,"\'=HYPERLINK(""x"")",รอติดต่อ,ยังไม่ระบุ,'), formula);
+  assert.ok(none.endsWith(',,,,รอติดต่อ,ยังไม่ระบุ,'), none);
 });

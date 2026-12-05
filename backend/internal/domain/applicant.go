@@ -98,6 +98,15 @@ type Applicant struct {
 	// PaymentExtendedUntil is a later payment deadline staff granted this applicant (migration
 	// 000021); nil = none. The unpaid sweep never forfeits the application before it.
 	PaymentExtendedUntil *time.Time `db:"payment_extended_until" json:"paymentExtendedUntil,omitempty"`
+	// ShirtSizeLegacy is the old-chart size migration 000022 moved this applicant from (ShirtSize
+	// holds the new-chart label with the same chest); nil = chosen from the new chart, or staff
+	// changed or confirmed the size since.
+	ShirtSizeLegacy *string `db:"shirt_size_legacy" json:"shirtSizeLegacy,omitempty"`
+	// FacebookURL / FacebookName are the optional Facebook profile (migration 000023): the link in
+	// its normalized https://www.facebook.com/... form and the display name. Staff-only contact
+	// data: never in a public response, an email or an audit value. nil = not given.
+	FacebookURL  *string `db:"facebook_url" json:"facebookUrl,omitempty"`
+	FacebookName *string `db:"facebook_name" json:"facebookName,omitempty"`
 }
 
 func (a *Applicant) FullName() string {
@@ -158,6 +167,10 @@ type ProfileFields struct {
 	EmergencyPhone    string
 	ReferralSources   []string
 	ReferralOther     string
+	FacebookURL       *string
+	FacebookName      *string
+	// ClearShirtSizeLegacy drops the old-chart size (staff changed or confirmed the shirt size).
+	ClearShirtSizeLegacy bool
 }
 
 type ApplicantStatusLog struct {

@@ -207,7 +207,7 @@
     border-radius: 24px;
   }
 }
-.sp-photo__cap {
+.sp-photo-field__cap {
   margin-top: 8px;
   font-size: 0.8125rem;
   line-height: 1.6;
@@ -1530,6 +1530,473 @@
   white-space: normal;
 }
 
+/* ── Profile picture (optional, cropped to a square) ─────────────────────── */
+/* Aceternity "File Upload" look, CSS only (PLAN §8 P3): the whole zone is the label of the hidden
+   file input, a faint dot grid fades at the edges, and the icon tile lifts off its dashed ghost on
+   fine-pointer hover or drag. No `motion` library outside /admin. */
+.sp-photo-zone {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  overflow: hidden;
+  border: 1px dashed var(--color-border-input);
+  border-radius: 24px;
+  background: var(--bg-surface);
+  color: var(--color-ink);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+.sp-photo-zone::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--color-ink) 8%, transparent) 1px, transparent 1px);
+  background-size: 16px 16px;
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 24%, transparent 72%);
+  mask-image: radial-gradient(ellipse at center, #000 24%, transparent 72%);
+  pointer-events: none;
+}
+.sp-photo-zone[data-drag] {
+  border-color: var(--color-tech);
+}
+.sp-photo-zone:has(.sp-photo-zone__input:focus-visible) {
+  outline: 2px solid var(--color-tech);
+  outline-offset: 2px;
+}
+.sp-photo-zone:has(.sp-photo-zone__input[aria-invalid='true']) {
+  border-color: var(--color-danger);
+}
+.sp-photo-zone[data-disabled] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.sp-photo-zone__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  scroll-margin: 120px 0;
+  white-space: nowrap;
+  border: 0;
+}
+.sp-photo-zone__icon {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: 56px;
+  height: 56px;
+}
+.sp-photo-zone__ghost {
+  position: absolute;
+  inset: 0;
+  border: 1px dashed var(--color-tech);
+  border-radius: 12px;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.sp-photo-zone__tile {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--bg-card);
+  box-shadow: var(--shadow-card);
+  color: var(--color-ink-subtle);
+  transition:
+    transform 350ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+.sp-photo-zone[data-drag] .sp-photo-zone__tile {
+  color: var(--color-tech);
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .sp-photo-zone:hover:not([data-disabled]) .sp-photo-zone__tile,
+  .sp-photo-zone[data-drag] .sp-photo-zone__tile {
+    transform: translate(6px, -6px);
+    box-shadow: var(--shadow-float);
+  }
+  .sp-photo-zone:hover:not([data-disabled]) .sp-photo-zone__ghost,
+  .sp-photo-zone[data-drag] .sp-photo-zone__ghost {
+    opacity: 1;
+  }
+}
+.sp-photo-zone__text {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.sp-photo-zone__title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.7;
+  letter-spacing: 0;
+  color: var(--color-ink);
+}
+.sp-photo-zone[data-drag] .sp-photo-zone__title {
+  color: var(--color-tech);
+}
+.sp-photo-zone__hint {
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.7;
+  letter-spacing: 0;
+  color: var(--color-ink-subtle);
+}
+
+/* After the crop, the zone gives way to the result card. A fixed 96px thumb (72px at 360px) means
+   choosing or removing a picture never shifts the form. */
+.sp-photo-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border: 1px solid var(--color-border-input);
+  border-radius: 24px;
+  background: var(--bg-card);
+  box-shadow: var(--shadow-card);
+  animation: sp-photo-card-in 0.2s var(--ease-out);
+}
+@keyframes sp-photo-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.sp-photo-card__thumb {
+  flex: none;
+  width: 96px;
+  height: 96px;
+  overflow: hidden;
+  border: 1px solid var(--color-border-input);
+  border-radius: 12px;
+  background: var(--bg-surface);
+}
+.sp-photo-card__thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sp-photo-card__body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.sp-photo-card__title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.7;
+  letter-spacing: 0;
+  color: var(--color-ink);
+}
+.sp-photo-card__meta {
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  color: var(--color-ink-subtle);
+}
+.sp-photo-card__body .sp-drop__actions {
+  margin-top: 8px;
+}
+@media (max-width: 479px) {
+  .sp-photo-card__thumb {
+    width: 72px;
+    height: 72px;
+  }
+  .sp-photo-card {
+    gap: 10px;
+  }
+}
+.sp-photo-field__consent {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+}
+.sp-photo-field__consent-err {
+  padding-left: 38px;
+}
+
+/* Consent tick: same hairline build as the /register PDPA box (no box-in-box). */
+.sp-consent {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-border);
+  font-size: 0.9375rem;
+  line-height: 1.75;
+  letter-spacing: 0;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+}
+.sp-consent input {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 24px;
+  height: 24px;
+  margin: 2px 0 0;
+  border: 1.5px solid var(--color-border-input);
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  scroll-margin: 140px 0 120px;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+.sp-consent input::after {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 3px;
+  width: 6px;
+  height: 12px;
+  border: solid var(--bg-canvas);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg) scale(0);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.sp-consent input:checked {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+}
+.sp-consent input:checked::after {
+  transform: rotate(45deg) scale(1);
+}
+.sp-consent input[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+.sp-consent input:focus-visible {
+  outline: 2px solid var(--color-tech);
+  outline-offset: 2px;
+}
+
+/* ── Crop dialog (native <dialog>, same top-layer feel as HumanCheckDialog) ─ */
+.sp-crop {
+  box-sizing: border-box;
+  width: min(420px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 24px 20px 20px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--bg-card);
+  box-shadow: var(--shadow-float);
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--color-ink);
+}
+.sp-crop::backdrop {
+  background-color: rgba(8, 10, 16, 0.56);
+}
+.sp-crop__title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0;
+  color: var(--color-ink);
+  outline: none;
+}
+.sp-crop__text {
+  margin: 8px 0 16px;
+  font-size: 0.9375rem;
+  line-height: 1.75;
+  letter-spacing: 0;
+  color: var(--color-ink-muted);
+}
+/* The square itself: 320px at most, fluid on 360px phones. Overflows nothing. */
+.sp-crop__stage {
+  position: relative;
+  overflow: hidden;
+  width: min(320px, 100%);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border-radius: 12px;
+  background: var(--bg-surface);
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.sp-crop__stage:active {
+  cursor: grabbing;
+}
+.sp-crop__stage:focus-visible {
+  outline: 2px solid var(--color-tech);
+  outline-offset: 2px;
+}
+.sp-crop__stage[data-busy] {
+  cursor: progress;
+}
+.sp-crop__img {
+  position: absolute;
+  display: block;
+  max-width: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+/* Hairline square frame sitting over the image, showing the exact crop. Two rings so it reads on
+   a light or a dark picture. */
+.sp-crop__frame {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  box-shadow:
+    inset 0 0 0 1px rgba(18, 19, 22, 0.35),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.55);
+  pointer-events: none;
+}
+/* Rule of thirds (PLAN §8 P3): two 1px white lines plus a 1px ink shadow line at 1/3 and 2/3, so
+   they read over a light or a dark photo. Full strength while dragging or zooming, 40% at rest. */
+.sp-crop__frame::before,
+.sp-crop__frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0.4;
+  transition: opacity 150ms var(--ease-out);
+}
+.sp-crop__frame::before {
+  background-image:
+    linear-gradient(
+      to right,
+      transparent calc(33.333% - 1.5px),
+      rgba(18, 19, 22, 0.35) calc(33.333% - 1.5px),
+      rgba(18, 19, 22, 0.35) calc(33.333% - 0.5px),
+      rgba(255, 255, 255, 0.55) calc(33.333% - 0.5px),
+      rgba(255, 255, 255, 0.55) calc(33.333% + 0.5px),
+      transparent calc(33.333% + 0.5px)
+    ),
+    linear-gradient(
+      to right,
+      transparent calc(66.667% - 1.5px),
+      rgba(18, 19, 22, 0.35) calc(66.667% - 1.5px),
+      rgba(18, 19, 22, 0.35) calc(66.667% - 0.5px),
+      rgba(255, 255, 255, 0.55) calc(66.667% - 0.5px),
+      rgba(255, 255, 255, 0.55) calc(66.667% + 0.5px),
+      transparent calc(66.667% + 0.5px)
+    );
+}
+.sp-crop__frame::after {
+  background-image:
+    linear-gradient(
+      to bottom,
+      transparent calc(33.333% - 1.5px),
+      rgba(18, 19, 22, 0.35) calc(33.333% - 1.5px),
+      rgba(18, 19, 22, 0.35) calc(33.333% - 0.5px),
+      rgba(255, 255, 255, 0.55) calc(33.333% - 0.5px),
+      rgba(255, 255, 255, 0.55) calc(33.333% + 0.5px),
+      transparent calc(33.333% + 0.5px)
+    ),
+    linear-gradient(
+      to bottom,
+      transparent calc(66.667% - 1.5px),
+      rgba(18, 19, 22, 0.35) calc(66.667% - 1.5px),
+      rgba(18, 19, 22, 0.35) calc(66.667% - 0.5px),
+      rgba(255, 255, 255, 0.55) calc(66.667% - 0.5px),
+      rgba(255, 255, 255, 0.55) calc(66.667% + 0.5px),
+      transparent calc(66.667% + 0.5px)
+    );
+}
+.sp-crop__frame[data-active]::before,
+.sp-crop__frame[data-active]::after {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sp-crop__frame::before,
+  .sp-crop__frame::after,
+  .sp-crop__frame[data-active]::before,
+  .sp-crop__frame[data-active]::after {
+    opacity: 0.4;
+    transition: none;
+  }
+}
+.sp-crop__zoom {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+.sp-crop__zoom-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.6;
+  letter-spacing: 0;
+  color: var(--color-ink);
+}
+.sp-crop__range {
+  width: 100%;
+  min-width: 0;
+  accent-color: var(--color-cta);
+  cursor: pointer;
+}
+.sp-crop__zoom-value {
+  min-width: 3.5em;
+  text-align: end;
+  font-size: 0.875rem;
+  color: var(--color-ink-muted);
+}
+.sp-crop__error {
+  margin-top: 12px;
+}
+.sp-crop__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+.sp-crop__actions .sp-btn {
+  min-height: 44px;
+}
+/* 360px: both buttons stack full width so the dialog never scrolls sideways. */
+@media (max-width: 379px) {
+  .sp-crop__actions .sp-btn {
+    flex: 1 1 100%;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .sp-crop__range:hover {
+    accent-color: var(--color-success);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sp-consent input,
+  .sp-consent input::after {
+    transition: none;
+  }
+}
+
 /* ── 7. Contact rail ──────────────────────────────────────────────────────── */
 .sp-contact__lead {
   margin: 12px 0 0;
@@ -1725,6 +2192,9 @@
   .sp-drop,
   .sp-drop__icon,
   .sp-drop__action,
+  .sp-photo-zone,
+  .sp-photo-zone__ghost,
+  .sp-photo-zone__tile,
   .sp-captcha .rw-btn {
     transition: none;
   }
@@ -1738,6 +2208,7 @@
   .sp-error,
   .sp-alert,
   .sp-drop__actions,
+  .sp-photo-card,
   .sp-copy-status[data-state] {
     animation: none;
   }

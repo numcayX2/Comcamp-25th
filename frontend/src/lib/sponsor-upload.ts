@@ -140,3 +140,102 @@ export async function prepareSponsorSlipFile(file: File): Promise<SponsorSlipChe
 
 const SLIP_MAX_EDGE = 1600;
 const SLIP_OPTIMIZE_ABOVE_BYTES = 300 * 1024;
+
+export type SponsorPhotoCheck =
+  | { ok: true; file: File; width: number; height: number }
+  | { ok: false; message: string };
+
+/** `accept` for the profile picture input: images only; HEIC is re-encoded in the browser. */
+export const SPONSOR_PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,image/heif';
+
+/** The server's minimum side (MinSponsorPhotoSide): a smaller source cannot fill a 200 px crop. */
+export const SPONSOR_PHOTO_MIN_SIDE = 200;
+
+const PHOTO_WRONG_TYPE = 'กรุณาเลือกรูปโปรไฟล์หรือโลโก้ (JPG หรือ PNG) ไม่รับไฟล์นี้';
+const PHOTO_HEIC = 'เปิดรูป HEIC ของ iPhone ในเบราว์เซอร์นี้ไม่ได้ กรุณาเลือกรูปเป็น JPG หรือ PNG';
+const PHOTO_TOO_SMALL = 'รูปเล็กเกินไป กรุณาใช้รูปที่ด้านกว้างและด้านสูงอย่างน้อย 200 พิกเซล';
+const PHOTO_UNREADABLE = 'เปิดรูปนี้ไม่ได้ กรุณาเลือกรูปอื่น (JPG หรือ PNG)';
+
+/**
+ * Decodes the chosen profile picture before the crop dialog opens (the dialog only needs a
+ * CanvasImageSource and its natural size). HEIC that the browser cannot decode falls through to
+ * the generic "use a JPG/PNG" message. Anything under 200 px a side is refused here, because the
+ * server requires a 200 px square and the crop could not reach it.
+ */
+export async function prepareSponsorPhotoFile(file: File): Promise<SponsorPhotoCheck> {
+  if (file.size === 0) return { ok: false, message: 'ไฟล์นี้ว่างเปล่า กรุณาเลือกรูปใหม่' };
+  const mime = uploadType(file);
+  if (!mime.startsWith('image/') || mime === 'image/gif' || mime === 'image/svg+xml') {
+    return { ok: false, message: PHOTO_WRONG_TYPE };
+  }
+  const img = await decodeImage(file);
+  if (!img) {
+    return { ok: false, message: mime === 'image/heic' || mime === 'image/heif' ? PHOTO_HEIC : PHOTO_UNREADABLE };
+  }
+  const { width, height } = img;
+  img.close();
+  if (Math.min(width, height) < SPONSOR_PHOTO_MIN_SIDE) return { ok: false, message: PHOTO_TOO_SMALL };
+  return { ok: true, file, width, height };
+}
+
+/** Source rectangle (see lib/sponsor-photo-crop cropRect) drawn into a square canvas as WebP/JPEG. */
+export interface SquareCropInput {
+  source: CanvasImageSource;
+  rect: { sx: number; sy: number; side: number };
+  side: number;
+}
+
+const PHOTO_MAX_BYTES = 1536 * 1024;
+
+/**
+ * Draws the crop into a square canvas of `side` px and encodes it as WebP (JPEG when WebP is not
+ * available), stepping the quality down until the file fits the server's 1.5 MB cap. Transparent
+ * PNG areas are filled white first, because JPEG has no alpha and a logo would otherwise go black.
+ */
+export async function cropToSquare(input: SquareCropInput): Promise<File | null> {
+  const canvas = document.createElement('canvas');
+  canvas.width = input.side;
+  canvas.height = input.side;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, input.side, input.side);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(input.source, input.rect.sx, input.rect.sy, input.rect.side, input.rect.side, 0, 0, input.side, input.side);
+
+  for (const quality of [0.86, 0.74, 0.62]) {
+    const encoded = await encodeCanvasOptimalSquare(canvas, quality);
+    if (encoded && encoded.blob.size <= PHOTO_MAX_BYTES) {
+      return new File([encoded.blob], `sponsor-photo.${encoded.ext}`, { type: encoded.mime, lastModified: Date.now() });
+    }
+  }
+  return null;
+}
+
+function encodeCanvasOptimalSquare(
+  canvas: HTMLCanvasElement,
+  quality: number,
+): Promise<EncodedCanvas | null> {
+  return new Promise((resolve) => {
+    canvas.toBlob(
+      (webp) => {
+        // Older WebKit answers a WebP request with PNG; fall back to JPEG so the server still takes it.
+        if (webp && webp.type === 'image/webp') {
+          resolve({ blob: webp, ext: 'webp', mime: 'image/webp' });
+          return;
+        }
+        canvas.toBlob(
+          (jpeg) => {
+            if (!jpeg || (jpeg.type && jpeg.type !== 'image/jpeg')) resolve(null);
+            else resolve({ blob: jpeg, ext: 'jpg', mime: 'image/jpeg' });
+          },
+          'image/jpeg',
+          Math.min(0.9, quality + 0.03),
+        );
+      },
+      'image/webp',
+      quality,
+    );
+  });
+}
