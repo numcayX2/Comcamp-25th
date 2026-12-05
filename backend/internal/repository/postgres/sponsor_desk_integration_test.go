@@ -121,6 +121,32 @@ func TestSponsorDeskPostgres_Inquiries(t *testing.T) {
 		t.Fatalf("delete with file and slip must return their paths: %v %+v", err, deleted)
 	}
 
+	// 000026: an optional profile picture with its consent round-trips, and the CHECKs enforce
+	// "consent required with a picture" and "images only".
+	photo := &domain.SponsorInquiry{Name: "ร้าน ค", Phone: "0812345680", Kind: domain.SponsorKindGoods,
+		Photo:        &domain.SponsorInquiryFile{Path: "sponsor-docs/inquiry-photo-x.png", MIME: "image/png", SizeBytes: 42, SHA256: hash},
+		PhotoConsent: true}
+	if err := inq.Create(ctx, photo, nil); err != nil {
+		t.Fatalf("create with photo: %v", err)
+	}
+	if got, err := inq.GetByID(ctx, photo.ID); err != nil || got.Photo == nil || *got.Photo != *photo.Photo || !got.PhotoConsent {
+		t.Fatalf("photo did not round-trip: %v %+v", err, got)
+	}
+	noConsent := &domain.SponsorInquiry{Name: "x", Phone: "0812345681", Kind: domain.SponsorKindGoods,
+		Photo: &domain.SponsorInquiryFile{Path: "sponsor-docs/inquiry-photo-y.png", MIME: "image/png", SizeBytes: 1, SHA256: hash}}
+	if err := inq.Create(ctx, noConsent, nil); err == nil {
+		t.Fatal("photo consent CHECK must reject a picture without consent")
+	}
+	badPhoto := &domain.SponsorInquiry{Name: "x", Phone: "0812345682", Kind: domain.SponsorKindGoods,
+		Photo:        &domain.SponsorInquiryFile{Path: "sponsor-docs/inquiry-photo-z.pdf", MIME: "application/pdf", SizeBytes: 1, SHA256: hash},
+		PhotoConsent: true}
+	if err := inq.Create(ctx, badPhoto, nil); err == nil {
+		t.Fatal("photo CHECK constraint must reject a PDF")
+	}
+	if d, err := inq.Delete(ctx, photo.ID, nil); err != nil || d.Photo == nil || d.Photo.Path != photo.Photo.Path {
+		t.Fatalf("delete with photo must return its path: %v %+v", err, d)
+	}
+
 	if _, err := inq.Delete(ctx, a.ID, nil); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
