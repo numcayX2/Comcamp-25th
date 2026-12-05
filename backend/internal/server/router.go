@@ -50,6 +50,10 @@ type RateLimits struct {
 	SponsorLogo *middleware.RateLimiter
 	// SponsorInquiry guards POST /api/sponsor-inquiries (see SponsorInquiryRatePer10Min).
 	SponsorInquiry *middleware.RateLimiter
+	// SponsorThanksPublic guards GET /api/sponsor-thanks (see SponsorThanksListRatePerMinute).
+	SponsorThanksPublic *middleware.RateLimiter
+	// SponsorThanksImage guards GET /api/sponsor-thanks/{id}/image (see SponsorThanksImageRatePerMinute).
+	SponsorThanksImage *middleware.RateLimiter
 }
 
 // PublicListRatePerMinute is the per-IP allowance for the public applicants list. The answer is
@@ -61,6 +65,10 @@ const (
 	PublicListRatePerMinute  = 60
 	SponsorListRatePerMinute = 60
 	SponsorLogoRatePerMinute = 300
+	// SponsorThanksListRatePerMinute / SponsorThanksImageRatePerMinute clone the sponsor buckets for
+	// the thank-you poster list and its images; the list is cached, the images are cache-busted files.
+	SponsorThanksListRatePerMinute  = 60
+	SponsorThanksImageRatePerMinute = 300
 	// SponsorInquiryRatePer10Min: a sponsor sends one inquiry; 5 per 10 minutes per IP leaves room
 	// for a retry or a colleague on the same network while slowing a spammer.
 	SponsorInquiryRatePer10Min = 5
@@ -83,6 +91,9 @@ func DefaultRateLimits() RateLimits {
 		SponsorsPublic: middleware.NewRateLimiter(SponsorListRatePerMinute, time.Minute),
 		SponsorLogo:    middleware.NewRateLimiter(SponsorLogoRatePerMinute, time.Minute),
 		SponsorInquiry: middleware.NewRateLimiter(SponsorInquiryRatePer10Min, 10*time.Minute),
+
+		SponsorThanksPublic: middleware.NewRateLimiter(SponsorThanksListRatePerMinute, time.Minute),
+		SponsorThanksImage:  middleware.NewRateLimiter(SponsorThanksImageRatePerMinute, time.Minute),
 	}
 }
 
@@ -101,6 +112,8 @@ type Services struct {
 	Setting   *service.SettingService
 	Payment   *service.PaymentService
 	Sponsor   *service.SponsorService
+	// SponsorThanks backs the home-page thank-you poster section after the gallery.
+	SponsorThanks *service.SponsorThanksService
 	// SponsorInquiry and SponsorDonation back the /sponsor form and the admin sponsor desk.
 	SponsorInquiry  *service.SponsorInquiryService
 	SponsorDonation *service.SponsorDonationService
@@ -113,6 +126,7 @@ func NewRouter(svc Services, opt Options) http.Handler {
 	settingHandler := handler.NewSettingHandler(svc.Setting)
 	paymentHandler := handler.NewPaymentHandler(svc.Payment)
 	sponsorHandler := handler.NewSponsorHandler(svc.Sponsor)
+	sponsorThanksHandler := handler.NewSponsorThanksHandler(svc.SponsorThanks)
 	sponsorDesk := handler.NewSponsorDeskHandler(svc.SponsorInquiry, svc.SponsorDonation)
 	swaggerHandler := handler.NewSwaggerHandler(opt.OpenAPISpec)
 	limits := opt.RateLimits
@@ -124,6 +138,12 @@ func NewRouter(svc Services, opt Options) http.Handler {
 	}
 	if limits.SponsorInquiry == nil {
 		limits.SponsorInquiry = middleware.NewRateLimiter(SponsorInquiryRatePer10Min, 10*time.Minute)
+	}
+	if limits.SponsorThanksPublic == nil {
+		limits.SponsorThanksPublic = middleware.NewRateLimiter(SponsorThanksListRatePerMinute, time.Minute)
+	}
+	if limits.SponsorThanksImage == nil {
+		limits.SponsorThanksImage = middleware.NewRateLimiter(SponsorThanksImageRatePerMinute, time.Minute)
 	}
 
 	r := chi.NewRouter()
@@ -160,6 +180,8 @@ func NewRouter(svc Services, opt Options) http.Handler {
 			super := middleware.RequireRoles(rolesSuper...)
 			adminMultipart.With(super).Post("/admin/sponsors", sponsorHandler.AdminCreate)
 			adminMultipart.With(super).Patch("/admin/sponsors/{id}", sponsorHandler.AdminUpdate)
+			adminMultipart.With(super).Post("/admin/sponsor-thanks", sponsorThanksHandler.AdminCreate)
+			adminMultipart.With(super).Patch("/admin/sponsor-thanks/{id}", sponsorThanksHandler.AdminUpdate)
 			adminMultipart.With(super).Put("/admin/sponsor-donations/{id}/files/{kind}", sponsorDesk.PutDonationFile)
 		})
 
@@ -174,6 +196,8 @@ func NewRouter(svc Services, opt Options) http.Handler {
 			json.Get("/settings/public", settingHandler.GetPublic)
 			json.With(limits.SponsorsPublic.Middleware).Get("/sponsors", sponsorHandler.ListPublic)
 			json.With(limits.SponsorLogo.Middleware).Get("/sponsors/{id}/logo", sponsorHandler.GetLogo)
+			json.With(limits.SponsorThanksPublic.Middleware).Get("/sponsor-thanks", sponsorThanksHandler.ListPublic)
+			json.With(limits.SponsorThanksImage.Middleware).Get("/sponsor-thanks/{id}/image", sponsorThanksHandler.GetImage)
 			json.With(limits.SponsorInquiry.Middleware).Post("/sponsor-inquiries", sponsorDesk.SubmitInquiry)
 
 			json.With(limits.Submit.Middleware).Post("/applications", appHandler.Submit)
@@ -199,6 +223,7 @@ func NewRouter(svc Services, opt Options) http.Handler {
 				admin.With(editors).Patch("/admin/applications/{id}", appHandler.AdminUpdateStatus)
 				admin.With(editors).Patch("/admin/applications/{id}/profile", appHandler.AdminUpdateProfile)
 				admin.With(editors).Patch("/admin/applications/{id}/payment-deadline", appHandler.AdminSetPaymentDeadline)
+				admin.With(editors).Patch("/admin/applications/{id}/follow-up", appHandler.AdminSetFollowUp)
 				admin.With(super).Delete("/admin/applications/{id}", appHandler.AdminDelete)
 				admin.With(payments).Get("/admin/applications/{id}/slip", paymentHandler.GetSlip)
 				admin.With(payments).Patch("/admin/applications/{id}/verify-slip", paymentHandler.VerifySlip)
@@ -207,6 +232,9 @@ func NewRouter(svc Services, opt Options) http.Handler {
 				admin.With(anyAdmin).Get("/admin/sponsors", sponsorHandler.AdminList)
 				admin.With(super).Put("/admin/sponsors/order", sponsorHandler.AdminReorder)
 				admin.With(super).Delete("/admin/sponsors/{id}", sponsorHandler.AdminDelete)
+				admin.With(anyAdmin).Get("/admin/sponsor-thanks", sponsorThanksHandler.AdminList)
+				admin.With(super).Put("/admin/sponsor-thanks/order", sponsorThanksHandler.AdminReorder)
+				admin.With(super).Delete("/admin/sponsor-thanks/{id}", sponsorThanksHandler.AdminDelete)
 				admin.With(anyAdmin).Get("/admin/sponsor-inquiries", sponsorDesk.ListInquiries)
 				admin.With(super).Patch("/admin/sponsor-inquiries/{id}", sponsorDesk.UpdateInquiry)
 				admin.With(super).Delete("/admin/sponsor-inquiries/{id}", sponsorDesk.DeleteInquiry)

@@ -36,6 +36,7 @@ func main() {
 		paymentRepo  domain.PaymentRepository
 		auditRepo    domain.AuditRepository
 		sponsorRepo  domain.SponsorRepository
+		thanksRepo   domain.SponsorThanksRepository
 		inquiryRepo  domain.SponsorInquiryRepository
 		donationRepo domain.SponsorDonationRepository
 	)
@@ -63,6 +64,7 @@ func main() {
 		paymentRepo = postgres.NewPaymentPostgresRepo(pool)
 		auditRepo = postgres.NewAuditPostgresRepo(pool)
 		sponsorRepo = postgres.NewSponsorPostgresRepo(pool)
+		thanksRepo = postgres.NewSponsorThanksPostgresRepo(pool)
 		inquiryRepo = postgres.NewSponsorInquiryPostgresRepo(pool)
 		donationRepo = postgres.NewSponsorDonationPostgresRepo(pool)
 		defer pool.Close()
@@ -101,6 +103,7 @@ func main() {
 		paymentRepo = memory.NewMemoryPaymentRepo(memApp)
 		auditRepo = memApp.Audit()
 		sponsorRepo = memory.NewMemorySponsorRepo(memApp.Audit())
+		thanksRepo = memory.NewMemorySponsorThanksRepo(memApp.Audit())
 		inquiryRepo = memory.NewMemorySponsorInquiryRepo(memApp.Audit())
 		donationRepo = memory.NewMemorySponsorDonationRepo(memApp.Audit())
 	}
@@ -147,6 +150,7 @@ func main() {
 		WithMailer(mailer).
 		WithSlipFileRemover(paymentSvc.RemoveSlipFile)
 	sponsorSvc := service.NewSponsorService(sponsorRepo, cfg.UploadDir)
+	thanksSvc := service.NewSponsorThanksService(thanksRepo, cfg.UploadDir)
 	inquirySvc.WithNotifier(mailer)
 	// New applications go to the same staff list as sponsor inquiries (/admin → ผู้สนับสนุน → อีเมลแจ้งเตือน).
 	applicantSvc.WithStaffNotify(mailer, inquirySvc.NotifyEmails)
@@ -156,6 +160,7 @@ func main() {
 		Setting:         settingSvc,
 		Payment:         paymentSvc,
 		Sponsor:         sponsorSvc,
+		SponsorThanks:   thanksSvc,
 		SponsorInquiry:  inquirySvc,
 		SponsorDonation: service.NewSponsorDonationService(donationRepo, auditRepo, cfg.UploadDir).WithInquiries(inquiryRepo),
 	}

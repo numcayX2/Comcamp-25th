@@ -2,48 +2,67 @@
 /**
  * HeroSection.astro — ComCamp #25 Hero Section
  *
- * Usage:
- *   <HeroSection />                      → Clean bold sans title (Swiss editorial)
- *   <HeroSection titleStyle="pixel" />   → Pixel / dot-matrix title (Figma draft)
+ * The hero title is the real logo, server-rendered as one inline SVG built from
+ * `lib/logo-glyphs.ts` (16 traced polygons in 11 character groups). It is in the
+ * HTML at first paint — the mosaic intro only enhances it (see scripts/intro/).
  */
 import '@fontsource/space-grotesk/700.css';
 import BookOpen from '@lucide/astro/icons/book-open';
 import { CAMP_FEE_TEXT, REGISTRATION_OPEN_AT, formatBangkokTime, formatThaiDateShort } from '../lib/camp-facts';
+import { LOGO, LOGO_CHARS } from '../lib/logo-glyphs';
 
 interface Props {
-  titleStyle?: 'sans' | 'pixel';
   registerHref?: string;
   statusHref?: string;
   guideHref?: string;
 }
 
 const {
-  titleStyle = 'sans',
   registerHref = '/register',
   statusHref = '/status',
   guideHref = '/guide',
 } = Astro.props;
 ---
 
-<section class="hero" id="sec-hero" data-title-style={titleStyle} aria-labelledby="hero-title">
+<section class="hero" id="sec-hero" aria-labelledby="hero-title">
   <div class="hero__grid">
     <div class="hero__copy">
       <p class="hero__eyebrow"><span>มหาวิทยาลัยแม่โจ้</span><i aria-hidden="true"></i></p>
 
       <h1 class="hero__title" id="hero-title" aria-label="Comcamp 25th">
-        <span>Comcamp</span> <span>25th</span>
+        <svg
+          class="hero__mark"
+          viewBox={`0 0 ${LOGO.w} ${LOGO.h}`}
+          role="img"
+          aria-hidden="true"
+          focusable="false"
+          preserveAspectRatio="xMinYMid meet"
+        >
+          {LOGO_CHARS.map((char, i) => (
+            <g class="glyph" data-i={i}>
+              {char.glyphs.map((gi) => (
+                <path d={LOGO.glyphs[gi].d} fill="currentColor" fill-rule="evenodd" />
+              ))}
+            </g>
+          ))}
+        </svg>
       </h1>
 
       <p class="hero__edition"><span>ComCamp #25</span> · <span>จัดค่าย 5–7 ก.พ. 2570</span></p>
 
-      <p class="hero__cert" role="note">
-        <span class="hero__cert-tag">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="9" r="5.5"/><path d="M8.6 13.6 7 21l5-2.6 5 2.6-1.6-7.4"/><path d="m12 6.6.8 1.7 1.8.2-1.3 1.2.4 1.8-1.7-.9-1.7.9.4-1.8-1.3-1.2 1.8-.2z"/></svg>
-          เกียรติบัตร
+      <div class="hero__cert" role="note">
+        <span class="hero__cert-seal" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="12" cy="9" r="5.5"/><path d="M8.6 13.6 7 21l5-2.6 5 2.6-1.6-7.4"/><path d="m12 6.6.8 1.7 1.8.2-1.3 1.2.4 1.8-1.7-.9-1.7.9.4-1.8-1.3-1.2 1.8-.2z"/></svg>
         </span>
-        <span class="hero__cert-text hero__cert-text--full">ผู้เข้าร่วมทุกคนได้รับ<span class="ed-nw">เกียรติบัตร</span>จาก<span class="ed-nw">สาขาวิชาวิทยาการคอมพิวเตอร์</span> <span class="ed-nw">มหาวิทยาลัยแม่โจ้</span> <span class="hero__cert-sub">ได้รับการพิจารณาเป็นพิเศษ เฉพาะเมื่อยื่น<span class="ed-nw">แฟ้มสะสมผลงาน (Portfolio)</span> เข้าศึกษาต่อที่<span class="ed-nw">สาขาวิชาวิทยาการคอมพิวเตอร์</span> <span class="ed-nw">มหาวิทยาลัยแม่โจ้</span></span></span>
-        <span class="hero__cert-text hero__cert-text--short">ผู้เข้าร่วมทุกคนได้รับ<span class="ed-nw">เกียรติบัตร</span> <span class="hero__cert-sub">พิจารณาพิเศษ เฉพาะยื่น Portfolio ที่<span class="ed-nw">วิทยาการคอมพิวเตอร์</span> <span class="ed-nw">ม.แม่โจ้</span></span></span>
-      </p>
+        <span class="hero__cert-text hero__cert-text--full"><span class="hero__cert-lead">เกียรติบัตรพิเศษ ใช้ยื่น Portfolio ได้</span><span class="hero__cert-note">ได้รับการพิจารณาพิเศษ เมื่อยื่นเข้า<span class="ed-nw">วิทยาการคอมพิวเตอร์</span> <span class="ed-nw">ม.แม่โจ้</span></span></span>
+        <span class="hero__cert-text hero__cert-text--short"><span class="hero__cert-lead">เกียรติบัตรพิเศษ</span><span class="hero__cert-note">ใช้ยื่น Portfolio เข้า <span class="ed-nw">CS ม.แม่โจ้</span></span></span>
+        <details class="hero__cert-more">
+          <summary class="hero__cert-info" aria-label="รายละเอียดเกียรติบัตรและการยื่น Portfolio">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="6" r="1.25" fill="currentColor" stroke="none"/><path d="M12 10.5v8.5"/></svg>
+          </summary>
+          <p class="hero__cert-bubble"><span class="hero__cert-bubble-text">ผู้เข้าร่วมทุกคนได้รับเกียรติบัตรจาก<span class="ed-nw">สาขาวิชาวิทยาการคอมพิวเตอร์</span> <span class="ed-nw">มหาวิทยาลัยแม่โจ้</span> นำไปแนบใน<span class="ed-nw">แฟ้มสะสมผลงาน (Portfolio)</span> ได้ และได้รับการพิจารณาเป็นพิเศษ เฉพาะเมื่อยื่นเข้าศึกษาต่อที่<span class="ed-nw">สาขาวิชาวิทยาการคอมพิวเตอร์</span> <span class="ed-nw">มหาวิทยาลัยแม่โจ้</span></span></p>
+        </details>
+      </div>
 
       <p class="hero__sub">
         3 วัน 2 คืน ลงมือต่อวงจรจริง อ่านค่าเซนเซอร์ Ultrasonic และ LDR แล้วสร้าง Web Dashboard สั่งงานผ่านสมาร์ตโฟน — เริ่มจากศูนย์ได้ มี AI ช่วยขึ้นโครงและดีบักโค้ด
@@ -201,41 +220,20 @@ const {
       });
     }
 
-    // 2) Hero title scramble + SplitText subtitle reveal (zero CLS, instant static under reduced motion)
+    // 2) SplitText subtitle reveal (zero CLS, instant static under reduced motion).
+    // The title is server-rendered SVG — nothing to scramble and nothing to pin.
     const reduceMQ = window.matchMedia?.('(prefers-reduced-motion: reduce)') ?? null;
     if (!reduceMQ?.matches) {
-      const title = document.getElementById('hero-title');
       const sub = section.querySelector<HTMLElement>('.hero__sub');
-      const spans = title ? Array.from(title.querySelectorAll('span')) : [];
-      const targets = spans.map((el) => el.textContent ?? '');
-      const GLYPHS = '01#@$%*+=<>[]/\\ABCDEFGHKMNPQRSTUVWXYZ25';
-      const DURATION_MS = 1450;
-      const STEP_MS = 38;
       const introAc = new AbortController();
 
-      let scrambleRaf = 0;
       let splitInstance: ReturnType<typeof SplitText.create> | null = null;
       let subTween: gsap.core.Tween | null = null;
       let veilMo: MutationObserver | null = null;
       let veilFallbackTimer = 0;
       let startDelayTimer = 0;
 
-      const randomGlyph = () => GLYPHS[(Math.random() * GLYPHS.length) | 0];
-
-      const releaseSpans = () => {
-        spans.forEach((el, i) => {
-          el.textContent = targets[i];
-          el.style.removeProperty('display');
-          el.style.removeProperty('width');
-        });
-      };
-
       const settleImmediately = () => {
-        if (scrambleRaf) {
-          cancelAnimationFrame(scrambleRaf);
-          scrambleRaf = 0;
-        }
-        releaseSpans();
         if (subTween) {
           subTween.kill();
           subTween = null;
@@ -244,71 +242,6 @@ const {
           splitInstance.revert();
           splitInstance = null;
         }
-      };
-
-      const startScramble = () => {
-        if (cancelled || reduceMQ?.matches || !title || title.dataset.scrambled === '1' || spans.length === 0) return;
-        title.dataset.scrambled = '1';
-
-        const totalChars = targets.reduce((acc, s) => acc + s.length, 0);
-        if (totalChars === 0) return;
-
-        // Scrambled glyphs are wider/narrower than the real letters; pin each word's box so
-        // "25th" does not jitter sideways (that movement was counted as layout shift).
-        spans.forEach((el) => {
-          const w = el.getBoundingClientRect().width;
-          if (w > 0) {
-            el.style.display = 'inline-block';
-            el.style.width = `${w}px`;
-          }
-        });
-
-        let t0 = 0;
-        let lastTick = 0;
-
-        const frame = (now: number) => {
-          scrambleRaf = 0;
-          if (cancelled || reduceMQ?.matches) {
-            releaseSpans();
-            return;
-          }
-          if (!t0) t0 = now;
-          const elapsed = Math.max(0, now - t0);
-          const progress = Math.min(1, elapsed / DURATION_MS);
-
-          if (progress >= 1) {
-            releaseSpans();
-            return;
-          }
-
-          if (!lastTick || now - lastTick >= STEP_MS) {
-            lastTick = now;
-            const eased = 1 - Math.pow(1 - progress, 2.2);
-            const lockedGlobal = Math.floor(eased * totalChars);
-
-            let offset = 0;
-            spans.forEach((el, sIdx) => {
-              const target = targets[sIdx];
-              let out = '';
-              for (let c = 0; c < target.length; c++) {
-                const ch = target[c];
-                if (ch === ' ') {
-                  out += ' ';
-                } else if (offset + c < lockedGlobal) {
-                  out += ch;
-                } else {
-                  out += randomGlyph();
-                }
-              }
-              el.textContent = out;
-              offset += target.length;
-            });
-          }
-
-          scrambleRaf = requestAnimationFrame(frame);
-        };
-
-        scrambleRaf = requestAnimationFrame(frame);
       };
 
       const startSubtitleReveal = () => {
@@ -351,12 +284,6 @@ const {
         });
       };
 
-      const startAll = (animateSub: boolean) => {
-        if (cancelled || reduceMQ?.matches) return;
-        startScramble();
-        if (animateSub) startSubtitleReveal();
-      };
-
       if (reduceMQ) {
         reduceMQ.addEventListener(
           'change',
@@ -375,11 +302,9 @@ const {
         !veil.classList.contains('is-done') &&
         !document.documentElement.classList.contains('veil-skip');
 
-      if (!veilActive) {
-        // Repeat visit / reduced motion / anchor jump: the veil is already gone,
-        // so a subtitle entrance would flash the text from hidden → visible.
-        startAll(false);
-      } else {
+      // Repeat visit / anchor jump: the veil is already gone, so a subtitle entrance
+      // would flash the text from hidden → visible. Leave it static.
+      if (veilActive) {
         let started = false;
         const trigger = () => {
           if (started || cancelled) return;
@@ -394,7 +319,7 @@ const {
           }
           startDelayTimer = window.setTimeout(() => {
             startDelayTimer = 0;
-            startAll(true);
+            startSubtitleReveal();
           }, 120);
         };
 
@@ -402,7 +327,9 @@ const {
           if (veil.classList.contains('is-done') || veil.hidden) trigger();
         });
         veilMo.observe(veil, { attributes: true, attributeFilter: ['class', 'hidden'] });
-        veilFallbackTimer = window.setTimeout(trigger, 1000);
+        // Safety net only (the mosaic intro runs ≈ 2.85 s and always sets `is-done`);
+        // this must outlast the longest intro or the reveal plays behind the curtain.
+        veilFallbackTimer = window.setTimeout(trigger, 3600);
       }
 
       cleanups.push(() => {
@@ -414,6 +341,113 @@ const {
         if (veilFallbackTimer) window.clearTimeout(veilFallbackTimer);
         if (startDelayTimer) window.clearTimeout(startDelayTimer);
         settleImmediately();
+      });
+    }
+
+    // 3) Certificate info bubble — native <details> does the toggling and stays the source
+    // of truth; this adds Escape / outside-pointerdown close and a spring close timeline that
+    // only intercepts the summary click while the details is open. Aborted on swap.
+    const cert = section.querySelector<HTMLElement>('.hero__cert');
+    const certMore = section.querySelector<HTMLDetailsElement>('.hero__cert-more');
+    const certInfo = certMore?.querySelector<HTMLElement>('.hero__cert-info') ?? null;
+    if (cert && certMore && certInfo) {
+      const certAc = new AbortController();
+      const listenerOpts = { signal: certAc.signal };
+      // Checked on every use: reduced motion (or no CSS animation / linear() support) = native toggle.
+      const motionOK = () =>
+        !(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) &&
+        typeof certMore.animate === 'function' &&
+        (typeof CSS === 'undefined' || CSS.supports('animation-timing-function', 'linear(0, 1)'));
+
+      let closeTimer = 0;
+      let closing = false;
+
+      const cancelClose = () => {
+        if (closeTimer) window.clearTimeout(closeTimer);
+        closeTimer = 0;
+        closing = false;
+        certMore.classList.remove('is-closing');
+      };
+
+      const finishClose = () => {
+        if (!closing) return;
+        if (closeTimer) window.clearTimeout(closeTimer);
+        closeTimer = 0;
+        closing = false;
+        certMore.classList.remove('is-closing');
+        certMore.open = false;
+      };
+
+      const requestClose = (refocus = false) => {
+        if (!certMore.open || closing) return;
+        if (!motionOK()) {
+          certMore.open = false;
+          if (refocus) certInfo.focus();
+          return;
+        }
+        closing = true;
+        certMore.classList.add('is-closing');
+        const bubble = certMore.querySelector<HTMLElement>('.hero__cert-bubble');
+        bubble?.addEventListener(
+          'animationend',
+          (e) => {
+            if ((e as AnimationEvent).animationName === 'cert-bubble-out') finishClose();
+          },
+          { once: true, signal: certAc.signal }
+        );
+        // Safety net: animationend never fires if the animation is skipped (e.g. element hidden).
+        closeTimer = window.setTimeout(finishClose, 250);
+        if (refocus) certInfo.focus();
+      };
+
+      certInfo.addEventListener(
+        'click',
+        (e) => {
+          if (closing) {
+            // Click during the close animation reopens immediately.
+            e.preventDefault();
+            cancelClose();
+            return;
+          }
+          if (certMore.open && motionOK()) {
+            e.preventDefault();
+            requestClose();
+          }
+        },
+        listenerOpts
+      );
+
+      certMore.addEventListener(
+        'toggle',
+        () => {
+          if (certMore.open) cert.classList.add('is-seen');
+        },
+        listenerOpts
+      );
+
+      document.addEventListener(
+        'keydown',
+        (e) => {
+          if (e.key !== 'Escape' || !certMore.open) return;
+          requestClose(true);
+        },
+        listenerOpts
+      );
+
+      document.addEventListener(
+        'pointerdown',
+        (e) => {
+          if (!certMore.open || closing) return;
+          if (!cert.contains(e.target as Node)) requestClose();
+        },
+        listenerOpts
+      );
+
+      cleanups.push(() => {
+        certAc.abort();
+        if (closeTimer) window.clearTimeout(closeTimer);
+        closeTimer = 0;
+        closing = false;
       });
     }
 

@@ -83,13 +83,19 @@ type MemoryApplicantRepo struct {
 	// self-service withdrawal can check for slips under the same locks. Lock order everywhere:
 	// payments.mu before mu.
 	payments *MemoryPaymentRepo
+
+	// followUps is the staff follow-up record per applicant (migration 000025). It is a separate
+	// map so a follow-up save can never touch the applicant row (whose updated_at feeds the
+	// payment deadline).
+	followUps map[uuid.UUID]*domain.ApplicantFollowUp
 }
 
 func NewMemoryApplicantRepo() *MemoryApplicantRepo {
 	return &MemoryApplicantRepo{
-		data:  make(map[uuid.UUID]*domain.Applicant),
-		logs:  make([]*domain.ApplicantStatusLog, 0),
-		audit: NewMemoryAuditRepo(),
+		data:      make(map[uuid.UUID]*domain.Applicant),
+		logs:      make([]*domain.ApplicantStatusLog, 0),
+		audit:     NewMemoryAuditRepo(),
+		followUps: make(map[uuid.UUID]*domain.ApplicantFollowUp),
 	}
 }
 
@@ -653,6 +659,8 @@ func (m *MemoryApplicantRepo) PurgeWithdrawn(ctx context.Context, applicationNo 
 	}
 	m.logs = logs
 	delete(m.data, target.ID)
+	// Mirrors the ON DELETE CASCADE on applicant_followups.
+	delete(m.followUps, target.ID)
 
 	if audit != nil {
 		return slipURLs, m.audit.Log(ctx, withDetail(audit, "slipFiles", len(slipURLs)))

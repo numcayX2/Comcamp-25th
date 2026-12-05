@@ -1711,6 +1711,198 @@
       .then(function(){ clearTimeout(sponsorTimeoutId); });
   })();
 
+
+  // Sponsor thank-you posters (#thanks, after the gallery). Fetched at boot from
+  // GET /api/sponsor-thanks (cached server-side) and revealed only when at least one valid poster
+  // arrives; no JS, an error or an empty list leaves it hidden. Server data goes into the DOM
+  // through createElement / textContent / properties only (never innerHTML).
+  (function initThanks(){
+    var section = $('thanks');
+    var rail = section ? section.querySelector('[data-thanks-rail]') : null;
+    var list = section ? section.querySelector('[data-thanks-list]') : null;
+    if (!section || !rail || !list || typeof fetch !== 'function') return;
+    var IMAGE_PATH = /^\/api\/sponsor-thanks\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/image\?v=[0-9a-f]+$/;
+    // Cross-origin API in dev (absolute base): image paths need its origin.
+    var imageOrigin = '';
+    if (/^https?:\/\//i.test(API_BASE)) {
+      try { imageOrigin = new URL(API_BASE).origin; } catch (e) { return; }
+    }
+
+    var buildCard = function(p){
+      if (!p || typeof p.alt !== 'string' || typeof p.imageUrl !== 'string') return null;
+      if (!IMAGE_PATH.test(p.imageUrl)) return null;
+      var alt = p.alt.trim();
+      if (!alt) return null;
+
+      var li = document.createElement('li');
+      var fig = document.createElement('figure');
+      fig.className = 'thx-card';
+      var inner = document.createElement('div');
+      inner.className = 'thx-card__inner';
+
+      var front = document.createElement('div');
+      front.className = 'thx-card__face thx-card__front';
+      var img = document.createElement('img');
+      img.alt = alt;
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      if (typeof p.width === 'number' && p.width > 0) img.width = p.width;
+      if (typeof p.height === 'number' && p.height > 0) img.height = p.height;
+      img.addEventListener('load', refreshEditorialTriggers, { once: true });
+      img.addEventListener('error', refreshEditorialTriggers, { once: true });
+      img.src = imageOrigin + p.imageUrl;
+      front.appendChild(img);
+
+      var back = document.createElement('div');
+      back.className = 'thx-card__face thx-card__back';
+      back.setAttribute('aria-hidden', 'true');
+      var mark = document.createElement('img');
+      mark.className = 'thx-card__mark';
+      mark.src = '/assets/logo/comcamp25-logo-sm.webp';
+      mark.alt = '';
+      mark.width = 420;
+      mark.height = 297;
+      mark.decoding = 'async';
+      back.appendChild(mark);
+
+      inner.appendChild(front);
+      inner.appendChild(back);
+      fig.appendChild(inner);
+      li.appendChild(fig);
+      return li;
+    };
+
+    var prevBtn = section.querySelector('[data-thanks-prev]');
+    var nextBtn = section.querySelector('[data-thanks-next]');
+    var stage = section.querySelector('.ed-thanks__stage');
+    var navCleanups = [];
+    var motionBehavior = function(){
+      return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    };
+    var scrollStep = function(){
+      var first = list.querySelector('li');
+      if (!first) return list.clientWidth * 0.8;
+      var styles = window.getComputedStyle(list);
+      var gap = parseFloat(styles.columnGap || styles.gap || '0') || 0;
+      return first.getBoundingClientRect().width + gap;
+    };
+    // The list is the scrolling element (overflow-x lives there) and therefore also the
+    // keyboard focus target: it only takes a tab stop while it actually overflows.
+    var updateNav = function(){
+      var max = list.scrollWidth - list.clientWidth - 1;
+      if (max > 0) list.setAttribute('tabindex', '0');
+      else list.removeAttribute('tabindex');
+      if (!prevBtn || !nextBtn) return;
+      prevBtn.disabled = list.scrollLeft <= 0;
+      nextBtn.disabled = max <= 0 || list.scrollLeft >= max;
+      // Nothing to scroll (one card, or all cards fit): the mobile nav row is dead UI.
+      if (stage) stage.setAttribute('data-overflow', max > 0 ? '1' : '0');
+    };
+    var bindNav = function(){
+      if (prevBtn) {
+        var onPrev = function(){ list.scrollBy({ left: -scrollStep(), behavior: motionBehavior() }); };
+        prevBtn.addEventListener('click', onPrev);
+        navCleanups.push(function(){ prevBtn.removeEventListener('click', onPrev); });
+      }
+      if (nextBtn) {
+        var onNext = function(){ list.scrollBy({ left: scrollStep(), behavior: motionBehavior() }); };
+        nextBtn.addEventListener('click', onNext);
+        navCleanups.push(function(){ nextBtn.removeEventListener('click', onNext); });
+      }
+      var onScroll = function(){ updateNav(); };
+      var onResize = function(){ updateNav(); };
+      list.addEventListener('scroll', onScroll, { passive: true });
+      window.addEventListener('resize', onResize);
+      navCleanups.push(function(){
+        list.removeEventListener('scroll', onScroll);
+        window.removeEventListener('resize', onResize);
+      });
+      updateNav();
+    };
+
+    // Flip intro: one ScrollTrigger on the section. The back-face-first state exists only inside
+    // this matchMedia block, so reduced-motion / no-JS users always see the poster flat.
+    var initFlip = function(){
+      if (typeof gsap === 'undefined' || typeof ScrollTrigger === 'undefined') return;
+      var cards = list.querySelectorAll('.thx-card');
+      if (!cards.length) return;
+      var mm = gsap.matchMedia();
+      addCleanup(function(){ try { mm.revert(); } catch (e) {} });
+      mm.add('(prefers-reduced-motion: no-preference)', function(){
+        var mobile = window.matchMedia('(max-width: 767px)').matches;
+        var inners = [];
+        for (var i = 0; i < cards.length; i++) {
+          // On mobile only the first two cards enter the viewport; the rest stay flat.
+          if (mobile && i > 1) break;
+          var inner = cards[i].querySelector('.thx-card__inner');
+          if (inner) inners.push(inner);
+        }
+        if (!inners.length) return;
+        var vh = window.innerHeight || document.documentElement.clientHeight;
+        // Deep link / restored scroll already at or past the trigger: keep the posters flat.
+        if (section.getBoundingClientRect().top < vh * 0.8) return;
+
+        gsap.set(inners, { rotateY: 180 });
+        var tl = gsap.timeline({
+          scrollTrigger: { trigger: section, start: 'top 80%', once: true }
+        });
+        tl.to(inners, { rotateY: 0, duration: 0.7, ease: 'power3.out', stagger: 0.08, clearProps: 'transform' });
+        return function(){
+          if (tl.scrollTrigger) tl.scrollTrigger.kill();
+          tl.kill();
+          gsap.set(inners, { clearProps: 'transform' });
+        };
+      });
+    };
+
+    addCleanup(function(){
+      for (var i = navCleanups.length - 1; i >= 0; i--) {
+        try { navCleanups[i](); } catch (e) {}
+      }
+      navCleanups.length = 0;
+    });
+
+    var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timeoutId = setTimeout(function(){ if (controller) controller.abort(); }, 8000);
+    addCleanup(function(){
+      clearTimeout(timeoutId);
+      if (controller) {
+        try { controller.abort(); } catch (e) {}
+      }
+    });
+
+    fetch(API_BASE.replace(/\/$/, '') + '/sponsor-thanks', {
+      signal: controller ? controller.signal : undefined,
+      headers: { 'Accept': 'application/json' }
+    })
+      .then(function(res){
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function(data){
+        if (unmounted) return;
+        var items = data && Array.isArray(data.posters) ? data.posters : [];
+        var frag = document.createDocumentFragment();
+        var count = 0;
+        for (var i = 0; i < items.length; i++) {
+          var card = buildCard(items[i]);
+          if (!card) continue;
+          frag.appendChild(card);
+          count++;
+        }
+        if (!count) return;
+        list.textContent = '';
+        list.appendChild(frag);
+        list.setAttribute('data-count', String(count));
+        section.hidden = false;
+        bindNav();
+        initFlip();
+        refreshEditorialTriggers();
+      })
+      .catch(function(){ /* stays hidden */ })
+      .then(function(){ clearTimeout(timeoutId); });
+  })();
+
   function bootGsapOnce(){
     if (unmounted || gsapBooted) return;
     if (typeof gsap === 'undefined' || typeof ScrollTrigger === 'undefined') return;

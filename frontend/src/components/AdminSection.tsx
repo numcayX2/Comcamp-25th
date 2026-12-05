@@ -71,6 +71,7 @@ import { AdminSideMenu } from './admin/AdminSideMenu';
 import { AdminFilterTabs } from './admin/AdminFilterTabs';
 import { AdminPaymentDeadline, canExtendPaymentDeadline } from './admin/AdminPaymentDeadline';
 import { FacebookProfileLink } from './admin/FacebookProfileLink';
+import { AdminFollowUp } from './admin/AdminFollowUp';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { StatefulButton } from './admin/ui/StatefulButton';
 import { VanishSearchInput } from './admin/ui/VanishSearchInput';
@@ -1215,6 +1216,11 @@ export function AdminSection() {
     setApps((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
   }
 
+  /** The follow-up editor keeps its own inline feedback, so only the row is replaced. */
+  function onFollowUpSaved(updated: Application) {
+    setApps((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+  }
+
   function onProfileSaved(updated: Application) {
     setApps((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
     setActionSuccess(`บันทึกการแก้ไขข้อมูลของ ${updated.id} เรียบร้อยแล้ว`);
@@ -2136,6 +2142,11 @@ export function AdminSection() {
                     const showAllergy = Boolean(allergyText) && isMeaningfulNote(allergyText);
                     const showMedical = Boolean(medicalText) && isMeaningfulNote(medicalText);
                     const showExtended = canExtendPaymentDeadline(a) && hasActivePaymentExtension(a.paymentExtendedUntil, nowMs);
+                    const followUp = a.followUp ?? null;
+                    // The follow-up chip is shown for every row (admins only), so "รอติดต่อ" marks
+                    // the applicants nobody has worked yet.
+                    const showFollowUp = can.changeStatus;
+                    const followUpTitle = followUp?.note.trim() ? followUp.note.trim().split('\n')[0] : undefined;
                     // Any panel open under the row lifts it out of the ledger as a raised card.
                     const rowExpanded = Boolean(pendingChange) || detailOpen || editing || (open && can.viewSlip);
 
@@ -2175,8 +2186,41 @@ export function AdminSection() {
                             <p className="mt-0.5 font-mono text-xs leading-5 tabular-nums" style={{ color: INK_2 }}>
                               {a.phone}
                             </p>
-                            {(showAllergy || showMedical || showExtended) && (
+                            {(showFollowUp || showAllergy || showMedical || showExtended) && (
                               <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                {showFollowUp && (
+                                  <span
+                                    className="inline-flex max-w-full items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-4"
+                                    style={{
+                                      borderColor: followUp?.contactStatus === 'CONTACTED' ? SUCCESS : RULE,
+                                      color: followUp?.contactStatus === 'CONTACTED' ? INK : INK_2,
+                                      backgroundColor: SURFACE_SUBTLE,
+                                    }}
+                                    title={followUpTitle}
+                                  >
+                                    {followUp?.contactStatus === 'CONTACTED' ? (
+                                      <>
+                                        <span
+                                          aria-hidden="true"
+                                          className="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
+                                          style={{ backgroundColor: SUCCESS }}
+                                        />
+                                        <span className="truncate">ติดต่อแล้ว</span>
+                                      </>
+                                    ) : (
+                                      <span className="truncate">รอติดต่อ</span>
+                                    )}
+                                  </span>
+                                )}
+                                {showFollowUp && followUp?.forfeitDecision === 'AGREED' && (
+                                  <span
+                                    className="inline-flex max-w-full items-center rounded-full border px-2 py-0.5 text-[11px] font-medium leading-4"
+                                    style={{ borderColor: AMBER_TEXT, color: AMBER_TEXT, backgroundColor: SURFACE_SUBTLE }}
+                                    title={followUpTitle}
+                                  >
+                                    <span className="truncate">สละสิทธิ์</span>
+                                  </span>
+                                )}
                                 {showAllergy && (
                                   <span
                                     className="inline-flex max-w-full items-center rounded-full border px-2 py-0.5 text-[11px] font-medium leading-4"
@@ -2587,6 +2631,15 @@ export function AdminSection() {
                             token={token}
                             nowMs={nowMs}
                             onSaved={onPaymentDeadlineSaved}
+                            onAuthError={handleAuthError}
+                          />
+                        )}
+                        {can.changeStatus && token && (
+                          <AdminFollowUp
+                            key={`follow-up-${a.id}`}
+                            app={a}
+                            token={token}
+                            onSaved={onFollowUpSaved}
                             onAuthError={handleAuthError}
                           />
                         )}

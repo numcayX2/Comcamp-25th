@@ -218,6 +218,68 @@ func (h *ApplicantHandler) AdminSetPaymentDeadline(w http.ResponseWriter, r *htt
 	response.OK(w, app)
 }
 
+// followUpRequest is the body of PATCH /api/admin/applications/{id}/follow-up. Every key is
+// required (the call replaces the whole record); forfeitDecision may be null.
+type followUpRequest struct {
+	ContactStatus   *string         `json:"contactStatus"`
+	ForfeitDecision json.RawMessage `json:"forfeitDecision"`
+	Note            *string         `json:"note"`
+}
+
+// AdminSetFollowUp answers PATCH /api/admin/applications/{id}/follow-up:
+// { "contactStatus": "PENDING"|"CONTACTED", "forfeitDecision": "AGREED"|"NOT_YET"|null, "note": "..." }.
+// Staff-only; it never touches the public lookup, the public list or any email.
+func (h *ApplicantHandler) AdminSetFollowUp(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if id == "" {
+		response.ErrorCode(w, http.StatusBadRequest, response.CodeValidation, "application id is required")
+		return
+	}
+	var body followUpRequest
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	raw := bytes.TrimSpace(body.ForfeitDecision)
+	if len(raw) == 0 {
+		writeServiceError(w, r, service.ErrFollowUpForfeitRequired)
+		return
+	}
+	var forfeit *string
+	if !bytes.Equal(raw, []byte("null")) {
+		var v string
+		if err := json.Unmarshal(raw, &v); err != nil {
+			writeServiceError(w, r, service.ErrFollowUpForfeitRequired)
+			return
+		}
+		forfeit = &v
+	}
+	if body.ContactStatus == nil {
+		writeServiceError(w, r, service.ErrFollowUpContactStatusRequired)
+		return
+	}
+	if body.Note == nil {
+		writeServiceError(w, r, service.ErrFollowUpNoteRequired)
+		return
+	}
+
+	var adminID *int64
+	var adminName string
+	if claims := middleware.GetAdminClaims(r.Context()); claims != nil {
+		adminID = &claims.AdminID
+		adminName = claims.Username
+	}
+	app, err := h.appService.AdminSetFollowUp(r.Context(), id, service.FollowUpRequest{
+		ContactStatus:   *body.ContactStatus,
+		ForfeitDecision: forfeit,
+		Note:            *body.Note,
+	}, adminID, adminName, middleware.RemoteIP(r))
+	if err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	response.OK(w, app)
+}
+
 func (h *ApplicantHandler) AdminList(w http.ResponseWriter, r *http.Request) {
 	var statusFilter *domain.ApplicationStatus
 	if statusParam := r.URL.Query().Get("status"); statusParam != "" {

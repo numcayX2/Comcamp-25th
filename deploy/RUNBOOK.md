@@ -85,7 +85,7 @@ chmod +x deploy/postgres-init/01-run-up-migrations.sh
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
 
-ตรวจสอบสถานะ Healthcheck และ Log การรัน Migration (`000001`–`000023`):
+ตรวจสอบสถานะ Healthcheck และ Log การรัน Migration (`000001`–`000025`):
 
 ```bash
 docker compose -f docker-compose.prod.yml --env-file .env.prod ps
@@ -291,7 +291,7 @@ curl -sS -o /dev/null -w "%{http_code}\n" http://127.0.0.1:${EDGE_HTTP_PORT:-808
 > ```
 > ถ้า `nginx -t` ไม่ผ่าน ห้ามสร้าง `edge-proxy` ใหม่ (container เดิมยังทำงานต่อด้วย config เก่า)
 
-> **ถ้าการอัปเดตมี Migration ใหม่ (เช่น `000011`, `000013`, `000014`, `000015`, `000016`, `000017`, `000018`, `000019`, `000020`, `000021`, `000022`, `000023`) ห้ามใช้คำสั่งด้านบนตรงๆ** ให้ทำตามบล็อกของ migration นั้นด้านล่าง เพราะ `docker-entrypoint-initdb.d` ไม่รัน Migration บน Volume ที่มีข้อมูลอยู่แล้ว
+> **ถ้าการอัปเดตมี Migration ใหม่ (เช่น `000011`, `000013`, `000014`, `000015`, `000016`, `000017`, `000018`, `000019`, `000020`, `000021`, `000022`, `000023`, `000024`, `000025`) ห้ามใช้คำสั่งด้านบนตรงๆ** ให้ทำตามบล็อกของ migration นั้นด้านล่าง เพราะ `docker-entrypoint-initdb.d` ไม่รัน Migration บน Volume ที่มีข้อมูลอยู่แล้ว
 
 ### Phase 5 deploy (migration `000011`)
 
@@ -761,6 +761,76 @@ curl -fsS http://127.0.0.1:6000/api/health
 - ลิงก์ที่รับ: `facebook.com` / `fb.com` (รวม `www.` `m.` `web.`) แบบ `facebook.com/<ชื่อผู้ใช้>`, `profile.php?id=<ตัวเลข>`, `people/<ชื่อ>/<ตัวเลข>` หรือ `share/<รหัส>` (ลิงก์ "คัดลอกลิงก์โปรไฟล์" ของแอป) — ไม่ต้องมี `https://`; ลิงก์อื่น (เช่น `m.me`, กลุ่ม, โพสต์) ตอบ `400` และฟอร์มบอกให้แก้
 - **Build ใหม่บน Schema เก่า:** endpoint ที่โหลดใบสมัคร (สมัคร, `/status`, `/admin`) และ `/admin#sponsors` (ผู้สนใจสนับสนุน, รายการบริจาค) รวมถึงการส่งฟอร์ม `/sponsor` ตอบ `500` — แก้โดยรันข้อ 2 ทันที
 - **ย้อนกลับ:** deploy backend รุ่นก่อนหน้าก่อน แล้วจึงรัน `000023_facebook_profile.down.sql` — ลิงก์/ชื่อ Facebook ที่บันทึกไว้หายทั้งหมด (ถ้าต้องเก็บไว้ ให้ส่งออก CSV ที่ `/admin` ก่อน: สองคอลัมน์ท้ายไฟล์คือ `Facebook (ลิงก์)` และ `Facebook (ชื่อ)`); ถ้าย้อน `000022` ด้วย ให้รัน down ของ `000023` ก่อน `000022`
+
+
+### Migration `000024` (โปสเตอร์ขอบคุณผู้สนับสนุนบนหน้าแรก)
+
+`000024_sponsor_thanks.up.sql` **สร้างตารางใหม่เท่านั้น** — `sponsor_thanks` (`id UUID PK`, `alt_text TEXT NOT NULL` 1–160 ตัวอักษร, `image_path`/`image_mime`/`image_hash`, `width`/`height`, `sort_order`, `created_at`/`updated_at`, CHECK รูปต้องเป็นสี่เหลี่ยมจัตุรัส ±3% และด้านละ 400–4096 px) ไม่แก้ตารางเดิม และรันซ้ำได้ (`CREATE TABLE IF NOT EXISTS` + `CREATE INDEX IF NOT EXISTS`). ไฟล์โปสเตอร์เก็บที่ `${UPLOAD_DIR}/sponsor-thanks/` (PNG/JPEG/WebP ≤ 3 MB, **ห้าม SVG**); แอดมินอัปโหลดที่ `/admin` → ผู้สนับสนุน → แท็บ `ภาพขอบคุณบนหน้าแรก`; หน้าแรกแสดงเป็นส่วน `#thanks` ต่อจากแกลเลอรี (ซ่อนไว้เมื่อยังไม่มีโปสเตอร์)
+
+```bash
+cd ~/comcamp25
+git pull --ff-only origin main
+set -a; . ./.env.prod; set +a
+C="docker compose -f docker-compose.prod.yml --env-file .env.prod"
+B="$HOME/cc25-backups/db"
+
+# 1. สำรองฐานข้อมูลก่อนเสมอ — ถ้าคำสั่งใดล้มเหลว ห้ามไปข้อ 2
+mkdir -p "$B"
+F="$B/cc25_db_pre000024_$(date +%Y%m%d_%H%M%S).dump"
+$C exec -T db pg_dump -U "$DB_USER" -d "$DB_NAME" -F c > "$F"
+chmod 600 "$F"; ls -l "$F"
+$C exec -T db pg_restore -l < "$F" | head
+
+# 2. รัน 000024 up ขณะ backend เดิมยังทำงาน
+$C exec -T db psql -v ON_ERROR_STOP=1 -U "$DB_USER" -d "$DB_NAME" < backend/migrations/000024_sponsor_thanks.up.sql
+
+# 3. ตรวจ: ต้องได้ sponsor_thanks และคอลัมน์ 10 ตัว
+$C exec db psql -U "$DB_USER" -d "$DB_NAME" -Atc "select to_regclass('public.sponsor_thanks')"
+$C exec db psql -U "$DB_USER" -d "$DB_NAME" -Atc "select count(*) from information_schema.columns where table_name = 'sponsor_thanks'"
+
+# 4. Build และเปิด backend + frontend ตัวใหม่
+$C up -d --build backend frontend
+curl -fsS http://127.0.0.1:6000/api/health
+```
+
+- หลัง deploy: `/admin` → ผู้สนับสนุน → `ภาพขอบคุณบนหน้าแรก` → อัปโหลดโปสเตอร์ทดสอบ (สี่เหลี่ยมจัตุรัส + ข้อความ alt) → เปิดหน้าแรก เลื่อนไปใต้แกลเลอรี ต้องเห็นส่วน `ขอบคุณผู้ร่วมสนับสนุนค่าย` และโปสเตอร์ (ลบรายการทดสอบทิ้งหลังตรวจ)
+- **Build ใหม่บน Schema เก่า:** `GET /api/sponsor-thanks` และแท็บใหม่ใน `/admin` ตอบ `500` (ส่วน `#thanks` บนหน้าแรกซ่อนอยู่ ระบบรับสมัครทำงานปกติ) — แก้โดยรันข้อ 2
+- **ย้อนกลับ:** deploy backend รุ่นก่อนหน้าก่อน แล้วจึงรัน `000024_sponsor_thanks.down.sql` — **โปสเตอร์ทุกรูปหายจากหน้าแรก** (แถวในฐานข้อมูลถูกลบ; ไฟล์ใน `UPLOAD_DIR/sponsor-thanks/` ยังอยู่ ลบเองถ้าไม่ต้องการ)
+
+### Migration `000025` (ติดตามผู้สมัครรายคนใน `/admin`)
+
+`000025_applicant_followups.up.sql` **สร้างตารางใหม่เท่านั้น** — `applicant_followups` (`applicant_id UUID PK` อ้าง `applicants(id)` `ON DELETE CASCADE`, `contact_status` `PENDING`/`CONTACTED`, `forfeit_decision` `AGREED`/`NOT_YET` หรือ NULL, `note` ≤ 500 ตัวอักษร, `updated_by BIGINT` อ้าง `admins(id)` `ON DELETE SET NULL`, `updated_at`) ไม่แก้ตารางเดิมและรันซ้ำได้ (`CREATE TABLE IF NOT EXISTS`) ตารางแยกนี้ทำให้การบันทึกการติดตามไม่แตะ `applicants.updated_at` (ซึ่งเป็นฐานของ grace 24 ชม. ของกำหนดชำระ) — พี่ค่ายใช้ที่ `/admin` → รายละเอียดของแถว → `การติดตามของพี่ค่าย`; `ตกลงสละสิทธิ์` เป็นเพียงบันทึก ไม่เปลี่ยนสถานะใบสมัคร (ต้องเปลี่ยนสถานะด้วยช่องเดิม) และข้อมูลนี้ไม่ปรากฏใน `/status`, `/applicants` หรืออีเมลใด ๆ
+
+```bash
+cd ~/comcamp25
+git pull --ff-only origin main
+set -a; . ./.env.prod; set +a
+C="docker compose -f docker-compose.prod.yml --env-file .env.prod"
+B="$HOME/cc25-backups/db"
+
+# 1. สำรองฐานข้อมูลก่อนเสมอ — ถ้าคำสั่งใดล้มเหลว ห้ามไปข้อ 2
+mkdir -p "$B"
+F="$B/cc25_db_pre000025_$(date +%Y%m%d_%H%M%S).dump"
+$C exec -T db pg_dump -U "$DB_USER" -d "$DB_NAME" -F c > "$F"
+chmod 600 "$F"; ls -l "$F"
+$C exec -T db pg_restore -l < "$F" | head
+
+# 2. รัน 000025 up ขณะ backend เดิมยังทำงาน
+$C exec -T db psql -v ON_ERROR_STOP=1 -U "$DB_USER" -d "$DB_NAME" < backend/migrations/000025_applicant_followups.up.sql
+
+# 3. ตรวจ: ต้องได้ applicant_followups และคอลัมน์ 6 ตัว
+$C exec db psql -U "$DB_USER" -d "$DB_NAME" -Atc "select to_regclass('public.applicant_followups')"
+$C exec db psql -U "$DB_USER" -d "$DB_NAME" -Atc "select count(*) from information_schema.columns where table_name = 'applicant_followups'"
+
+# 4. Build และเปิด backend + frontend ตัวใหม่
+$C up -d --build backend frontend
+curl -fsS http://127.0.0.1:6000/api/health
+```
+
+- หลัง deploy: `/admin#applications` → เปิด `รายละเอียด` ของใบทดสอบ → `การติดตามของพี่ค่าย` → เลือก `ติดต่อแล้ว` + พิมพ์บันทึก → `บันทึกการติดตาม` → แถวต้องขึ้นชิป `ติดต่อแล้ว` และเปิด `/status` ด้วยรหัสใบนั้นต้อง **ไม่** มีข้อมูลการติดตาม จากนั้นลบบันทึกทดสอบ (เปิดแผงเดิม เลือก `รอติดต่อ` ล้างข้อความ แล้วบันทึก) หรือลบใบทดสอบ
+- **Build ใหม่บน Schema เก่า:** `GET /api/admin/applications` ตอบ `500` (หน้า `/admin` ใช้งานไม่ได้จนรันข้อ 2) — ส่วน `/register`, `/status` และหน้าแรกทำงานปกติ
+- **ย้อนกลับ:** deploy backend รุ่นก่อนหน้าก่อน แล้วจึงรัน `000025_applicant_followups.down.sql` — บันทึกการติดตามทั้งหมดหาย (ไม่กระทบสถานะใบสมัครหรือกำหนดชำระ)
+
 
 ### แทนไฟล์ใบขออนุญาตผู้ปกครอง (`parent-consent.pdf`)
 

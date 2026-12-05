@@ -113,13 +113,47 @@ test('F-04 buildApplicantsCsv applies BOM, RFC 4180 quoting, and formula escapin
   assert.ok(csv.includes(",'\t+1+1,"));
   assert.ok(csv.includes(",'@SUM(A1),"));
   assert.ok(csv.includes(',"อยากเข้าค่าย\nเพราะสนใจ IoT",\'=cmd|calc,"หอบหืด\nพกยาพ่น",'));
-  // Before the trailing old-chart size and Facebook columns: referral labels (known codes only,
-  // form order) and the free-text "other" answer, formula-escaped.
+  // Before the trailing old-chart size, Facebook and follow-up columns: referral labels (known
+  // codes only, form order) and the free-text "other" answer, formula-escaped.
   const row = csv.split('\r\n')[1];
-  const [labels, other] = row.split(',').slice(-5, -3);
+  const [labels, other] = row.split(',').slice(-8, -6);
   assert.equal(labels, `${REFERRAL_LABELS.social_facebook}; ${REFERRAL_LABELS.other}`);
   assert.equal(other, '"\'=HYPERLINK(""x"")"');
+  assert.deepEqual(row.split(',').slice(-3), ['รอติดต่อ', 'ยังไม่ระบุ', '']);
   assert.ok(csv.endsWith('\r\n'));
+});
+
+test('follow-up columns export labels and keep a formula-like multiline note inside quotes', () => {
+  const csv = buildApplicantsCsv([
+    sampleApplication({
+      followUp: {
+        contactStatus: 'CONTACTED',
+        forfeitDecision: 'AGREED',
+        note: '=HYPERLINK("x")\nน้องขอเวลา 3 วัน จะรีบโอน',
+        updatedAt: '2026-12-04T03:00:00Z',
+        updatedBy: 'staff1',
+      },
+    }),
+    sampleApplication({
+      id: 'CC25-TEST02',
+      followUp: {
+        contactStatus: 'PENDING',
+        forfeitDecision: 'NOT_YET',
+        note: '',
+        updatedAt: '2026-12-04T03:00:00Z',
+        updatedBy: 'staff1',
+      },
+    }),
+    sampleApplication({ id: 'CC25-TEST03' }),
+  ]);
+
+  assert.deepEqual(CSV_HEADERS.slice(-3), ['การติดต่อ', 'การสละสิทธิ์', 'บันทึกของพี่ค่าย']);
+
+  const [, ...rows] = csv.replace(/^\uFEFF/, '').trimEnd().split('\r\n');
+  assert.ok(rows[0].endsWith(',ติดต่อแล้ว,ตกลงสละสิทธิ์,"\'=HYPERLINK(""x"")\nน้องขอเวลา 3 วัน จะรีบโอน"'));
+  assert.ok(rows[1].endsWith(',รอติดต่อ,ยังไม่สละสิทธิ์,'));
+  // No follow-up row at all: the defaults, never an empty contact/forfeit cell.
+  assert.ok(rows[2].endsWith(',รอติดต่อ,ยังไม่ระบุ,'));
 });
 
 test('F-01 verifyPaymentSlip rejects missing or malformed paymentId before issuing a request', async () => {
@@ -358,19 +392,19 @@ test('listShirtFollowUps: seat holders whose chest changed with chart v2, oldest
 });
 
 test('CSV has the old-chart size column before the Facebook columns (empty when there is none)', () => {
-  assert.equal(CSV_HEADERS[CSV_HEADERS.length - 3], 'ไซส์เดิม (ตารางเก่า)');
+  assert.equal(CSV_HEADERS[CSV_HEADERS.length - 6], 'ไซส์เดิม (ตารางเก่า)');
   const csv = buildApplicantsCsv([
     sampleApplication({ id: 'CC25-LEG001', shirtSize: 'XL', shirtSizeLegacy: 'L', referralOther: '' }),
     sampleApplication({ id: 'CC25-NEW002', shirtSize: 'M', referralOther: '' }),
   ]);
   const [, moved, fresh] = csv.replace(/^﻿/, '').split('\r\n');
-  assert.ok(moved.endsWith(',L,,'), moved);
-  assert.ok(fresh.endsWith(',,,'), fresh);
+  assert.ok(moved.endsWith(',L,,,รอติดต่อ,ยังไม่ระบุ,'), moved);
+  assert.ok(fresh.endsWith(',,,,รอติดต่อ,ยังไม่ระบุ,'), fresh);
   assert.equal(fresh.split(',').length, CSV_HEADERS.length);
 });
 
 test('CSV ends with the staff-only Facebook link and name, formula-safe', () => {
-  assert.deepEqual(CSV_HEADERS.slice(-2), ['Facebook (ลิงก์)', 'Facebook (ชื่อ)']);
+  assert.deepEqual(CSV_HEADERS.slice(-5, -3), ['Facebook (ลิงก์)', 'Facebook (ชื่อ)']);
   const csv = buildApplicantsCsv([
     sampleApplication({
       id: 'CC25-FB0001',
@@ -383,8 +417,8 @@ test('CSV ends with the staff-only Facebook link and name, formula-safe', () => 
     sampleApplication({ id: 'CC25-FB0003', referralOther: '' }),
   ]);
   const [header, withFb, formula, none] = csv.replace(/^﻿/, '').split('\r\n');
-  assert.ok(header.endsWith(',ไซส์เดิม (ตารางเก่า),Facebook (ลิงก์),Facebook (ชื่อ)'), header);
-  assert.ok(withFb.endsWith(',https://www.facebook.com/somchai.test,"Somchai, Test"'), withFb);
-  assert.ok(formula.endsWith(',,"\'=HYPERLINK(""x"")"'), formula);
-  assert.ok(none.endsWith(',,'), none);
+  assert.ok(header.includes(',ไซส์เดิม (ตารางเก่า),Facebook (ลิงก์),Facebook (ชื่อ),การติดต่อ,การสละสิทธิ์,บันทึกของพี่ค่าย'), header);
+  assert.ok(withFb.endsWith(',https://www.facebook.com/somchai.test,"Somchai, Test",รอติดต่อ,ยังไม่ระบุ,'), withFb);
+  assert.ok(formula.endsWith(',,"\'=HYPERLINK(""x"")",รอติดต่อ,ยังไม่ระบุ,'), formula);
+  assert.ok(none.endsWith(',,,,รอติดต่อ,ยังไม่ระบุ,'), none);
 });

@@ -5,19 +5,19 @@
    One composition per section (CLAUDE_REVAMP_HANDOFF Phase 4.2):
    - 02 #experience (หลักสูตร): centered masthead over a central spine; step
      cards alternate left/right of the spine on desktop, hang off a left rail
-     on mobile. Surface: --canvas-1.
+     on mobile. Surface: --sec-bg (#DEDEDE light / #26272A dark).
    - 03 #essentials: split masthead (title | stat stack) over a raised bento
      mosaic (7/5 · 5/7 · 7/5 brick rhythm) and the archive photo strip.
-     Surface: --canvas-0.
+     Surface: --sec-bg (#FFFFFF light / #18191B dark).
    - 04 #timeline: left masthead, a horizontal registration track (vertical
      rail on mobile) ending in a raised destination plate, then one raised
-     care panel with hairline cells. Surface: --canvas-1.
+     care panel with hairline cells. Surface: --sec-bg (#DEDEDE light / #26272A dark).
    - 05 #faq: sticky question index beside stacked raised answer cards.
-     Surface: --canvas-0.
+     Surface: --sec-bg (#FFFFFF light / #18191B dark).
    - CTA band: one centered raised plate. Footer: oversized wordmark colophon.
 
-   Dividers: every .ed-sec opens on a full-bleed 1px ink rule carrying a pill
-   tab (.ed-index) that straddles it, plus a surface change.
+   Dividers: sections are separated by a surface change only; there is no ink
+   rule and no pill tab at the section edge.
    Neumorphic depth: panels use the section surface (--sec-bg) and get a
    light/dark shadow pair (--nm-out / --nm-in); selected = pressed in.
    Tokens: --nm-*, --canvas-0/1, --rule, radii 9999px / 24px / 28px.
@@ -26,29 +26,16 @@
    nothing here hides content (no opacity:0 defaults; --rule-p defaults to 1).
    ========================================================================== */
 
-/* ---------- Veil Preloader Performance & Containment ---------- */
-.veil {
-  contain: layout style paint;
-  will-change: transform;
-}
-.veil[hidden] {
-  will-change: auto;
-}
-.veil.is-done {
-  pointer-events: none !important;
-  transition-duration: 0.62s !important;
-  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
-}
-
 /* ---------- Editorial Section Tokens ---------- */
 .ed-sec,
 .ed-cta-band,
-.ed-footer {
+.ed-footer,
+.ed-thanks {
   --ed-gap: clamp(36px, 6vw, 108px);
   --ed-pad: clamp(76px, 10vw, 140px);
   --ed-card-pad: clamp(22px, 2.6vw, 32px);
   --ed-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  /* Text-safe amber: #B45309 only reaches 4.40:1 on --canvas-1 (#F2F0E8).
+  /* Text-safe amber: #B45309 only reaches 4.40:1 on --canvas-1 (#EDEDED).
      This shade holds ≥5.6:1 on both canvas-0 and canvas-1 (WCAG 2.2 AA). */
   --amber-text: #9A4608;
   --sec-bg: var(--canvas-0);
@@ -66,14 +53,23 @@
 .ed-sec {
   position: relative;
   padding: var(--ed-pad) 0;
-  border-top: 1px solid var(--ink);
   background: var(--sec-bg);
-  /* Leave room for the fixed nav plus the divider tab that sits above the section edge. */
-  scroll-margin-top: calc(var(--nav-h, 68px) + 24px);
+  /* Leave room for the fixed nav. */
+  scroll-margin-top: var(--nav-h, 68px);
 }
 #experience,
 #timeline {
-  --sec-bg: var(--canvas-1);
+  --sec-bg: #DEDEDE;
+}
+/* WCAG AA on #DEDEDE: --ink-3 (#62666E) is 4.28:1; #565A62 holds 5.14:1.
+   Scoped to the light theme so the dark --ink-3 (#9A9CA1, 5.44:1 on #26272A) still applies. */
+html:not(.dark):not([data-theme="dark"]) #experience,
+html:not(.dark):not([data-theme="dark"]) #timeline {
+  --ink-3: #565A62;
+}
+#essentials,
+#faq {
+  --sec-bg: #FFFFFF;
 }
 
 .ed-sec > .wrap,
@@ -99,7 +95,7 @@
 .ed-anchor {
   display: block;
   height: 0;
-  scroll-margin-top: calc(var(--nav-h, 68px) + 24px);
+  scroll-margin-top: var(--nav-h, 68px);
 }
 
 /* ---------- Chapter index ---------- */
@@ -131,36 +127,6 @@
   margin-right: 12px;
   vertical-align: middle;
   background: var(--rule-strong);
-}
-
-/* Section divider tab: a pill that straddles the section's top ink rule */
-.ed-sec > .ed-index {
-  position: absolute;
-  top: -17px;
-  left: 20px;
-  left: max(20px, calc((100% - 1240px) / 2));
-  z-index: 2;
-  box-sizing: border-box;
-  height: 34px;
-  margin: 0;
-  padding: 0 16px;
-  border: 1px solid var(--ink);
-  border-radius: 9999px;
-  background: var(--sec-bg);
-  color: var(--ink);
-  white-space: nowrap;
-}
-@media (min-width: 768px) {
-  .ed-sec > .ed-index {
-    left: max(24px, calc((100% - 1240px) / 2));
-  }
-}
-.ed-sec > .ed-index .ed-index__label {
-  font-weight: 600;
-  color: var(--ink);
-}
-.ed-sec > .ed-index .ed-index__label::before {
-  content: none;
 }
 
 /* ---------- Section heads ---------- */
@@ -368,7 +334,7 @@
   align-content: center;
   background: #121316 !important;
   box-shadow: var(--nm-out) !important;
-  color: #F9F8F4 !important;
+  color: #F5F5F5 !important;
 }
 @media (min-width: 640px) {
   #essentials .bento .card.bento-feature {
@@ -428,7 +394,7 @@
   font-weight: 500;
   line-height: 0.96;
   letter-spacing: -0.04em;
-  color: #F9F8F4;
+  color: #F5F5F5;
 }
 #essentials .bento .card.bento-feature .bento-big small {
   margin: 0;
@@ -611,7 +577,7 @@
   aspect-ratio: 3 / 2;
   overflow: hidden;
   border-radius: 12px;
-  background: var(--canvas-1);
+  background: var(--sec-bg);
   box-shadow: var(--nm-out-sm);
 }
 @media (min-width: 640px) {
@@ -705,10 +671,10 @@
 }
 #timeline .tm-bento--steps .tm-tile.tm-tile--feature {
   padding: var(--ed-card-pad) !important;
-  background: var(--sec-bg) !important;
+  background: var(--tm-card) !important;
   border: 0 !important;
   border-radius: 24px;
-  box-shadow: var(--nm-out);
+  box-shadow: var(--shadow-float);
 }
 #timeline .tm-bento--steps .tm-tile.tm-tile--feature::before {
   top: calc(var(--ed-card-pad) + 5px);
@@ -801,10 +767,14 @@
 /* Part B: one raised panel; its head row and the four care cells are split by hairlines, not boxes. */
 #timeline .tm-care-section {
   margin-top: clamp(48px, 6vw, 88px);
-  background: var(--sec-bg);
+  background: var(--tm-card);
   border-radius: 28px;
-  box-shadow: var(--nm-out);
+  box-shadow: var(--shadow-float);
 }
+/* Raised cards sit white on the grey sections (owner 2026-12-04); dark = one step lighter than #26272A. */
+.ed-sec { --tm-card: var(--surface); }
+html.dark .ed-sec,
+html[data-theme="dark"] .ed-sec { --tm-card: #2F3034; }
 #timeline .tm-group-head--care {
   margin: 0;
   padding: var(--ed-card-pad);
@@ -1138,7 +1108,7 @@
    ========================================================================== */
 /* Bottom padding adds ~16px for the next section's .ed-index pill, which straddles its top rule. */
 .ed-sponsors {
-  padding: clamp(24px, 3vw, 36px) 0 clamp(40px, 4.5vw, 52px);
+  padding: clamp(24px, 3vw, 36px) 0 clamp(24px, 3vw, 36px);
   border-top: 1px solid var(--rule);
   background: var(--canvas-0);
 }
@@ -1497,6 +1467,20 @@ html[data-theme="dark"] .ed-footer {
   --nm-lo: rgba(0, 0, 0, 0.5);
 }
 
+/* Grey section surfaces, light and dark (PLAN §7). */
+html.dark #experience,
+html.dark #timeline,
+html[data-theme="dark"] #experience,
+html[data-theme="dark"] #timeline {
+  --sec-bg: #26272A;
+}
+html.dark #essentials,
+html.dark #faq,
+html[data-theme="dark"] #essentials,
+html[data-theme="dark"] #faq {
+  --sec-bg: #18191B;
+}
+
 /* Dark theme seats plate */
 html.dark #essentials .bento .card.bento-feature,
 html[data-theme="dark"] #essentials .bento .card.bento-feature {
@@ -1552,12 +1536,6 @@ html[data-theme="dark"] #faq details.faq-item summary::after {
 
 @media (prefers-reduced-motion: reduce) {
   .ed-progress { display: none; }
-  .veil,
-  .veil.is-done {
-    transition: none !important;
-    animation: none !important;
-    will-change: auto !important;
-  }
   #faq details.faq-item,
   #faq details.faq-item summary,
   #faq details.faq-item summary::after,
@@ -1612,4 +1590,192 @@ a[href^="tel:"] { white-space: nowrap; }
 #timeline .tm-tile .todo,
 #timeline .tm-tile--feature .todo {
   color: var(--amber-text, var(--amber));
+}
+
+/* ==========================================================================
+   Thanks (#thanks) — square sponsor thank-you posters after the gallery
+   Hidden in the markup; main.js reveals it only when GET /api/sponsor-thanks
+   returns at least one poster. Mobile = scroll-snap carousel (next card peeks,
+   keyboard-scrollable rail, prev/next pills); 768px = 2-column grid;
+   1024px = 3 columns, with 1–2 posters centred at max 360px.
+   Motion (flip intro) lives in initThanksFlip() and only inside
+   prefers-reduced-motion: no-preference; nothing here hides a poster.
+   ========================================================================== */
+.ed-thanks {
+  position: relative;
+  padding: var(--ed-pad) 0;
+  border-top: 1px solid var(--ink);
+  background: var(--canvas-0);
+  scroll-margin-top: calc(var(--nav-h, 68px) + 24px);
+}
+.ed-thanks__head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: clamp(22px, 3vw, 36px);
+}
+.ed-thanks__eyebrow {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.ed-thanks__title {
+  margin: 0;
+  max-width: 22ch;
+  color: var(--ink);
+  font-family: var(--font-thai);
+  font-size: clamp(1.85rem, 2.5vw + 0.85rem, 2.95rem);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0;
+  text-wrap: balance;
+}
+.ed-thanks__sub {
+  margin: 0;
+  max-width: 54ch;
+  color: var(--ink-2);
+  font-size: clamp(1rem, 0.3vw + 0.92rem, 1.0625rem);
+  line-height: 1.75;
+}
+.ed-thanks__stage {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.ed-thanks__rail {
+  min-width: 0;
+  border-radius: var(--r-card);
+}
+.ed-thanks__list {
+  display: flex;
+  gap: clamp(12px, 1.6vw, 20px);
+  margin: 0;
+  padding: 2px;
+  list-style: none;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-left: 2px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+.ed-thanks__list:focus-visible {
+  outline: 2px solid var(--blue-600);
+  outline-offset: 3px;
+  border-radius: var(--r-card);
+}
+.ed-thanks__list > li {
+  flex: 0 0 min(80vw, 360px);
+  min-width: 0;
+  scroll-snap-align: start;
+}
+.ed-thanks__nav {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.ed-thanks__navbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--border-input);
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+.ed-thanks__navbtn:hover:not(:disabled) {
+  background: var(--canvas-1);
+  border-color: var(--ink);
+}
+.ed-thanks__navbtn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+@media (max-width: 767px) {
+  /* One poster, or every poster already in view: no dead prev/next pills. */
+  .ed-thanks__stage[data-overflow="0"] .ed-thanks__nav { display: none; }
+}
+@media (min-width: 768px) {
+  .ed-thanks__list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(16px, 2vw, 28px);
+    padding: 0;
+    overflow: visible;
+  }
+  .ed-thanks__list > li { flex: none; }
+  .ed-thanks__nav { display: none; }
+}
+@media (min-width: 1024px) {
+  .ed-thanks__list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ed-thanks__list[data-count="1"] {
+    grid-template-columns: minmax(0, 360px);
+    justify-content: center;
+  }
+  .ed-thanks__list[data-count="2"] {
+    grid-template-columns: repeat(2, minmax(0, 360px));
+    justify-content: center;
+  }
+}
+
+/* Card: square, raised with the standard card token. No background here — the faces
+   carry their own fill (front = poster plate, back = brand plate), so a flipping card
+   never shows a flat rectangle behind it. The back panel is a plain brand plate that
+   only the JS flip reveals; with no JS the poster shows flat. */
+.thx-card {
+  position: relative;
+  margin: 0;
+  aspect-ratio: 1;
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-card);
+  perspective: 1000px;
+}
+.thx-card__inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  transform-style: preserve-3d;
+}
+.thx-card__face {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+.thx-card__front { background: var(--canvas-1); }
+.thx-card__front img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.thx-card__back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: rotateY(180deg);
+  background: #0B0F19;
+  color: #F5F4EF;
+}
+.thx-card__mark {
+  display: block;
+  width: 46%;
+  height: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ed-thanks__navbtn { transition: none; }
 }

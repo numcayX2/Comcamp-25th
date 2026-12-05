@@ -35,7 +35,7 @@ export const SIZE_LENGTH: Record<ShirtSize, number> = {
 };
 
 /**
- * Chest of the old chart the form offered before migration 000022 (SSS–4XL). Only used to explain
+ * Chest of the old chart the form offered before migration 000022 (sizes SSS through 4XL). Only used to explain
  * a moved size; XS was never offered, so it has no chest to compare.
  */
 export const LEGACY_SIZE_CHEST: Readonly<Record<string, number>> = {
