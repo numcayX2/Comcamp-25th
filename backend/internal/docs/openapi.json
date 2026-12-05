@@ -1258,7 +1258,7 @@
       "post": {
         "tags": ["Sponsors"],
         "summary": "Submit Sponsor Inquiry",
-        "description": "ฟอร์มแจ้งความประสงค์สนับสนุนจากหน้า /sponsor บันทึกคำขอและส่งอีเมลแจ้งทีมงานตามรายชื่อใน /admin (สูงสุด 30 ฉบับต่อชั่วโมงทั้งระบบ) ตรวจข้อมูลก่อน Turnstile เมื่อเปิดใช้ rate limit 5 ครั้งต่อ 10 นาทีต่อ IP ช่อง website เป็น honeypot: ถ้ามีค่าจะตอบ 201 แต่ไม่บันทึกและไม่ส่งอีเมล route JSON นี้รับเฉพาะ kind = goods: การบริจาคเงินต้องแนบสลิปโอนเงินจึงต้องส่งผ่าน POST /sponsor-inquiries/upload (kind = money ที่นี่ → 400 VALIDATION_ERROR \"slip is required for money donations\") กติกาของ amount (มากกว่า 0 ทศนิยมไม่เกิน 2 ตำแหน่ง ไม่เกิน 10,000,000 รับเลขไทยและจุลภาค) taxId (13 หลัก checksum ถูกต้อง) และที่อยู่ 5 ช่อง (addressLine, subdistrict, district, province, postcode) ของเงินตรวจที่ route upload เมื่อ kind = goods หากส่งช่องเหล่านี้ (รวม amount) ไม่ว่างจะตอบ 400 VALIDATION_ERROR อีเมลแจ้งเตือนแสดงจำนวนเงินแต่ไม่ส่ง taxId/ที่อยู่ และไม่บันทึกค่าเหล่านี้ (รวม amount) ลง audit_logs",
+        "description": "ฟอร์มแจ้งความประสงค์สนับสนุนจากหน้า /sponsor บันทึกคำขอและส่งอีเมลแจ้งทีมงานตามรายชื่อใน /admin (สูงสุด 30 ฉบับต่อชั่วโมงทั้งระบบ) ตรวจข้อมูลก่อน Turnstile เมื่อเปิดใช้ rate limit 5 ครั้งต่อ 10 นาทีต่อ IP ช่อง website เป็น honeypot: ถ้ามีค่าจะตอบ 201 แต่ไม่บันทึกและไม่ส่งอีเมล route JSON นี้รับเฉพาะ kind = goods ที่ไม่มีรูป: การบริจาคเงินต้องแนบสลิปโอนเงินจึงต้องส่งผ่าน POST /sponsor-inquiries/upload และการแนบรูปโปรไฟล์ (photo) ก็ต้องส่งผ่าน /upload เช่นกัน (kind = money ที่นี่ → 400 VALIDATION_ERROR \"slip is required for money donations\") กติกาของ amount (มากกว่า 0 ทศนิยมไม่เกิน 2 ตำแหน่ง ไม่เกิน 10,000,000 รับเลขไทยและจุลภาค) taxId (13 หลัก checksum ถูกต้อง) และที่อยู่ 5 ช่อง (addressLine, subdistrict, district, province, postcode) ของเงินตรวจที่ route upload เมื่อ kind = goods หากส่งช่องเหล่านี้ (รวม amount) ไม่ว่างจะตอบ 400 VALIDATION_ERROR อีเมลแจ้งเตือนแสดงจำนวนเงินแต่ไม่ส่ง taxId/ที่อยู่ และไม่บันทึกค่าเหล่านี้ (รวม amount) ลง audit_logs รูปโปรไฟล์และ consent ไม่เคยมาที่ route นี้",
         "requestBody": {
           "required": true,
           "content": {
@@ -1303,34 +1303,36 @@
     "/sponsor-inquiries/upload": {
       "post": {
         "tags": ["Sponsors"],
-        "summary": "Submit Money Sponsor Inquiry With Transfer Slip",
-        "description": "คำขอสนับสนุนแบบเงิน (โอนเข้าบัญชีคณะก่อน แล้วส่งฟอร์มพร้อมสลิป) เป็น multipart/form-data มีช่องข้อความ (name, phone, email, kind, details, amount, taxId, addressLine, subdistrict, district, province, postcode, turnstileToken, website) ต้องมี slip (สลิปโอนเงิน 1 ไฟล์ ไม่เกิน 1.5 MB รับเฉพาะ JPEG, PNG, WebP ตรวจจาก magic bytes ขนาด 1×1 ถึง 10000×10000 ลบ EXIF ของ JPEG ไม่รับ PDF) และแนบ file ได้ (แบบฟอร์มบริจาคที่กรอกแล้ว 1 ไฟล์ ไม่เกิน 8 MB รับ PDF, JPEG, PNG, WebP กติกาเดียวกัน) kind ว่าง = money จึงบังคับ amount (กติกาเดียวกับ POST /sponsor-inquiries) kind = goods → 400 มี file = แนบแบบฟอร์ม ไม่บังคับและละเว้น taxId/ที่อยู่ (ในแบบฟอร์มมีอยู่แล้ว) ไม่มี file = กรอกบนเว็บ บังคับและตรวจ taxId กับที่อยู่ 5 ช่องเหมือน POST /sponsor-inquiries ขนาดคำขอรวมไม่เกิน 8 MB + 1.5 MB + 64 KB ตรวจข้อมูลและไฟล์ทั้งหมดก่อน Turnstile แล้วเขียนไฟล์ (inquiry-<uuid> และ inquiry-slip-<uuid>) ก่อนบันทึกแถว (ลบไฟล์เมื่อบันทึกไม่สำเร็จ) audit บันทึกเพียง kind และ mime/size ของแต่ละไฟล์ ไฟล์ไม่เปิดสาธารณะ พี่ค่ายเปิดดูได้ที่ GET /admin/sponsor-inquiries/{id}/file และ /slip เท่านั้น อีเมลแจ้งทีมงานบอกเพียงว่ามีไฟล์/สลิปแนบ (พร้อมจำนวนเงิน) ใช้ rate limit ถังเดียวกับ POST /sponsor-inquiries (5 ครั้งต่อ 10 นาทีต่อ IP) honeypot website มีค่า = ตอบ 201 แต่ไม่บันทึกทั้งแถวและไฟล์",
+        "summary": "Submit Sponsor Inquiry With Transfer Slip or Profile Photo",
+        "description": "คำขอสนับสนุนเป็น multipart/form-data มีช่องข้อความ (name, phone, email, kind, details, amount, taxId, addressLine, subdistrict, district, province, postcode, facebookUrl, facebookName, photoConsent, turnstileToken, website) รับทั้งเงินและสิ่งของ: kind ว่าง = money จึงบังคับ amount (กติกาเดียวกับ POST /sponsor-inquiries) และต้องมี slip (สลิปโอนเงิน 1 ไฟล์ ไม่เกิน 1.5 MB รับเฉพาะ JPEG, PNG, WebP ตรวจจาก magic bytes ขนาด 1×1 ถึง 10000×10000 ลบ EXIF ของ JPEG ไม่รับ PDF) และแนบ file ได้ (แบบฟอร์มบริจาคที่กรอกแล้ว 1 ไฟล์ ไม่เกิน 8 MB รับ PDF, JPEG, PNG, WebP กติกาเดียวกัน) kind = goods ห้ามส่ง slip และ file (ส่งมาจะได้ 400) และใช้กติกาสิ่งของเหมือน POST /sponsor-inquiries (ห้าม amount, taxId, ที่อยู่) พร้อมกันนั้นทั้งสอง kind แนบ photo ได้: รูปโปรไฟล์/โลโก้ 1 ไฟล์ ไม่เกิน 1.5 MB JPEG/PNG/WebP ต้องเป็นรูปสี่เหลี่ยมจัตุรัส (ต่างกันไม่เกิน 1 px) ด้านละ 200–2048 px และต้องส่ง photoConsent = \"true\" ไม่งั้น 400 VALIDATION_ERROR (ข้อความมีคำว่า photoConsent); ไม่มี photo = photoConsent ถูกเมินและบันทึกเป็น false มี file = แนบแบบฟอร์ม ไม่บังคับและละเว้น taxId/ที่อยู่ (ในแบบฟอร์มมีอยู่แล้ว) ไม่มี file = กรอกบนเว็บ บังคับและตรวจ taxId กับที่อยู่ 5 ช่องเหมือน POST /sponsor-inquiries ขนาดคำขอรวมไม่เกิน 8 MB + 1.5 MB + 1.5 MB + 64 KB ตรวจข้อมูลและไฟล์ทั้งหมดก่อน Turnstile แล้วเขียนไฟล์ (inquiry-, inquiry-slip-, inquiry-photo-<uuid>) ก่อนบันทึกแถว (ลบไฟล์เมื่อบันทึกไม่สำเร็จ) audit บันทึกเพียง kind และ mime/size ของแบบฟอร์ม/สลิป และ hasPhoto (ไม่บันทึกชนิด/ขนาด/ที่อยู่ของรูป) ไฟล์ไม่เปิดสาธารณะ พี่ค่ายเปิดดูได้ที่ GET /admin/sponsor-inquiries/{id}/file, /slip และ /photo เท่านั้น รูปและ consent ไม่ปรากฏบน endpoint สาธารณะ อีเมลแจ้งทีมงานบอกเพียงว่ามีไฟล์/สลิป/รูปแนบ (พร้อมจำนวนเงิน) ใช้ rate limit ถังเดียวกับ POST /sponsor-inquiries (5 ครั้งต่อ 10 นาทีต่อ IP) honeypot website มีค่า = ตอบ 201 แต่ไม่บันทึกทั้งแถวและไฟล์",
         "requestBody": {
           "required": true,
           "content": {
             "multipart/form-data": {
               "schema": {
                 "type": "object",
-                "required": ["name", "phone", "amount", "slip"],
+                "required": ["name", "phone"],
                 "properties": {
                   "name": { "type": "string", "minLength": 1, "maxLength": 120 },
                   "phone": { "type": "string", "description": "9–10 หลักขึ้นต้นด้วย 0 รวมเบอร์บ้าน/สำนักงาน (รับเลขไทย ขีด และช่องว่าง)" },
                   "email": { "type": "string", "maxLength": 150 },
-                  "kind": { "type": "string", "enum": ["money"], "description": "ว่าง = money; route นี้ใช้กับการบริจาคเงินเท่านั้น (สิ่งของไม่มีสลิปและลดหย่อนภาษีไม่ได้) — goods → 400 VALIDATION_ERROR" },
+                  "kind": { "type": "string", "enum": ["money", "goods"], "description": "ว่าง = money; money ต้องมี amount และ slip; goods ห้ามส่ง slip/file (มีได้แค่ photo) และห้าม amount/taxId/ที่อยู่" },
                   "details": { "type": "string", "maxLength": 500 },
-                  "amount": { "type": "string", "example": "1500", "description": "จำนวนเงินบาท (บังคับ) มากกว่า 0 ทศนิยมไม่เกิน 2 ตำแหน่ง ไม่เกิน 10,000,000 รับเลขไทยและจุลภาค" },
-                  "taxId": { "type": "string", "description": "บังคับเมื่อไม่แนบ file (13 หลัก checksum ถูกต้อง) ละเว้นเมื่อแนบ file" },
-                  "addressLine": { "type": "string", "maxLength": 200, "description": "บังคับเมื่อไม่แนบ file ละเว้นเมื่อแนบ file" },
-                  "subdistrict": { "type": "string", "maxLength": 100, "description": "บังคับเมื่อไม่แนบ file ละเว้นเมื่อแนบ file" },
-                  "district": { "type": "string", "maxLength": 100, "description": "บังคับเมื่อไม่แนบ file ละเว้นเมื่อแนบ file" },
-                  "province": { "type": "string", "maxLength": 100, "description": "บังคับเมื่อไม่แนบ file (1 ใน 77 จังหวัด) ละเว้นเมื่อแนบ file" },
-                  "postcode": { "type": "string", "description": "บังคับเมื่อไม่แนบ file (5 หลัก) ละเว้นเมื่อแนบ file" },
+                  "amount": { "type": "string", "example": "1500", "description": "จำนวนเงินบาท (บังคับเมื่อ kind = money) มากกว่า 0 ทศนิยมไม่เกิน 2 ตำแหน่ง ไม่เกิน 10,000,000 รับเลขไทยและจุลภาค; ต้องว่างเมื่อ kind = goods" },
+                  "taxId": { "type": "string", "description": "บังคับเมื่อ kind = money และไม่แนบ file (13 หลัก checksum ถูกต้อง) ละเว้นเมื่อแนบ file; ต้องว่างเมื่อ kind = goods" },
+                  "addressLine": { "type": "string", "maxLength": 200, "description": "บังคับเมื่อ kind = money และไม่แนบ file; ละเว้นเมื่อแนบ file; ต้องว่างเมื่อ kind = goods" },
+                  "subdistrict": { "type": "string", "maxLength": 100, "description": "บังคับเมื่อ kind = money และไม่แนบ file; ละเว้นเมื่อแนบ file; ต้องว่างเมื่อ kind = goods" },
+                  "district": { "type": "string", "maxLength": 100, "description": "บังคับเมื่อ kind = money และไม่แนบ file; ละเว้นเมื่อแนบ file; ต้องว่างเมื่อ kind = goods" },
+                  "province": { "type": "string", "maxLength": 100, "description": "บังคับเมื่อ kind = money และไม่แนบ file (1 ใน 77 จังหวัด); ละเว้นเมื่อแนบ file; ต้องว่างเมื่อ kind = goods" },
+                  "postcode": { "type": "string", "description": "บังคับเมื่อ kind = money และไม่แนบ file (5 หลัก); ละเว้นเมื่อแนบ file; ต้องว่างเมื่อ kind = goods" },
                   "facebookUrl": { "type": "string", "maxLength": 1000, "description": "ไม่บังคับ ทั้งโหมดกรอกบนเว็บและโหมดแนบแบบฟอร์ม (ไม่ถูกละเว้นเหมือนช่องภาษี) กฎเดียวกับ POST /sponsor-inquiries" },
                   "facebookName": { "type": "string", "maxLength": 100, "description": "ไม่บังคับ ไม่เกิน 100 ตัวอักษร" },
                   "turnstileToken": { "type": "string" },
                   "website": { "type": "string", "description": "honeypot ต้องว่าง" },
-                  "slip": { "type": "string", "format": "binary", "description": "สลิปโอนเงิน 1 ไฟล์ (บังคับ) JPEG/PNG/WebP ไม่เกิน 1.5 MB" },
-                  "file": { "type": "string", "format": "binary", "description": "แบบฟอร์มที่กรอกแล้ว 1 ไฟล์ (ไม่บังคับ) PDF/JPEG/PNG/WebP ไม่เกิน 8 MB" }
+                  "photoConsent": { "type": "string", "enum": ["true"], "description": "บังคับเมื่อส่ง photo (ต้องเป็น \"true\") = ยินยอมให้ค่ายใช้รูปประกอบภาพขอบคุณบนเว็บและโซเชียล; ไม่มี photo = เมินและบันทึกเป็น false" },
+                  "slip": { "type": "string", "format": "binary", "description": "สลิปโอนเงิน 1 ไฟล์ (บังคับเมื่อ kind = money, ห้ามเมื่อ kind = goods) JPEG/PNG/WebP ไม่เกิน 1.5 MB" },
+                  "file": { "type": "string", "format": "binary", "description": "แบบฟอร์มที่กรอกแล้ว 1 ไฟล์ (ไม่บังคับเมื่อ kind = money, ห้ามเมื่อ kind = goods) PDF/JPEG/PNG/WebP ไม่เกิน 8 MB" },
+                  "photo": { "type": "string", "format": "binary", "description": "รูปโปรไฟล์/โลโก้ 1 ไฟล์ (ไม่บังคับ ทั้ง money และ goods) JPEG/PNG/WebP ไม่เกิน 1.5 MB ต้องเป็นสี่เหลี่ยมจัตุรัส (ต่างไม่เกิน 1 px) ด้านละ 200–2048 px" }
                 }
               }
             }
@@ -1342,7 +1344,7 @@
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/OkResponse" } } }
           },
           "400": {
-            "description": "ข้อมูลหรือไฟล์ไม่ถูกต้อง ไม่มีสลิป (\"slip is required for money donations\") สลิปเป็น PDF/ชนิดอื่น ไม่ได้แนบ file แต่ขาด taxId/ที่อยู่ หรือมี file/slip มากกว่าอย่างละ 1 ไฟล์ (VALIDATION_ERROR / INVALID_IMAGE_DIMENSIONS)",
+            "description": "ข้อมูลหรือไฟล์ไม่ถูกต้อง ไม่มีสลิป/photoConsent, สลิปหรือรูปเป็น PDF/ชนิดอื่น, รูปไม่จัตุรัสหรือด้านผิดช่วง, goods ส่ง slip/file, ไม่ได้แนบ file แต่ขาด taxId/ที่อยู่ หรือมี file/slip/photo มากกว่าอย่างละ 1 ไฟล์ (VALIDATION_ERROR / INVALID_IMAGE_DIMENSIONS)",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
           },
           "403": {
@@ -1350,7 +1352,7 @@
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
           },
           "413": {
-            "description": "แบบฟอร์มเกิน 8 MB สลิปเกิน 1.5 MB หรือคำขอรวมเกินเพดาน (code PAYLOAD_TOO_LARGE)",
+            "description": "แบบฟอร์มเกิน 8 MB สลิปหรือรูปเกิน 1.5 MB หรือคำขอรวมเกินเพดาน (code PAYLOAD_TOO_LARGE)",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
           },
           "429": {
@@ -1435,7 +1437,7 @@
       "delete": {
         "tags": ["Sponsors", "Admin Management"],
         "summary": "Admin Delete Sponsor Inquiry",
-        "description": "ลบคำขอ (ลบไฟล์แบบฟอร์มที่แนบมาหลัง commit) บันทึก audit sponsor.inquiry.delete สิทธิ์: admin",
+        "description": "ลบคำขอ (ลบไฟล์แบบฟอร์ม สลิป และรูปโปรไฟล์ที่แนบมาหลัง commit) บันทึก audit sponsor.inquiry.delete สิทธิ์: admin",
         "security": [{ "BearerAuth": [] }],
         "parameters": [
           {
@@ -1534,6 +1536,44 @@
           },
           "404": {
             "description": "ไม่พบคำขอหรือคำขอนี้ไม่มีสลิป (code NOT_FOUND)",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/admin/sponsor-inquiries/{id}/photo": {
+      "get": {
+        "tags": ["Sponsors", "Admin Management"],
+        "summary": "Admin View Sponsor Inquiry Profile Photo",
+        "description": "ส่งรูปโปรไฟล์/โลโก้ที่ผู้สนับสนุนแนบมาตาม path ใน DB เท่านั้น Cache-Control: private, no-store, X-Content-Type-Options: nosniff และ Content-Disposition: inline บันทึก audit sponsor.inquiry.photo.view สิทธิ์: admin (anyAdmin)",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "format": "int64", "minimum": 1 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "รูปที่บันทึกไว้",
+            "content": {
+              "image/jpeg": { "schema": { "type": "string", "format": "binary" } },
+              "image/png": { "schema": { "type": "string", "format": "binary" } },
+              "image/webp": { "schema": { "type": "string", "format": "binary" } }
+            }
+          },
+          "401": {
+            "description": "ไม่มี token, token หมดอายุ หรือบัญชีถูกระงับ (code UNAUTHORIZED)",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          },
+          "403": {
+            "description": "บทบาทของบัญชีนี้ไม่มีสิทธิ์ (code FORBIDDEN)",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          },
+          "404": {
+            "description": "ไม่พบคำขอหรือคำขอนี้ไม่มีรูป (code NOT_FOUND)",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
           }
         }
@@ -2365,6 +2405,8 @@
           "facebookName",
           "file",
           "slip",
+          "photo",
+          "photoConsent",
           "handled",
           "handledAt",
           "createdAt"
@@ -2399,6 +2441,12 @@
             "nullable": true,
             "description": "สลิปโอนเงินที่แนบมา (JPEG/PNG/WebP, uploadedAt = createdAt) เปิดดูที่ GET /admin/sponsor-inquiries/{id}/slip null สำหรับสิ่งของหรือคำขอก่อน migration 000019"
           },
+          "photo": {
+            "allOf": [{ "$ref": "#/components/schemas/SponsorDonationFile" }],
+            "nullable": true,
+            "description": "รูปโปรไฟล์/โลโก้ที่แนบมา (JPG/PNG/WebP, uploadedAt = createdAt) เปิดดูที่ GET /admin/sponsor-inquiries/{id}/photo null เมื่อไม่มีรูป (migration 000026)"
+          },
+          "photoConsent": { "type": "boolean", "description": "ผู้สนับสนุนยินยอมให้ใช้รูปบนเว็บและโซเชียล (true เสมอเมื่อมี photo, false เมื่อไม่มีรูป)" },
           "handled": { "type": "boolean" },
           "handledAt": { "type": "string", "format": "date-time", "nullable": true },
           "createdAt": { "type": "string", "format": "date-time" }
