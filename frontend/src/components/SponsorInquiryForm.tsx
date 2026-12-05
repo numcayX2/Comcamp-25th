@@ -26,8 +26,8 @@ import {
   normalizeThaiDigits,
   sanitizeDigits,
   stripZeroWidth,
-  submitSponsorFormUpload,
   submitSponsorInquiry,
+  submitSponsorInquiryUpload,
   type SponsorKind,
 } from '../lib/api';
 import { SPONSOR_FORM_FILENAME, SPONSOR_FORM_PDF } from '../lib/camp-facts';
@@ -39,9 +39,17 @@ import {
 } from '../lib/facebook-profile';
 import { canonicalProvince } from '../lib/provinces';
 import { formatBytes, middleTruncate } from '../lib/slip-upload';
-import { SPONSOR_FORM_ACCEPT, SPONSOR_SLIP_ACCEPT, prepareSponsorFormFile, prepareSponsorSlipFile } from '../lib/sponsor-upload';
+import {
+  SPONSOR_FORM_ACCEPT,
+  SPONSOR_PHOTO_ACCEPT,
+  SPONSOR_SLIP_ACCEPT,
+  prepareSponsorFormFile,
+  prepareSponsorPhotoFile,
+  prepareSponsorSlipFile,
+} from '../lib/sponsor-upload';
 import { isValidPostcode, isValidThaiTaxId, normalizePostcode, normalizeThaiTaxId } from '../lib/thai-tax-id';
 import { ProvinceCombobox } from './ProvinceCombobox';
+import { SponsorPhotoCropper, type SponsorPhotoSource } from './SponsorPhotoCropper';
 import { TurnstileField, type TurnstileFieldHandle } from './register/TurnstileField';
 import { formatPhone } from './admin/sponsor-ui';
 
@@ -71,6 +79,14 @@ const SEND_FAILED_MESSAGE = 'ส่งไม่สำเร็จ กรุณ�
 const VALIDATION_FAILED_MESSAGE = 'ข้อมูลไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง';
 const FILE_REJECTED_MESSAGE = 'ระบบไม่รับไฟล์นี้ กรุณาเลือกไฟล์ PDF หรือรูปภาพ (JPG, PNG, WebP) ใหม่';
 const SLIP_REJECTED_MESSAGE = 'ระบบไม่รับรูปสลิปนี้ กรุณาบันทึกสลิปจากแอปธนาคารใหม่ แล้วแนบอีกครั้ง';
+/** Checked before FILE_VALIDATION_MESSAGE_RE: "photo" would not match, but "photoConsent" must not fall through to the file copy. */
+const PHOTO_REJECTED_MESSAGE = 'ระบบไม่รับรูปโปรไฟล์นี้ กรุณาใช้รูป JPG หรือ PNG ขนาดไม่ต่ำกว่า 200 พิกเซล แล้วครอบใหม่อีกครั้ง';
+const PHOTO_CONSENT_REJECTED_MESSAGE = 'กรุณาติ๊กยินยอมให้ค่ายใช้รูปนี้ ก่อนส่งข้อมูล';
+const PHOTO_TOO_HEAVY_MESSAGE = (
+  <>
+    รูปโปรไฟล์ใหญ่เกิน <span className="font-mono tabular-nums">1.5</span> MB กรุณาครอบรูปใหม่อีกครั้ง
+  </>
+);
 /** Only a server complaint about the attachment deserves the file-specific wording. */
 const FILE_VALIDATION_MESSAGE_RE = /file|pdf|image|mime|size/i;
 /** Checked first: "facebookUrl must be a link to a profile…" would otherwise match "file" above. */
@@ -135,6 +151,8 @@ type FieldKey =
   | 'email'
   | 'facebookUrl'
   | 'facebookName'
+  | 'photo'
+  | 'photoConsent'
   | 'kind'
   | 'amount'
   | 'slip'
@@ -174,10 +192,12 @@ function emailError(value: string): ReactNode | undefined {
   );
 }
 
-function errorMessage(err: unknown, mode: Mode, withSlip: boolean): ReactNode {
+function errorMessage(err: unknown, mode: Mode, kind: SponsorKind, withPhoto: boolean): ReactNode {
   if (err instanceof ApiHttpError) {
+    const withSlip = kind === 'money';
     const aboutSlip = withSlip && (/slip/i.test(err.message) || mode === 'web');
     if (err.code === 'PAYLOAD_TOO_LARGE') {
+      if (withPhoto && !withSlip) return PHOTO_TOO_HEAVY_MESSAGE;
       if (aboutSlip) {
         return (
           <>
@@ -192,11 +212,15 @@ function errorMessage(err: unknown, mode: Mode, withSlip: boolean): ReactNode {
       );
     }
     if (err.code === 'INVALID_IMAGE_DIMENSIONS') {
+      if (withPhoto && !withSlip) return PHOTO_REJECTED_MESSAGE;
       return aboutSlip ? SLIP_REJECTED_MESSAGE : 'รูปมีขนาดใหญ่เกินไป กรุณาถ่ายรูปแบบฟอร์มใหม่';
     }
     if (err.code === 'VALIDATION_ERROR') {
       if (/facebookname/i.test(err.message)) return FACEBOOK_NAME_REJECTED_MESSAGE;
       if (/facebook/i.test(err.message)) return FACEBOOK_URL_REJECTED_MESSAGE;
+      if (/photoconsent/i.test(err.message)) return PHOTO_CONSENT_REJECTED_MESSAGE;
+      // "photo" is checked before the file/slip patterns so its own copy wins.
+      if (withPhoto && /photo/i.test(err.message)) return PHOTO_REJECTED_MESSAGE;
       if (withSlip && /slip/i.test(err.message)) return SLIP_REJECTED_MESSAGE;
       return mode === 'file' && FILE_VALIDATION_MESSAGE_RE.test(err.message)
         ? FILE_REJECTED_MESSAGE
@@ -241,6 +265,13 @@ export default function SponsorInquiryForm() {
   const [slip, setSlip] = useState<File | null>(null);
   const [slipPreparing, setSlipPreparing] = useState(false);
   const [slipDragging, setSlipDragging] = useState(false);
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [photoOrigin, setPhotoOrigin] = useState<SponsorPhotoSource | null>(null);
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState('');
+  const [photoConsent, setPhotoConsent] = useState(false);
+  const [photoPreparing, setPhotoPreparing] = useState(false);
+  const [photoDragging, setPhotoDragging] = useState(false);
+  const [cropSource, setCropSource] = useState<SponsorPhotoSource | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
 
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -273,6 +304,11 @@ export default function SponsorInquiryForm() {
   const fileRef = useRef<HTMLInputElement>(null);
   const slipRef = useRef<HTMLInputElement>(null);
   const slipPickRef = useRef(0);
+  const photoRef = useRef<HTMLInputElement>(null);
+  const photoPickRef = useRef(0);
+  const photoConsentRef = useRef<HTMLInputElement>(null);
+  /** Object URL of the image open in the cropper (the picked original); revoked when it closes. */
+  const cropUrlRef = useRef('');
   const uploadAnchorRef = useRef<HTMLFieldSetElement>(null);
   const uploadScrollRafRef = useRef(0);
   const successRef = useRef<HTMLDivElement>(null);
@@ -319,6 +355,14 @@ export default function SponsorInquiryForm() {
     };
   }, []);
 
+  // Object URLs for the picture live only as long as this island.
+  useEffect(
+    () => () => {
+      if (cropUrlRef.current) URL.revokeObjectURL(cropUrlRef.current);
+    },
+    [],
+  );
+
   // A link to #sponsor-upload clicked again (hash already set) fires no hashchange.
   useEffect(() => {
     const onUploadLinkClick = (event: MouseEvent) => {
@@ -360,6 +404,7 @@ export default function SponsorInquiryForm() {
     setWebsite('');
     clearFile();
     clearSlip();
+    clearPhoto();
     setErrors({});
     setFormError(null);
     setCaptchaError(null);
@@ -508,6 +553,102 @@ export default function SponsorInquiryForm() {
     void pickSlip(event.dataTransfer.files?.[0]);
   }
 
+  /**
+   * Drops the cropped picture, its preview and (as the plan requires) the consent tick. Bumping
+   * photoPickRef discards a decode still in flight; the open cropper's URL is revoked too.
+   */
+  function clearPhoto() {
+    photoPickRef.current += 1;
+    setPhotoPreparing(false);
+    setPhoto(null);
+    setPhotoOrigin(null);
+    setPhotoConsent(false);
+    setCropSource(null);
+    if (cropUrlRef.current) {
+      URL.revokeObjectURL(cropUrlRef.current);
+      cropUrlRef.current = '';
+    }
+    if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl);
+    setPhotoPreviewUrl('');
+    if (photoRef.current) photoRef.current.value = '';
+  }
+
+  function removePhoto() {
+    if (busyRef.current) return;
+    clearPhoto();
+    setErrors((prev) => ({ ...prev, photo: undefined, photoConsent: undefined }));
+    setFormError(null);
+    photoRef.current?.focus();
+  }
+
+  async function pickPhoto(picked: File | null | undefined) {
+    if (!picked || busyRef.current) return;
+    const pick = ++photoPickRef.current;
+    setPhotoPreparing(true);
+    clearError('photo');
+    setFormError(null);
+    try {
+      const check = await prepareSponsorPhotoFile(picked);
+      if (pick !== photoPickRef.current) return;
+      if (!check.ok) {
+        setErrors((prev) => ({ ...prev, photo: check.message }));
+        return;
+      }
+      if (cropUrlRef.current) URL.revokeObjectURL(cropUrlRef.current);
+      const url = URL.createObjectURL(picked);
+      cropUrlRef.current = url;
+      setPhotoOrigin({ file: picked, url, width: check.width, height: check.height });
+      setCropSource({ file: picked, url, width: check.width, height: check.height });
+    } finally {
+      if (pick === photoPickRef.current) setPhotoPreparing(false);
+    }
+  }
+
+  function onPhotoInput(event: ChangeEvent<HTMLInputElement>) {
+    const picked = event.target.files?.[0];
+    // Reset so choosing the same file again (after a cancelled crop) still fires change.
+    event.target.value = '';
+    void pickPhoto(picked);
+  }
+
+  function onPhotoDrop(event: DragEvent<HTMLLabelElement>) {
+    event.preventDefault();
+    setPhotoDragging(false);
+    void pickPhoto(event.dataTransfer.files?.[0]);
+  }
+
+  /** Esc or ยกเลิก: the pick is discarded and no photo is set (the plan's Esc rule). */
+  function cancelCrop() {
+    if (cropUrlRef.current) {
+      URL.revokeObjectURL(cropUrlRef.current);
+      cropUrlRef.current = '';
+    }
+    setCropSource(null);
+  }
+
+  function applyCrop(cropped: File) {
+    if (busyRef.current) return;
+    if (cropUrlRef.current) {
+      URL.revokeObjectURL(cropUrlRef.current);
+      cropUrlRef.current = '';
+    }
+    if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl);
+    setPhoto(cropped);
+    setPhotoPreviewUrl(URL.createObjectURL(cropped));
+    setCropSource(null);
+    clearError('photo');
+    requestAnimationFrame(() => photoRef.current?.focus());
+  }
+
+  /** ครอบรูปใหม่: reopen the cropper on the picked original (held in state only, never stored). */
+  function recropPhoto() {
+    if (busyRef.current || !photoOrigin) return;
+    if (cropUrlRef.current) URL.revokeObjectURL(cropUrlRef.current);
+    const url = URL.createObjectURL(photoOrigin.file);
+    cropUrlRef.current = url;
+    setCropSource({ file: photoOrigin.file, url, width: photoOrigin.width, height: photoOrigin.height });
+  }
+
   function firstInvalidField(next: FieldErrors): HTMLElement | null {
     if (next.kind) return kindRef.current;
     if (next.amount) return amountRef.current;
@@ -518,6 +659,8 @@ export default function SponsorInquiryForm() {
     if (next.email) return emailRef.current;
     if (next.facebookUrl) return facebookUrlRef.current;
     if (next.facebookName) return facebookNameRef.current;
+    if (next.photo) return photoRef.current;
+    if (next.photoConsent) return photoConsentRef.current;
     if (next.taxId) return taxIdRef.current;
     if (next.addressLine) return addressLineRef.current;
     if (next.subdistrict) return subdistrictRef.current;
@@ -575,9 +718,14 @@ export default function SponsorInquiryForm() {
     if (kind === 'money' && !slip) {
       next.slip = errors.slip ?? 'กรุณาแนบสลิปโอนเงิน';
     }
-    if (mode === 'file' && !file) {
+    if (mode === 'file' && kind === 'money' && !file) {
       next.file = errors.file ?? 'กรุณาแนบไฟล์แบบฟอร์มที่กรอกแล้ว';
     }
+    // The picture is optional; the consent is required only while one is set.
+    if (photo && !photoConsent) {
+      next.photoConsent = 'กรุณาติ๊กยินยอมให้ค่ายใช้รูปนี้';
+    }
+    if (errors.photo) next.photo = errors.photo;
 
     const needsTaxAddress = kind === 'money' && mode === 'web';
     const cleanTaxId = normalizeThaiTaxId(taxId);
@@ -669,6 +817,11 @@ export default function SponsorInquiryForm() {
 
     if (CAPTCHA_MODE === 'missing-key') return;
 
+    // The kind validation above already returned with focus on the pills; narrow it for the send
+    // (a const, so the catch block below still sees a SponsorKind rather than '').
+    if (!kind) return;
+    const chosenKind: SponsorKind = kind;
+
     if (CAPTCHA_MODE === 'widget' && !turnstileToken) {
       setCaptchaError(CAPTCHA_MISSING_MESSAGE);
       captchaRef.current?.focus();
@@ -679,18 +832,21 @@ export default function SponsorInquiryForm() {
     setBusy(true);
 
     try {
-      if (kind === 'money') {
-        if (!slip || (mode === 'file' && !file)) return;
+      // Money always uploads (slip); goods uploads only when a picture comes along.
+      const useUpload = chosenKind === 'money' || photo !== null;
+      if (useUpload) {
+        if (chosenKind === 'money' && (!slip || (mode === 'file' && !file))) return;
         setProgress(0);
-        await submitSponsorFormUpload(
+        await submitSponsorInquiryUpload(
           {
             name: cleanName,
             phone: digits,
             email: cleanEmail,
             facebookUrl: cleanFacebookUrl,
             facebookName: cleanFacebookName,
+            kind: chosenKind,
             details: cleanDetails,
-            amount: cleanAmount,
+            ...(chosenKind === 'money' ? { amount: cleanAmount } : {}),
             ...(needsTaxAddress
               ? {
                   taxId: cleanTaxId,
@@ -704,8 +860,11 @@ export default function SponsorInquiryForm() {
             turnstileToken,
             website,
           },
-          mode === 'file' ? file : null,
-          slip,
+          {
+            photo: photoConsent ? photo : null,
+            form: chosenKind === 'money' && mode === 'file' ? file : null,
+            slip: chosenKind === 'money' ? slip : null,
+          },
           setProgress,
         );
       } else {
@@ -715,17 +874,17 @@ export default function SponsorInquiryForm() {
           email: cleanEmail,
           facebookUrl: cleanFacebookUrl,
           facebookName: cleanFacebookName,
-          kind: 'goods',
+          kind: chosenKind,
           details: cleanDetails,
           turnstileToken,
           website,
         });
       }
       setSubmittedPhone(digits);
-      setDone(mode);
+      setDone(chosenKind === 'money' ? mode : 'web');
     } catch (err) {
       const captchaFailed = err instanceof ApiHttpError && err.code === 'CAPTCHA_FAILED';
-      setFormError(captchaFailed ? null : errorMessage(err, mode, kind === 'money'));
+      setFormError(captchaFailed ? null : errorMessage(err, mode, chosenKind, Boolean(photo)));
       captchaRef.current?.reset();
       if (captchaFailed) {
         setCaptchaError(CAPTCHA_FAILED_MESSAGE);
@@ -747,8 +906,10 @@ export default function SponsorInquiryForm() {
   }
 
   const fileMode = mode === 'file';
+  // The routing for the submit label: money always uploads, goods only with a picture.
+  const uploads = kind === 'money' || photo !== null;
   let submitLabel: ReactNode;
-  if (busy && kind === 'money') {
+  if (busy && uploads) {
     submitLabel = (
       <>
         กำลังส่งไฟล์… <span className="font-mono tabular-nums">{progress ?? 0}%</span>
@@ -1287,6 +1448,131 @@ export default function SponsorInquiryForm() {
               )}
             </div>
 
+            <div className="sp-field sp-field--full sp-photo-field">
+              <span className="sp-label" id="sp-photo-label">
+                <span>รูปโปรไฟล์หรือโลโก้</span>
+                <span className="sp-label__optional">ไม่บังคับ</span>
+              </span>
+              <div className="sp-photo-field__row">
+                <div className="sp-photo-field__thumb" aria-hidden="true">
+                  {photoPreviewUrl ? (
+                    <img src={photoPreviewUrl} alt="" width={96} height={96} />
+                  ) : (
+                    <ImageIcon size={24} strokeWidth={1.5} />
+                  )}
+                </div>
+                <div className="sp-photo-field__body">
+                  <label
+                    className="sp-drop sp-photo-field__drop"
+                    data-drag={photoDragging || undefined}
+                    data-filled={photo ? true : undefined}
+                    data-invalid={errors.photo ? true : undefined}
+                    onDragOver={(event) => {
+                      event.preventDefault();
+                      if (!busy) setPhotoDragging(true);
+                    }}
+                    onDragLeave={() => setPhotoDragging(false)}
+                    onDrop={onPhotoDrop}
+                  >
+                    <input
+                      ref={photoRef}
+                      id="sp-photo"
+                      name="photo"
+                      className="sp-drop__input"
+                      type="file"
+                      accept={SPONSOR_PHOTO_ACCEPT}
+                      disabled={busy}
+                      onChange={onPhotoInput}
+                      aria-labelledby="sp-photo-label"
+                      aria-invalid={errors.photo ? true : undefined}
+                      aria-describedby={`sp-photo-state sp-photo-hint${errors.photo ? ' sp-photo-err' : ''}`}
+                    />
+                    {photo ? (
+                      <>
+                        <ImageIcon className="sp-drop__icon" size={20} strokeWidth={1.5} aria-hidden="true" />
+                        <span className="sp-drop__text" id="sp-photo-state">
+                          <span className="sp-drop__name">ได้รูปแล้ว</span>
+                          <span className="sp-drop__meta font-mono tabular-nums">{formatBytes(photo.size)}</span>
+                        </span>
+                        <span className="sp-drop__action" aria-hidden="true">
+                          เปลี่ยนรูป
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="sp-drop__icon" size={20} strokeWidth={1.5} aria-hidden="true" />
+                        <span className="sp-drop__text" id="sp-photo-state">
+                          <span className="sp-drop__name">{photoPreparing ? 'กำลังเปิดรูป…' : 'เลือกรูป หรือถ่ายรูป'}</span>
+                        </span>
+                      </>
+                    )}
+                  </label>
+                  {photo && (
+                    <div className="sp-drop__actions">
+                      <button
+                        type="button"
+                        className="sp-btn sp-btn--secondary sp-btn--sm"
+                        disabled={busy}
+                        onClick={recropPhoto}
+                        aria-describedby="sp-photo-state"
+                      >
+                        ครอบรูปใหม่
+                      </button>
+                      <button
+                        type="button"
+                        className="sp-btn sp-btn--secondary sp-btn--sm"
+                        disabled={busy}
+                        onClick={removePhoto}
+                        aria-describedby="sp-photo-state"
+                      >
+                        ลบรูป
+                      </button>
+                    </div>
+                  )}
+                  <p id="sp-photo-hint" className="sp-hint sp-hint--wrap">
+                    JPG, PNG หรือ WebP อย่างน้อย 200×200 พิกเซล ระบบจะครอบให้เป็นสี่เหลี่ยมจัตุรัสและใช้กับภาพขอบคุณผู้สนับสนุนบนเว็บและโซเชียลของค่าย
+                  </p>
+                  {errors.photo && (
+                    <p id="sp-photo-err" className="sp-error" role="alert">
+                      <TriangleAlert size={16} strokeWidth={1.5} aria-hidden="true" />
+                      <span>{errors.photo}</span>
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {photo && (
+                <div className="sp-photo-field__consent">
+                  <label className="sp-consent" htmlFor="sp-photo-consent">
+                    <input
+                      ref={photoConsentRef}
+                      id="sp-photo-consent"
+                      name="photoConsent"
+                      type="checkbox"
+                      checked={photoConsent}
+                      disabled={busy}
+                      required
+                      onChange={(event) => {
+                        setPhotoConsent(event.target.checked);
+                        clearError('photoConsent');
+                      }}
+                      aria-invalid={errors.photoConsent ? true : undefined}
+                      aria-describedby={errors.photoConsent ? 'sp-photo-consent-err' : undefined}
+                    />
+                    <span>
+                      ยินยอมให้ค่าย ComCamp นำรูปนี้ไปใช้ประกอบภาพขอบคุณผู้สนับสนุนบนเว็บไซต์และเพจโซเชียลมีเดียของค่าย
+                    </span>
+                  </label>
+                  {errors.photoConsent && (
+                    <p id="sp-photo-consent-err" className="sp-error sp-photo-field__consent-err">
+                      <TriangleAlert size={16} strokeWidth={1.5} aria-hidden="true" />
+                      <span>{errors.photoConsent}</span>
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+
             {kind === 'money' && !fileMode && (
               <div className="sp-tax-group sp-field--full">
                 <div className="sp-field sp-field--full mt-1 border-t border-[var(--color-border)] pt-5">
@@ -1583,7 +1869,7 @@ export default function SponsorInquiryForm() {
               <button
                 type="submit"
                 className="sp-btn sp-btn--primary"
-                disabled={busy || preparing || slipPreparing || !hydrated || CAPTCHA_MODE === 'missing-key'}
+                disabled={busy || preparing || slipPreparing || photoPreparing || !hydrated || CAPTCHA_MODE === 'missing-key'}
                 aria-busy={busy || undefined}
               >
                 {submitLabel}
@@ -1598,6 +1884,10 @@ export default function SponsorInquiryForm() {
             </div>
           </form>
         </>
+      )}
+
+      {cropSource && (
+        <SponsorPhotoCropper source={cropSource} onCancel={cancelCrop} onConfirm={applyCrop} />
       )}
     </div>
   );

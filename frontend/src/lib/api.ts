@@ -1685,26 +1685,35 @@ export async function submitSponsorInquiry(payload: SponsorInquiryPayload): Prom
 }
 
 /**
- * Body of POST /sponsor-inquiries/upload besides the files: `kind` defaults to money server-side,
- * so amount is required. Tax ID + address are required (web mode) only when no form `file` is sent.
+ * Body of POST /sponsor-inquiries/upload besides the files. `kind` defaults to money server-side.
+ * Money needs `amount` and a slip; tax ID + address are required only when no form `file` is sent.
+ * Goods needs neither amount nor slip nor form — it may still carry a `photo`.
  */
-export type SponsorFormUploadPayload = Pick<
+export type SponsorInquiryUploadPayload = Pick<
   SponsorInquiryPayload,
   'name' | 'phone' | 'email' | 'details' | 'turnstileToken' | 'website'
   | 'taxId' | 'addressLine' | 'subdistrict' | 'district' | 'province' | 'postcode'
   | 'facebookUrl' | 'facebookName'
-> & { amount: string };
+> & { kind: SponsorKind; amount?: string };
+
+export interface SponsorInquiryUploadFiles {
+  /** The optional square profile picture / logo. Sent only with `photoConsent`. */
+  photo: File | null;
+  /** The filled donation form (money, file mode). */
+  form?: File | null;
+  /** The transfer slip (money only). */
+  slip?: File | null;
+}
 
 /**
- * POST /sponsor-inquiries/upload — public multipart for every money inquiry: the transfer `slip`
- * (JPG/PNG/WebP ≤ 1.5 MB, required) plus either the filled donation form (`file`, PDF/JPG/PNG/WebP
- * ≤ 8 MB) or the typed tax ID + address. XHR for upload progress; 2 min timeout so an 8 MB scan
- * still makes it over a slow mobile uplink. No mock fallback.
+ * POST /sponsor-inquiries/upload — public multipart for every inquiry that carries a file: a money
+ * inquiry (slip required, plus either the filled form or the typed tax ID + address) and a goods
+ * inquiry with a profile photo (no slip, no form). XHR for upload progress; 2 min timeout so an
+ * 8 MB scan still makes it over a slow mobile uplink. No mock fallback.
  */
-export async function submitSponsorFormUpload(
-  payload: SponsorFormUploadPayload,
-  file: File | null,
-  slip: File,
+export async function submitSponsorInquiryUpload(
+  payload: SponsorInquiryUploadPayload,
+  files: SponsorInquiryUploadFiles,
   onProgress?: (percent: number) => void,
 ): Promise<void> {
   const form = new FormData();
@@ -1712,15 +1721,14 @@ export async function submitSponsorFormUpload(
   form.append('phone', payload.phone);
   form.append('email', payload.email ?? '');
   form.append('details', payload.details ?? '');
-  form.append('amount', payload.amount);
+  form.append('kind', payload.kind);
+  if (payload.kind === 'money') form.append('amount', payload.amount ?? '');
   // Kept in both modes (unlike the tax fields, which the attached form already carries).
   form.append('facebookUrl', payload.facebookUrl ?? '');
   form.append('facebookName', payload.facebookName ?? '');
   form.append('turnstileToken', payload.turnstileToken);
   form.append('website', payload.website ?? '');
-  if (file) {
-    form.append('file', file, file.name);
-  } else {
+  if (payload.kind === 'money' && !files.form) {
     form.append('taxId', payload.taxId ?? '');
     form.append('addressLine', payload.addressLine ?? '');
     form.append('subdistrict', payload.subdistrict ?? '');
@@ -1728,7 +1736,12 @@ export async function submitSponsorFormUpload(
     form.append('province', payload.province ?? '');
     form.append('postcode', payload.postcode ?? '');
   }
-  form.append('slip', slip, slip.name);
+  if (files.form) form.append('file', files.form, files.form.name);
+  if (files.slip) form.append('slip', files.slip, files.slip.name);
+  if (files.photo) {
+    form.append('photo', files.photo, files.photo.name);
+    form.append('photoConsent', 'true');
+  }
   await xhrUpload<{ ok?: boolean }>(`${API_BASE}/sponsor-inquiries/upload`, form, onProgress, 120000);
 }
 
@@ -1754,6 +1767,10 @@ export interface SponsorInquiry {
   file: SponsorDonationFile | null;
   /** The transfer slip sent with a money inquiry (uploadedAt = createdAt); null for goods and older rows. */
   slip: SponsorDonationFile | null;
+  /** The optional square profile picture / logo (migration 000026); null when none was sent. */
+  photo: SponsorDonationFile | null;
+  /** True only when a photo is attached: the sponsor agreed to its use on the site and social posts. */
+  photoConsent: boolean;
   handled: boolean;
   handledAt: string | null;
   createdAt: string;
@@ -1851,6 +1868,8 @@ function pickInquiry(raw: unknown): SponsorInquiry | null {
     facebookName: str(r.facebookName),
     file: pickDonationFile(r.file),
     slip: pickDonationFile(r.slip),
+    photo: pickDonationFile(r.photo),
+    photoConsent: r.photoConsent === true,
     handled: r.handled === true,
     handledAt: strOrNull(r.handledAt),
     createdAt: str(r.createdAt),
@@ -1932,7 +1951,12 @@ export function fetchSponsorInquirySlip(token: string, id: number): Promise<stri
   return fetchInquiryBlob(token, id, 'slip');
 }
 
-async function fetchInquiryBlob(token: string, id: number, part: 'file' | 'slip'): Promise<string> {
+/** GET the profile picture a sponsor attached as a blob: URL (admin-only, no-store). Revoke it when done. */
+export function fetchSponsorInquiryPhoto(token: string, id: number): Promise<string> {
+  return fetchInquiryBlob(token, id, 'photo');
+}
+
+async function fetchInquiryBlob(token: string, id: number, part: 'file' | 'slip' | 'photo'): Promise<string> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 30000);
   try {

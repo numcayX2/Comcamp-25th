@@ -207,7 +207,7 @@
     border-radius: 24px;
   }
 }
-.sp-photo__cap {
+.sp-photo-field__cap {
   margin-top: 8px;
   font-size: 0.8125rem;
   line-height: 1.6;
@@ -1528,6 +1528,256 @@
 }
 .sp-hint--dev {
   white-space: normal;
+}
+
+/* ── Profile picture (optional, cropped to a square) ─────────────────────── */
+/* Preview at a fixed 96px so choosing/removing a picture never shifts the form. */
+.sp-photo-field__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+}
+.sp-photo-field__thumb {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 96px;
+  height: 96px;
+  overflow: hidden;
+  border: 1px solid var(--color-border-input);
+  border-radius: 12px;
+  background: var(--bg-surface);
+  color: var(--color-ink-subtle);
+}
+.sp-photo-field__thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* 360px: a smaller thumb leaves the short drop-box text on one line. */
+@media (max-width: 479px) {
+  .sp-photo-field__thumb {
+    width: 72px;
+    height: 72px;
+  }
+  .sp-photo-field__row {
+    gap: 10px;
+  }
+}
+.sp-photo-field__body {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+/* In the side-by-side layout the drop box keeps its text on one short line. */
+.sp-photo-field__drop {
+  min-height: 56px;
+  padding: 10px 14px;
+}
+.sp-photo-field__consent {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+}
+.sp-photo-field__consent-err {
+  padding-left: 38px;
+}
+
+/* Consent tick: same hairline build as the /register PDPA box (no box-in-box). */
+.sp-consent {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-border);
+  font-size: 0.9375rem;
+  line-height: 1.75;
+  letter-spacing: 0;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+}
+.sp-consent input {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 24px;
+  height: 24px;
+  margin: 2px 0 0;
+  border: 1.5px solid var(--color-border-input);
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  scroll-margin: 140px 0 120px;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+.sp-consent input::after {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 3px;
+  width: 6px;
+  height: 12px;
+  border: solid var(--bg-canvas);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg) scale(0);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.sp-consent input:checked {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+}
+.sp-consent input:checked::after {
+  transform: rotate(45deg) scale(1);
+}
+.sp-consent input[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+.sp-consent input:focus-visible {
+  outline: 2px solid var(--color-tech);
+  outline-offset: 2px;
+}
+
+/* ── Crop dialog (native <dialog>, same top-layer feel as HumanCheckDialog) ─ */
+.sp-crop {
+  box-sizing: border-box;
+  width: min(420px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 24px 20px 20px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--bg-card);
+  box-shadow: var(--shadow-float);
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--color-ink);
+}
+.sp-crop::backdrop {
+  background-color: rgba(8, 10, 16, 0.56);
+}
+.sp-crop__title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0;
+  color: var(--color-ink);
+  outline: none;
+}
+.sp-crop__text {
+  margin: 8px 0 16px;
+  font-size: 0.9375rem;
+  line-height: 1.75;
+  letter-spacing: 0;
+  color: var(--color-ink-muted);
+}
+/* The square itself: 320px at most, fluid on 360px phones. Overflows nothing. */
+.sp-crop__stage {
+  position: relative;
+  overflow: hidden;
+  width: min(320px, 100%);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border-radius: 12px;
+  background: var(--bg-surface);
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.sp-crop__stage:active {
+  cursor: grabbing;
+}
+.sp-crop__stage:focus-visible {
+  outline: 2px solid var(--color-tech);
+  outline-offset: 2px;
+}
+.sp-crop__stage[data-busy] {
+  cursor: progress;
+}
+.sp-crop__img {
+  position: absolute;
+  display: block;
+  max-width: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+/* Hairline square frame sitting over the image, showing the exact crop. Two rings so it reads on
+   a light or a dark picture. */
+.sp-crop__frame {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  box-shadow:
+    inset 0 0 0 1px rgba(18, 19, 22, 0.35),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.55);
+  pointer-events: none;
+}
+.sp-crop__zoom {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+.sp-crop__zoom-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.6;
+  letter-spacing: 0;
+  color: var(--color-ink);
+}
+.sp-crop__range {
+  width: 100%;
+  min-width: 0;
+  accent-color: var(--color-cta);
+  cursor: pointer;
+}
+.sp-crop__zoom-value {
+  min-width: 3.5em;
+  text-align: end;
+  font-size: 0.875rem;
+  color: var(--color-ink-muted);
+}
+.sp-crop__error {
+  margin-top: 12px;
+}
+.sp-crop__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+.sp-crop__actions .sp-btn {
+  min-height: 44px;
+}
+/* 360px: both buttons stack full width so the dialog never scrolls sideways. */
+@media (max-width: 379px) {
+  .sp-crop__actions .sp-btn {
+    flex: 1 1 100%;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .sp-crop__range:hover {
+    accent-color: var(--color-success);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sp-consent input,
+  .sp-consent input::after {
+    transition: none;
+  }
 }
 
 /* ── 7. Contact rail ──────────────────────────────────────────────────────── */
