@@ -50,6 +50,7 @@ import {
 import { isValidPostcode, isValidThaiTaxId, normalizePostcode, normalizeThaiTaxId } from '../lib/thai-tax-id';
 import { ProvinceCombobox } from './ProvinceCombobox';
 import { SponsorPhotoCropper, type SponsorPhotoSource } from './SponsorPhotoCropper';
+import { SponsorPhotoDrop } from './SponsorPhotoDrop';
 import { TurnstileField, type TurnstileFieldHandle } from './register/TurnstileField';
 import { formatPhone } from './admin/sponsor-ui';
 
@@ -270,7 +271,6 @@ export default function SponsorInquiryForm() {
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState('');
   const [photoConsent, setPhotoConsent] = useState(false);
   const [photoPreparing, setPhotoPreparing] = useState(false);
-  const [photoDragging, setPhotoDragging] = useState(false);
   const [cropSource, setCropSource] = useState<SponsorPhotoSource | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
 
@@ -306,6 +306,7 @@ export default function SponsorInquiryForm() {
   const slipPickRef = useRef(0);
   const photoRef = useRef<HTMLInputElement>(null);
   const photoPickRef = useRef(0);
+  const recropRef = useRef<HTMLButtonElement>(null);
   const photoConsentRef = useRef<HTMLInputElement>(null);
   /** Object URL of the image open in the cropper (the picked original); revoked when it closes. */
   const cropUrlRef = useRef('');
@@ -578,7 +579,8 @@ export default function SponsorInquiryForm() {
     clearPhoto();
     setErrors((prev) => ({ ...prev, photo: undefined, photoConsent: undefined }));
     setFormError(null);
-    photoRef.current?.focus();
+    // The drop zone is re-rendered in this commit, so focus its input on the next frame.
+    requestAnimationFrame(() => photoRef.current?.focus());
   }
 
   async function pickPhoto(picked: File | null | undefined) {
@@ -604,19 +606,6 @@ export default function SponsorInquiryForm() {
     }
   }
 
-  function onPhotoInput(event: ChangeEvent<HTMLInputElement>) {
-    const picked = event.target.files?.[0];
-    // Reset so choosing the same file again (after a cancelled crop) still fires change.
-    event.target.value = '';
-    void pickPhoto(picked);
-  }
-
-  function onPhotoDrop(event: DragEvent<HTMLLabelElement>) {
-    event.preventDefault();
-    setPhotoDragging(false);
-    void pickPhoto(event.dataTransfer.files?.[0]);
-  }
-
   /** Esc or ยกเลิก: the pick is discarded and no photo is set (the plan's Esc rule). */
   function cancelCrop() {
     if (cropUrlRef.current) {
@@ -637,7 +626,8 @@ export default function SponsorInquiryForm() {
     setPhotoPreviewUrl(URL.createObjectURL(cropped));
     setCropSource(null);
     clearError('photo');
-    requestAnimationFrame(() => photoRef.current?.focus());
+    // The preview card replaces the drop zone (and its input); land on its first action.
+    requestAnimationFrame(() => recropRef.current?.focus());
   }
 
   /** ครอบรูปใหม่: reopen the cropper on the picked original (held in state only, never stored). */
@@ -1453,63 +1443,19 @@ export default function SponsorInquiryForm() {
                 <span>รูปโปรไฟล์หรือโลโก้</span>
                 <span className="sp-label__optional">ไม่บังคับ</span>
               </span>
-              <div className="sp-photo-field__row">
-                <div className="sp-photo-field__thumb" aria-hidden="true">
-                  {photoPreviewUrl ? (
-                    <img src={photoPreviewUrl} alt="" width={96} height={96} />
-                  ) : (
-                    <ImageIcon size={24} strokeWidth={1.5} />
-                  )}
-                </div>
-                <div className="sp-photo-field__body">
-                  <label
-                    className="sp-drop sp-photo-field__drop"
-                    data-drag={photoDragging || undefined}
-                    data-filled={photo ? true : undefined}
-                    data-invalid={errors.photo ? true : undefined}
-                    onDragOver={(event) => {
-                      event.preventDefault();
-                      if (!busy) setPhotoDragging(true);
-                    }}
-                    onDragLeave={() => setPhotoDragging(false)}
-                    onDrop={onPhotoDrop}
-                  >
-                    <input
-                      ref={photoRef}
-                      id="sp-photo"
-                      name="photo"
-                      className="sp-drop__input"
-                      type="file"
-                      accept={SPONSOR_PHOTO_ACCEPT}
-                      disabled={busy}
-                      onChange={onPhotoInput}
-                      aria-labelledby="sp-photo-label"
-                      aria-invalid={errors.photo ? true : undefined}
-                      aria-describedby={`sp-photo-state sp-photo-hint${errors.photo ? ' sp-photo-err' : ''}`}
-                    />
-                    {photo ? (
-                      <>
-                        <ImageIcon className="sp-drop__icon" size={20} strokeWidth={1.5} aria-hidden="true" />
-                        <span className="sp-drop__text" id="sp-photo-state">
-                          <span className="sp-drop__name">ได้รูปแล้ว</span>
-                          <span className="sp-drop__meta font-mono tabular-nums">{formatBytes(photo.size)}</span>
-                        </span>
-                        <span className="sp-drop__action" aria-hidden="true">
-                          เปลี่ยนรูป
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <Upload className="sp-drop__icon" size={20} strokeWidth={1.5} aria-hidden="true" />
-                        <span className="sp-drop__text" id="sp-photo-state">
-                          <span className="sp-drop__name">{photoPreparing ? 'กำลังเปิดรูป…' : 'เลือกรูป หรือถ่ายรูป'}</span>
-                        </span>
-                      </>
-                    )}
-                  </label>
-                  {photo && (
+              {photo ? (
+                <div className="sp-photo-card">
+                  <div className="sp-photo-card__thumb" aria-hidden="true">
+                    {photoPreviewUrl && <img src={photoPreviewUrl} alt="" width={96} height={96} />}
+                  </div>
+                  <div className="sp-photo-card__body">
+                    <span className="sp-photo-card__title" id="sp-photo-state">
+                      ได้รูปแล้ว
+                    </span>
+                    <span className="sp-photo-card__meta font-mono tabular-nums">{formatBytes(photo.size)}</span>
                     <div className="sp-drop__actions">
                       <button
+                        ref={recropRef}
                         type="button"
                         className="sp-btn sp-btn--secondary sp-btn--sm"
                         disabled={busy}
@@ -1528,18 +1474,29 @@ export default function SponsorInquiryForm() {
                         ลบรูป
                       </button>
                     </div>
-                  )}
-                  <p id="sp-photo-hint" className="sp-hint sp-hint--wrap">
-                    JPG, PNG หรือ WebP อย่างน้อย 200×200 พิกเซล ระบบจะครอบให้เป็นสี่เหลี่ยมจัตุรัสและใช้กับภาพขอบคุณผู้สนับสนุนบนเว็บและโซเชียลของค่าย
-                  </p>
-                  {errors.photo && (
-                    <p id="sp-photo-err" className="sp-error" role="alert">
-                      <TriangleAlert size={16} strokeWidth={1.5} aria-hidden="true" />
-                      <span>{errors.photo}</span>
-                    </p>
-                  )}
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <SponsorPhotoDrop
+                  id="sp-photo"
+                  inputRef={photoRef}
+                  accept={SPONSOR_PHOTO_ACCEPT}
+                  onFile={pickPhoto}
+                  disabled={busy}
+                  preparing={photoPreparing}
+                  invalid={Boolean(errors.photo)}
+                  labelId="sp-photo-label"
+                  stateId="sp-photo-state"
+                  hintId="sp-photo-hint"
+                  errorId={errors.photo ? 'sp-photo-err' : undefined}
+                />
+              )}
+              {errors.photo && (
+                <p id="sp-photo-err" className="sp-error" role="alert">
+                  <TriangleAlert size={16} strokeWidth={1.5} aria-hidden="true" />
+                  <span>{errors.photo}</span>
+                </p>
+              )}
 
               {photo && (
                 <div className="sp-photo-field__consent">

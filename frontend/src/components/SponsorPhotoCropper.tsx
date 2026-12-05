@@ -59,6 +59,9 @@ export function SponsorPhotoCropper({ source, onCancel, onConfirm }: Props) {
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  /** Rule-of-thirds grid: full while dragging/zooming, dimmed at rest (PLAN §8 P3). */
+  const [gridActive, setGridActive] = useState(false);
+  const gridTimer = useRef(0);
 
   /** Live pointers and the batch's starting gesture, for drag and two-finger pinch. */
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -127,8 +130,21 @@ export function SponsorPhotoCropper({ source, onCancel, onConfirm }: Props) {
     });
   }, [source.width, source.height, viewport, zoom]);
 
+  const wakeGrid = useCallback(() => {
+    window.clearTimeout(gridTimer.current);
+    setGridActive(true);
+  }, []);
+
+  const restGrid = useCallback((delay = 0) => {
+    window.clearTimeout(gridTimer.current);
+    gridTimer.current = window.setTimeout(() => setGridActive(false), delay);
+  }, []);
+
+  useEffect(() => () => window.clearTimeout(gridTimer.current), []);
+
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
     if (busy) return;
+    wakeGrid();
     event.currentTarget.setPointerCapture?.(event.pointerId);
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     const list = [...pointers.current.values()];
@@ -185,8 +201,10 @@ export function SponsorPhotoCropper({ source, onCancel, onConfirm }: Props) {
   function onPointerUp(event: PointerEvent<HTMLDivElement>) {
     pointers.current.delete(event.pointerId);
     const list = [...pointers.current.values()];
-    if (list.length === 0) gesture.current = null;
-    else if (list.length === 1) {
+    if (list.length === 0) {
+      gesture.current = null;
+      restGrid(300);
+    } else if (list.length === 1) {
       gesture.current = { offsetX: pan.x, offsetY: pan.y, distance: 0, zoom, midX: list[0].x, midY: list[0].y };
     }
   }
@@ -199,11 +217,15 @@ export function SponsorPhotoCropper({ source, onCancel, onConfirm }: Props) {
     else if (event.key === 'ArrowUp') nudge(0, -step);
     else if (event.key === 'ArrowDown') nudge(0, step);
     else return;
+    wakeGrid();
+    restGrid(700);
     event.preventDefault();
   }
 
   function onZoomInput(event: ChangeEvent<HTMLInputElement>) {
     applyZoom(Number(event.target.value) / 100);
+    wakeGrid();
+    restGrid(700);
   }
 
   async function confirm() {
@@ -282,7 +304,7 @@ export function SponsorPhotoCropper({ source, onCancel, onConfirm }: Props) {
             top: `${(viewport - shown.height) / 2 + pan.y}px`,
           }}
         />
-        <span className="sp-crop__frame" aria-hidden="true" />
+        <span className="sp-crop__frame" data-active={gridActive || undefined} aria-hidden="true" />
       </div>
 
       <div className="sp-crop__zoom">
