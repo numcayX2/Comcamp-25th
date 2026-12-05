@@ -125,7 +125,7 @@ docker compose -f docker-compose.prod.yml --env-file .env.prod exec \
 
 เนื่องจาก `edge-proxy` ผูกพอร์ตที่ `127.0.0.1:8080` (HTTP) บนเครื่องโฮสต์ ให้ต่อ Reverse Proxy หลักของภาควิชา (เช่น Host Nginx + Let's Encrypt / Cloudflare Tunnel) เข้ามาที่ `127.0.0.1:8080` โดยตั้งค่าสำคัญ 3 จุด:
 
-1. **`client_max_body_size 10m;`** — ป้องกัน Host Proxy บล็อกไฟล์สลิปขนาด `1–5 MB` ด้วยค่าเริ่มต้น `1m`
+1. **`client_max_body_size 12m;`** — ป้องกัน Host Proxy บล็อกไฟล์สลิปขนาด `1–5 MB` ด้วยค่าเริ่มต้น `1m` (ต้อง ≥ `12m` ตั้งแต่ migration `000026` เพราะฟอร์มผู้สนับสนุนส่งแบบฟอร์ม 8 MB + สลิป 1.5 MB + รูปโปรไฟล์ 1.5 MB ได้ในคำขอเดียว)
 2. **ส่งต่อ Header IP จริง (`X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`)**
 3. **ตั้ง `TRUSTED_PROXIES` / `set_real_ip_from`** ให้ตรงกัน เพื่อไม่ให้ Go RateLimiter มองผู้ใช้ทุกคนเป็น IP เดียวกัน
 
@@ -140,7 +140,7 @@ server {
     ssl_certificate_key /etc/letsencrypt/live/comcamp.cs.science.ac.th/privkey.pem;
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
 
-    client_max_body_size 10m;
+    client_max_body_size 12m;
 
     location / {
         proxy_pass http://127.0.0.1:8080;
