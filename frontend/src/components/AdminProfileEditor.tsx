@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Check, TriangleAlert } from 'lucide-react';
+import { Check, GraduationCap, HeartPulse, Megaphone, NotebookPen, TriangleAlert, UserRound, Users, type LucideIcon } from 'lucide-react';
 import { StatefulButton } from './admin/ui/StatefulButton';
 import { useDoneSignal } from './admin/ui/motion';
 import {
@@ -53,7 +53,9 @@ import {
   INPUT_BORDER,
   PILL_GHOST,
   RULE,
+  SUCCESS,
   SURFACE_SUBTLE,
+  TECH,
   WARNING,
 } from './admin-ui';
 
@@ -321,6 +323,52 @@ function Field({ id, label, hint, error, children }: { id: string; label: string
   );
 }
 
+/** Icon chip + title that opens each group of fields; the colour tells the groups apart at a glance. */
+function SectionIcon({ icon: Icon, color }: { icon: LucideIcon; color: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="flex size-8 shrink-0 items-center justify-center rounded-full"
+      style={{ backgroundColor: `color-mix(in srgb, ${color} 12%, transparent)`, color }}
+    >
+      <Icon size={16} strokeWidth={1.5} />
+    </span>
+  );
+}
+
+function SectionHeading({
+  icon,
+  color,
+  title,
+  note,
+  first = false,
+}: {
+  icon: LucideIcon;
+  color: string;
+  title: string;
+  note?: string;
+  first?: boolean;
+}) {
+  return (
+    <div
+      className={`flex items-center gap-3 md:col-span-2 ${first ? '' : 'mt-3 border-t pt-6'}`}
+      style={first ? undefined : { borderColor: RULE }}
+    >
+      <SectionIcon icon={icon} color={color} />
+      <div className="min-w-0">
+        <h3 className="text-[15px] font-semibold leading-6" style={{ color: INK }}>
+          {title}
+        </h3>
+        {note && (
+          <p className="text-xs leading-5" style={{ color: INK_3 }}>
+            {note}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /**
  * Inline staff editor under a ledger row (same pattern as the slip panel). Staff may change any
  * field, including the phone and email; the server validates the whole record, answers 409 for a
@@ -579,6 +627,7 @@ export function AdminProfileEditor({
       )}
       <div className={isSheet ? 'flex-1 px-6 pt-5 pb-6' : undefined}>
       <div className={isSheet ? 'grid gap-x-6 gap-y-4 md:grid-cols-2' : 'mt-5 grid gap-x-6 gap-y-4 md:grid-cols-2'}>
+        <SectionHeading first icon={UserRound} color={TECH} title="ข้อมูลผู้สมัคร" note="ชื่อ ช่องทางติดต่อ และ Facebook" />
         <Field id={`${pid}-fullName`} label="ชื่อ-นามสกุล" error={errors.fullName}>
           <input {...input('fullName', { ref: firstRef, autoComplete: 'off' })} />
         </Field>
@@ -615,6 +664,7 @@ export function AdminProfileEditor({
         <Field id={`${pid}-facebookName`} label="ชื่อใน Facebook" hint="ไม่บังคับ" error={errors.facebookName}>
           <input {...input('facebookName', { autoComplete: 'off' })} />
         </Field>
+        <SectionHeading icon={Users} color={SUCCESS} title="ผู้ปกครอง" note="ไม่บังคับ ใช้ติดต่อกรณีจำเป็น" />
         <div className="md:col-span-2">
           <Field id={`${pid}-parentName`} label="ชื่อ-นามสกุลผู้ปกครอง" hint="ไม่บังคับ" error={errors.parentName}>
             <input {...input('parentName', { autoComplete: 'off', maxLength: PARENT_NAME_MAX })} />
@@ -635,6 +685,7 @@ export function AdminProfileEditor({
             })}
           />
         </Field>
+        <SectionHeading icon={GraduationCap} color={AMBER_TEXT} title="การศึกษาและการสมัคร" note="โรงเรียน ระดับชั้น ไซส์เสื้อ และเหตุผลการสมัคร" />
         <Field id={`${pid}-school`} label="โรงเรียน / สถานศึกษา" error={errors.school}>
           <input {...input('school')} />
         </Field>
@@ -711,20 +762,26 @@ export function AdminProfileEditor({
             <textarea {...input('motivation', { rows: 3 })} />
           </Field>
         </div>
+        <SectionHeading icon={HeartPulse} color={DANGER} title="สุขภาพ" note="ข้อมูลอ่อนไหว เห็นเฉพาะพี่ค่าย" />
         <Field id={`${pid}-allergies`} label="การแพ้อาหาร" hint="ไม่บังคับ" error={errors.allergies}>
           <textarea {...input('allergies', { rows: 2, maxLength: ALLERGIES_MAX })} />
         </Field>
         <Field id={`${pid}-medicalConditions`} label="โรคประจำตัว" hint="ไม่บังคับ" error={errors.medicalConditions}>
           <textarea {...input('medicalConditions', { rows: 2, maxLength: MEDICAL_CONDITIONS_MAX })} />
         </Field>
-        <fieldset className="border-t pt-4 md:col-span-2" style={{ borderColor: RULE }}>
-          <legend className="text-sm font-semibold" style={{ color: INK }}>
-            รู้จักค่ายจาก
-            <span className="ml-2 font-normal" style={{ color: INK_3 }}>
-              ไม่บังคับ (เลือกได้หลายช่องทาง)
+        <fieldset className="mt-3 border-t pt-6 md:col-span-2" style={{ borderColor: RULE }}>
+          <legend className="float-left flex w-full items-center gap-3">
+            <SectionIcon icon={Megaphone} color={TECH} />
+            <span className="min-w-0">
+              <span className="block text-[15px] font-semibold leading-6" style={{ color: INK }}>
+                รู้จักค่ายจาก
+              </span>
+              <span className="block text-xs font-normal leading-5" style={{ color: INK_3 }}>
+                ไม่บังคับ (เลือกได้หลายช่องทาง)
+              </span>
             </span>
           </legend>
-          <div className="mt-3 flex flex-wrap items-start gap-x-4 gap-y-3">
+          <div className="clear-left flex flex-wrap items-start gap-x-4 gap-y-3 pt-4">
             {REFERRAL_GROUPS.map((group) => {
               const single = group.options.length === 1;
               return (
@@ -794,6 +851,7 @@ export function AdminProfileEditor({
             </div>
           )}
         </fieldset>
+        <SectionHeading icon={NotebookPen} color={INK_2} title="บันทึกการแก้ไข" note="ค่าเก่า → ค่าใหม่และเหตุผลจะอยู่ในประวัติการใช้งาน" />
         <div className="md:col-span-2">
           <Field id={`${pid}-reason`} label="เหตุผลการแก้ไข" hint="บันทึกในประวัติ แนะนำให้ระบุ" error={errors.reason}>
             <input {...input('reason', { placeholder: 'เช่น ผู้ปกครองแจ้งแก้ไขเบอร์โทร', maxLength: 500 })} />
