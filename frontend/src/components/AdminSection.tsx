@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -126,25 +126,25 @@ function viewFromHash(): AdminView {
 /** Raised panel on the warm canvas (home-page elevation tokens; no panel is nested in another). */
 const PANEL = 'rounded-[24px] bg-[var(--bg-card)] p-[clamp(20px,2.4vw,28px)] [box-shadow:var(--shadow-card)]';
 
-/**
- * Follow-up contact chip: amber while nobody has reached the applicant, green once they have been
- * contacted. Tints are mixed from the theme tokens, so both light and dark keep their contrast.
- */
-function ContactStatusPill({ contacted, title }: { contacted: boolean; title?: string }) {
-  const tone = contacted ? SUCCESS : WARNING;
+/** Quiet ledger metadata: a 6px colour dot and inline text, never a bordered chip. */
+function MetaNote({ dot, title, children }: { dot: string; title?: string; children: ReactNode }) {
   return (
     <span
-      className="inline-flex max-w-full items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-4"
-      style={{
-        borderColor: contacted ? SUCCESS : `color-mix(in srgb, ${WARNING} 40%, transparent)`,
-        backgroundColor: `color-mix(in srgb, ${tone} ${contacted ? 14 : 12}%, transparent)`,
-        color: contacted ? INK : AMBER_TEXT,
-      }}
+      className="inline-flex max-w-full items-center gap-1.5 text-[11px] leading-4"
+      style={{ color: INK_2 }}
       title={title}
     >
-      <span aria-hidden="true" className="inline-block h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: tone }} />
-      <span className="truncate">{contacted ? 'ติดต่อแล้ว' : 'รอติดต่อ'}</span>
+      <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: dot }} />
+      <span className="truncate">{children}</span>
     </span>
+  );
+}
+
+function ContactStatusPill({ contacted, title }: { contacted: boolean; title?: string }) {
+  return (
+    <MetaNote dot={contacted ? SUCCESS : WARNING} title={title}>
+      {contacted ? 'ติดต่อแล้ว' : 'รอติดต่อ'}
+    </MetaNote>
   );
 }
 
@@ -356,7 +356,15 @@ function sortByColumn(list: Application[], sort: ColumnSort): Application[] {
 
 /** Rests on the neutral glyph until the column is active; then it shows the direction. */
 function SortIcon({ active, dir }: { active: boolean; dir: SortDir }) {
-  if (!active) return <ArrowUpDown aria-hidden="true" size={14} strokeWidth={1.5} className="shrink-0 opacity-60" />;
+  if (!active)
+    return (
+      <ArrowUpDown
+        aria-hidden="true"
+        size={14}
+        strokeWidth={1.5}
+        className="shrink-0 opacity-0 transition-opacity group-hover:opacity-60 group-focus-visible:opacity-60 motion-reduce:transition-none"
+      />
+    );
   return dir === 'asc' ? (
     <ArrowUp aria-hidden="true" size={14} strokeWidth={1.5} className="shrink-0" />
   ) : (
@@ -384,43 +392,28 @@ function NameAvatar({ prefix, fullName }: { prefix?: string; fullName: string })
   return (
     <span
       aria-hidden="true"
-      className="flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold leading-none"
-      style={{ backgroundColor: `color-mix(in srgb, ${TECH} 12%, var(--bg-card))`, color: TECH }}
+      className="flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold leading-none"
+      style={{ backgroundColor: `color-mix(in srgb, ${TECH} 8%, transparent)`, color: TECH }}
     >
       {initialOf(prefix ?? '', fullName)}
     </span>
   );
 }
 
-type StatusTone = { background: string; borderColor: string; color: string; dot: string };
+type StatusTone = { color: string; dot: string };
 
-/** Tinted pill per status; tints are mixed from the theme tokens so both modes stay readable. */
+/** Dot + text colour per status, mixed from the theme tokens so both modes stay readable. */
 function statusTone(status: ApplicationStatus): StatusTone {
   if (status === 'CONFIRMED') {
-    return {
-      background: `color-mix(in srgb, ${SUCCESS} 14%, transparent)`,
-      borderColor: `color-mix(in srgb, ${SUCCESS} 40%, transparent)`,
-      color: INK,
-      dot: SUCCESS,
-    };
+    return { color: INK, dot: SUCCESS };
   }
   if (status === 'PASSED' || status === 'PENDING') {
-    return {
-      background: `color-mix(in srgb, ${WARNING} 12%, transparent)`,
-      borderColor: `color-mix(in srgb, ${WARNING} 40%, transparent)`,
-      color: AMBER_TEXT,
-      dot: WARNING,
-    };
+    return { color: AMBER_TEXT, dot: WARNING };
   }
   if (status === 'FORFEITED' || status === 'REJECTED' || status === 'REFUND_PENDING' || status === 'REFUNDED') {
-    return {
-      background: `color-mix(in srgb, ${DANGER} 10%, transparent)`,
-      borderColor: `color-mix(in srgb, ${DANGER} 40%, transparent)`,
-      color: DANGER,
-      dot: DANGER,
-    };
+    return { color: DANGER, dot: DANGER };
   }
-  return { background: SURFACE_SUBTLE, borderColor: RULE, color: INK_2, dot: INK_3 };
+  return { color: INK_2, dot: INK_3 };
 }
 
 /** asc → desc → off, so a third click hands the order back to the SortKey select. */
@@ -490,25 +483,29 @@ function StatusSelect({
 }) {
   const tone = statusTone(value);
   return (
-    <label className="relative inline-flex max-w-full min-w-0 items-center">
+    <label
+      className={`relative inline-flex min-h-11 max-w-full min-w-0 cursor-pointer items-center rounded-full py-1.5 pl-6 pr-7 text-sm leading-6 transition-colors hover:bg-[var(--bg-surface)] focus-within:bg-[var(--bg-surface)] lg:min-h-9 ${disabled ? 'opacity-50' : ''}`}
+    >
       <span className="sr-only">เปลี่ยนสถานะของ {app.id}</span>
+      {/* An invisible copy of the current label sizes the pill to its own text (not to the widest
+          option); the select is laid over it so the visible value and the popup stay native. */}
+      <span aria-hidden="true" className="invisible min-w-0 truncate">
+        {STATUS_LABELS[value]}
+      </span>
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute left-3 top-1/2 size-2 -translate-y-1/2 rounded-full"
-        style={{ backgroundColor: tone.dot }}
+        className="pointer-events-none absolute left-2 top-1/2 size-1.5 -translate-y-1/2 rounded-full"
+        style={{ backgroundColor: pending ? TECH : tone.dot }}
       />
       <select
         id={`status-select-${app.id}`}
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value as ApplicationStatus)}
-        className={`w-auto min-h-11 max-w-full cursor-pointer appearance-none rounded-full border py-1.5 pl-7 pr-8 text-sm font-semibold leading-6 disabled:opacity-50 lg:min-h-9 ${FOCUS}`}
+        className={`absolute inset-0 size-full min-h-11 cursor-pointer appearance-none rounded-full border-0 bg-transparent py-1.5 pl-6 pr-7 text-sm leading-6 lg:min-h-9 ${FOCUS}`}
         style={{
-          borderColor: pending ? TECH : tone.borderColor,
-          backgroundColor: tone.background,
           color: tone.color,
           colorScheme: 'inherit',
-          boxShadow: pending ? `0 0 0 1px ${TECH}` : undefined,
         }}
       >
         {!STATUSES.includes(app.status) && (
@@ -525,8 +522,8 @@ function StatusSelect({
       <ChevronDown
         aria-hidden="true"
         strokeWidth={1.5}
-        size={15}
-        className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
+        size={14}
+        className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2"
         style={{ color: INK_3 }}
       />
     </label>
@@ -552,12 +549,12 @@ function PaymentDue({ app, nowMs }: { app: Application; nowMs: number }) {
   );
 }
 
-/** Payment-slip state as a pill: the dot carries the colour, the text carries the meaning. */
+/** Payment-slip state as a dot and its label: the dot carries the colour, the text carries the meaning. */
 function SlipBadge({ app, nowMs }: { app: Application; nowMs: number }) {
   if (!hasSlip(app)) {
     return (
       <span className="block">
-        <span className="text-sm leading-7" style={{ color: INK_3 }}>
+        <span className="text-xs leading-6" style={{ color: INK_3 }}>
           ยังไม่มีสลิป
         </span>
         <PaymentDue app={app} nowMs={nowMs} />
@@ -567,11 +564,8 @@ function SlipBadge({ app, nowMs }: { app: Application; nowMs: number }) {
   const s: SlipStatus = app.slipStatus ?? 'PENDING';
   return (
     <span className="block">
-      <span
-        className="inline-flex items-center gap-2 rounded-full border px-3 py-0.5 text-xs font-semibold leading-6"
-        style={{ borderColor: RULE, color: INK }}
-      >
-        <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: SLIP_DOT[s] }} />
+      <span className="inline-flex items-center gap-1.5 text-xs leading-6" style={{ color: INK }}>
+        <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: SLIP_DOT[s] }} />
         {SLIP_LABELS[s]}
       </span>
       <PaymentDue app={app} nowMs={nowMs} />
@@ -2205,11 +2199,11 @@ export function AdminSection() {
               </div>
 
               {!isWithdrawnTab && visible.length > 0 && (
-                <div role="table" aria-label="หัวตารางใบสมัคร" className="hidden lg:block">
+                <div role="table" aria-label="หัวตารางใบสมัคร" className="hidden border-b lg:block" style={{ borderColor: RULE }}>
                   <div
                     role="row"
-                    className={`rounded-t-[24px] border px-5 py-2.5 text-xs font-semibold lg:grid lg:items-center lg:gap-3 xl:gap-4 ${ROW_GRID}`}
-                    style={{ borderColor: RULE, backgroundColor: SURFACE_SUBTLE, color: INK_3 }}
+                    className={`px-5 py-2 text-xs lg:grid lg:items-center lg:gap-3 xl:gap-4 ${ROW_GRID}`}
+                    style={{ color: INK_3 }}
                   >
                     {LEDGER_HEADERS.map((col) => {
                       const key = col.key;
@@ -2233,7 +2227,7 @@ export function AdminSection() {
                             type="button"
                             onClick={() => setColumnSort((current) => cycleColumnSort(current, key))}
                             aria-label={`เรียงตาม${col.label}${active ? (dir === 'asc' ? ' จากน้อยไปมาก' : ' จากมากไปน้อย') : ''}`}
-                            className={`inline-flex min-h-8 items-center gap-1 rounded-xl py-1 text-xs font-semibold transition-colors motion-reduce:transition-none hover:text-[var(--color-ink)] ${FOCUS}`}
+                            className={`group -ml-1 inline-flex min-h-8 items-center gap-1 rounded-xl px-1 py-1 text-xs transition-colors motion-reduce:transition-none hover:text-[var(--color-ink)] ${FOCUS}`}
                             style={{ color: active ? INK : INK_3 }}
                           >
                             <span>{col.label}</span>
@@ -2249,8 +2243,8 @@ export function AdminSection() {
               {isWithdrawnTab && !withdrawnError && visibleWithdrawn.length > 0 && (
                 <div
                   aria-hidden="true"
-                  className={`hidden rounded-t-[24px] border px-5 py-2.5 text-xs font-semibold whitespace-nowrap lg:grid lg:items-center lg:gap-3 xl:gap-4 ${WITHDRAWN_GRID}`}
-                  style={{ borderColor: RULE, backgroundColor: SURFACE_SUBTLE, color: INK_3 }}
+                  className={`hidden border-b px-5 py-2 text-xs whitespace-nowrap lg:grid lg:items-center lg:gap-3 xl:gap-4 ${WITHDRAWN_GRID}`}
+                  style={{ borderColor: RULE, color: INK_3 }}
                 >
                   <span>รหัส</span>
                   <span>ผู้สมัคร</span>
@@ -2265,11 +2259,7 @@ export function AdminSection() {
 
             {/* Applications */}
             {!isWithdrawnTab && visible.length > 0 && (
-              <div
-                className="overflow-hidden rounded-[24px] border lg:rounded-t-none lg:border-t-0"
-                style={{ borderColor: RULE, backgroundColor: BG_CARD }}
-              >
-                <ul ref={listRef} tabIndex={-1} className={`rounded-xl ${FOCUS}`}>
+              <ul ref={listRef} tabIndex={-1} className={FOCUS}>
                   {visible.map((a) => {
                     const slip = hasSlip(a);
                     const open = inspectingId === a.id;
@@ -2331,9 +2321,9 @@ export function AdminSection() {
                     return (
                       <li
                         key={a.id}
-                        className={`border-b bg-[var(--bg-card)] transition-[margin,border-radius,box-shadow,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] last:border-b-0 motion-reduce:transition-none ${
+                        className={`border-b transition-[margin,border-radius,box-shadow,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] last:border-b-0 motion-reduce:transition-none ${
                           rowExpanded
-                            ? 'relative z-[1] mx-1.5 my-2 rounded-[24px] border-b-0 [box-shadow:var(--shadow-float)] sm:mx-2'
+                            ? 'relative z-[1] mx-1.5 my-2 rounded-[24px] border-b-0 bg-[var(--bg-card)] [box-shadow:var(--shadow-float)] sm:mx-2'
                             : 'hover:bg-[var(--bg-surface)]'
                         }`}
                         style={{ borderColor: RULE }}
@@ -2341,13 +2331,10 @@ export function AdminSection() {
                         <div className={`flex flex-col gap-3 px-5 py-3.5 lg:grid lg:items-start lg:gap-3 lg:py-[14px] xl:gap-4 ${ROW_GRID}`}>
                           {/* Col 1: ID + createdAt */}
                           <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 lg:block">
-                            <span
-                              className="inline-block max-w-full truncate rounded-full border px-2 py-0.5 align-top font-mono text-xs font-semibold leading-5 tabular-nums"
-                              style={{ borderColor: RULE, backgroundColor: SURFACE_SUBTLE, color: INK }}
-                            >
+                            <p className="max-w-full truncate font-mono text-[13px] leading-5 tabular-nums" style={{ color: INK_2 }}>
                               {a.id}
-                            </span>
-                            <p className="text-xs leading-5 lg:mt-1.5" style={{ color: INK_3 }}>
+                            </p>
+                            <p className="text-xs leading-5 lg:mt-1" style={{ color: INK_3 }}>
                               {formatBangkokDateTime(a.createdAt)}
                             </p>
                           </div>
@@ -2376,7 +2363,7 @@ export function AdminSection() {
                                 {a.phone}
                               </p>
                             {(showFollowUp || showAllergy || showMedical || showExtended) && (
-                              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                              <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
                                 {showFollowUp && (
                                   <ContactStatusPill
                                     contacted={followUp?.contactStatus === 'CONTACTED'}
@@ -2384,40 +2371,24 @@ export function AdminSection() {
                                   />
                                 )}
                                 {showFollowUp && followUp?.forfeitDecision === 'AGREED' && (
-                                  <span
-                                    className="inline-flex max-w-full items-center rounded-full border px-2 py-0.5 text-[11px] font-medium leading-4"
-                                    style={{ borderColor: AMBER_TEXT, color: AMBER_TEXT, backgroundColor: SURFACE_SUBTLE }}
-                                    title={followUpTitle}
-                                  >
-                                    <span className="truncate">สละสิทธิ์</span>
-                                  </span>
+                                  <MetaNote dot={AMBER_TEXT} title={followUpTitle}>
+                                    สละสิทธิ์
+                                  </MetaNote>
                                 )}
                                 {showAllergy && (
-                                  <span
-                                    className="inline-flex max-w-full items-center rounded-full border px-2 py-0.5 text-[11px] font-medium leading-4"
-                                    style={{ borderColor: WARNING, color: AMBER_TEXT, backgroundColor: SURFACE_SUBTLE }}
-                                    title={`แพ้อาหาร: ${allergyText}`}
-                                  >
-                                    <span className="truncate">แพ้อาหาร: {allergyText}</span>
-                                  </span>
+                                  <MetaNote dot={WARNING} title={`แพ้อาหาร: ${allergyText}`}>
+                                    แพ้อาหาร: {allergyText}
+                                  </MetaNote>
                                 )}
                                 {showMedical && (
-                                  <span
-                                    className="inline-flex max-w-full items-center rounded-full border px-2 py-0.5 text-[11px] font-medium leading-4"
-                                    style={{ borderColor: TECH, color: INK, backgroundColor: SURFACE_SUBTLE }}
-                                    title={`โรคประจำตัว: ${medicalText}`}
-                                  >
-                                    <span className="truncate">โรคประจำตัว: {medicalText}</span>
-                                  </span>
+                                  <MetaNote dot={TECH} title={`โรคประจำตัว: ${medicalText}`}>
+                                    โรคประจำตัว: {medicalText}
+                                  </MetaNote>
                                 )}
                                 {showExtended && (
-                                  <span
-                                    className="inline-flex max-w-full items-center rounded-full border px-2 py-0.5 text-[11px] font-medium leading-4"
-                                    style={{ borderColor: RULE, color: INK_2, backgroundColor: SURFACE_SUBTLE }}
-                                    title={`ขยายเวลาชำระถึง ${formatBangkokDateTime(a.paymentExtendedUntil)}`}
-                                  >
+                                  <MetaNote dot={INK_3} title={`ขยายเวลาชำระถึง ${formatBangkokDateTime(a.paymentExtendedUntil)}`}>
                                     ขยายเวลา
-                                  </span>
+                                  </MetaNote>
                                 )}
                               </div>
                             )}
@@ -2429,21 +2400,14 @@ export function AdminSection() {
                             <p className="break-words font-medium" style={{ color: INK }}>
                               {a.school}
                             </p>
-                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs leading-5" style={{ color: INK_3 }}>
-                              <span>
-                                {a.grade}
-                                {a.province ? ` · ${a.province}` : ''}
-                              </span>
-                              <span
-                                className="inline-flex items-center rounded-full border px-2 py-0.5 font-mono text-[11px] font-semibold leading-4"
-                                style={{ borderColor: RULE, backgroundColor: SURFACE_SUBTLE, color: INK }}
-                              >
-                                เสื้อ {a.shirtSize}
-                              </span>
-                            </div>
+                            <p className="mt-1 break-words text-xs leading-5" style={{ color: INK_3 }}>
+                              {a.grade}
+                              {a.province ? ` · ${a.province}` : ''}
+                              {a.shirtSize ? ` · เสื้อ ${a.shirtSize}` : ''}
+                            </p>
                           </div>
 
-                          {/* Col 4: Slip badge + verify/inspect button */}
+                          {/* Col 4: Slip badge + verify/inspect action */}
                           <div className="flex min-w-0 flex-wrap items-center gap-2 lg:flex-col lg:items-start lg:gap-1.5">
                             <SlipBadge app={a} nowMs={nowMs} />
                             {slip && can.viewSlip && (
@@ -2452,11 +2416,15 @@ export function AdminSection() {
                                 type="button"
                                 aria-expanded={open}
                                 onClick={() => openSlip(a)}
-                                className={`inline-flex min-h-10 items-center rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-[opacity,background-color] lg:min-h-9 ${slipPending && !open ? 'hover:opacity-90' : 'hover:bg-[var(--color-btn-ghost-hover)]'} ${FOCUS}`}
+                                className={`inline-flex min-h-11 items-center rounded-full text-xs font-semibold transition-colors lg:min-h-9 ${FOCUS} ${
+                                  slipPending && !open
+                                    ? 'px-3 py-1 hover:opacity-90'
+                                    : 'px-2 py-1 underline underline-offset-4 hover:bg-[var(--bg-surface)] focus-visible:bg-[var(--bg-surface)]'
+                                }`}
                                 style={
                                   slipPending && !open
-                                    ? { borderColor: AMBER_TEXT, backgroundColor: AMBER_TEXT, color: AMBER_ON }
-                                    : { borderColor: open ? TECH : RULE, backgroundColor: open ? SURFACE_SUBTLE : BG_CARD, color: TECH }
+                                    ? { backgroundColor: AMBER_TEXT, color: AMBER_ON }
+                                    : { color: TECH }
                                 }
                               >
                                 {open ? 'ซ่อนสลิป' : slipPending ? 'ตรวจสลิป' : 'ดู/แก้ผลสลิป'}
@@ -2482,56 +2450,49 @@ export function AdminSection() {
                                     disabled={patching === a.id || deletingId === a.id}
                                     aria-pressed={pendingChange?.from === 'FORFEITED' && pendingChange?.to === 'PASSED'}
                                     onClick={() => requestStatusChange(a, 'PASSED')}
-                                    className={`gap-1.5 ${pillGhost}`}
-                                    style={{ borderColor: RULE, color: INK }}
+                                    className={`inline-flex min-h-9 items-center gap-1 px-1 text-xs font-semibold underline underline-offset-4 transition-colors hover:bg-[var(--bg-surface)] focus-visible:bg-[var(--bg-surface)] disabled:opacity-50 ${FOCUS}`}
+                                    style={{ color: INK_2 }}
                                   >
-                                    <RotateCcw aria-hidden="true" size={16} strokeWidth={1.5} />
+                                    <RotateCcw aria-hidden="true" size={14} strokeWidth={1.5} />
                                     กู้สิทธิ์
                                   </button>
                                 )}
                               </div>
                             ) : (
-                              <p
-                                className="inline-flex min-h-10 items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium leading-6 lg:min-h-9"
-                                style={{ borderColor: statusColor.borderColor, backgroundColor: statusColor.background, color: statusColor.color }}
-                              >
-                                <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: statusColor.dot }} />
+                              <p className="inline-flex min-h-9 items-center gap-1.5 text-sm leading-6" style={{ color: statusColor.color }}>
+                                <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: statusColor.dot }} />
                                 {STATUS_LABELS[a.status]}
                               </p>
                             )}
                           </div>
 
-                          <div className="flex min-w-0 flex-wrap items-center gap-1.5 lg:flex-nowrap lg:justify-end">
+                          <div className="flex min-w-0 flex-wrap items-center gap-1 lg:flex-nowrap lg:justify-end">
                             <button
                               id={`detail-btn-${a.id}`}
                               type="button"
                               aria-expanded={detailOpen}
+                              aria-label={detailOpen ? 'ซ่อนรายละเอียด' : 'รายละเอียด'}
+                              title={detailOpen ? 'ซ่อนรายละเอียด' : 'รายละเอียด'}
                               onClick={() => toggleDetail(a)}
-                              className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1.5 text-xs font-semibold transition-colors hover:bg-[var(--color-btn-ghost-hover)] sm:px-3 lg:min-h-9 ${FOCUS}`}
-                              style={{
-                                borderColor: detailOpen ? INK : RULE,
-                                backgroundColor: detailOpen ? SURFACE_SUBTLE : BG_CARD,
-                                color: detailOpen ? INK : INK_2,
-                              }}
+                              className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-full transition-colors hover:bg-[var(--bg-surface)] focus-visible:bg-[var(--bg-surface)] lg:size-9 lg:min-h-0 lg:min-w-0 ${FOCUS}`}
+                              style={{ color: detailOpen ? INK : INK_2 }}
                             >
-                              <Eye size={14} strokeWidth={1.5} aria-hidden="true" />
-                              <span className="sr-only sm:not-sr-only">{detailOpen ? 'ซ่อนรายละเอียด' : 'รายละเอียด'}</span>
+                              <Eye size={16} strokeWidth={1.5} aria-hidden="true" />
+                              <span className="sr-only">{detailOpen ? 'ซ่อนรายละเอียด' : 'รายละเอียด'}</span>
                             </button>
                             {can.editProfile && (
                               <button
                                 id={`edit-btn-${a.id}`}
                                 type="button"
                                 aria-expanded={editing}
+                                aria-label={editing ? 'ซ่อนการแก้ไข' : 'แก้ไข'}
+                                title={editing ? 'ซ่อนการแก้ไข' : 'แก้ไข'}
                                 onClick={() => toggleEdit(a)}
-                                className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1.5 text-xs font-semibold transition-colors hover:bg-[var(--color-btn-ghost-hover)] sm:px-3 lg:min-h-9 ${FOCUS}`}
-                                style={{
-                                  borderColor: editing ? TECH : RULE,
-                                  backgroundColor: editing ? SURFACE_SUBTLE : BG_CARD,
-                                  color: TECH,
-                                }}
+                                className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-full transition-colors hover:bg-[var(--bg-surface)] focus-visible:bg-[var(--bg-surface)] lg:size-9 lg:min-h-0 lg:min-w-0 ${FOCUS}`}
+                                style={{ color: TECH }}
                               >
-                                <Pencil size={13} strokeWidth={1.5} aria-hidden="true" />
-                                <span className="sr-only sm:not-sr-only">{editing ? 'ซ่อนการแก้ไข' : 'แก้ไข'}</span>
+                                <Pencil size={16} strokeWidth={1.5} aria-hidden="true" />
+                                <span className="sr-only">{editing ? 'ซ่อนการแก้ไข' : 'แก้ไข'}</span>
                               </button>
                             )}
                           </div>
@@ -3421,7 +3382,6 @@ export function AdminSection() {
                     );
                   })}
                 </ul>
-              </div>
             )}
 
             {/* Read-only withdrawn applicants tab */}
@@ -3443,33 +3403,26 @@ export function AdminSection() {
             )}
 
             {isWithdrawnTab && !withdrawnError && visibleWithdrawn.length > 0 && (
-              <div
-                className="overflow-hidden rounded-[24px] border lg:rounded-t-none lg:border-t-0"
-                style={{ borderColor: RULE, backgroundColor: BG_CARD }}
-              >
-                <ul>
+              <ul>
                   {visibleWithdrawn.map((w, i) => {
                     const confirming = purgeConfirmId === w.id;
                     const purging = purgingId === w.id;
                     const nextId = visibleWithdrawn[i + 1]?.id ?? visibleWithdrawn[i - 1]?.id ?? null;
                     return (
-                    <li key={`${w.id}-${w.withdrawnAt}`} className="border-b last:border-b-0" style={{ borderColor: RULE }}>
-                      <div className={`flex flex-col gap-2 px-5 py-3.5 lg:grid lg:items-start lg:gap-3 xl:gap-4 ${WITHDRAWN_GRID}`}>
+                    <li key={`${w.id}-${w.withdrawnAt}`} className="border-b transition-colors last:border-b-0 hover:bg-[var(--bg-surface)]" style={{ borderColor: RULE }}>
+                      <div className={`flex flex-col gap-2 px-5 py-3.5 lg:grid lg:items-start lg:gap-3 lg:py-[14px] xl:gap-4 ${WITHDRAWN_GRID}`}>
                         {/* Col 1: Code */}
                         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 lg:block">
-                          <span
-                            className="inline-block rounded-full border px-2 py-0.5 font-mono text-xs font-semibold tabular-nums"
-                            style={{ borderColor: RULE, backgroundColor: SURFACE_SUBTLE, color: INK }}
-                          >
+                          <p className="max-w-full truncate font-mono text-[13px] leading-5 tabular-nums" style={{ color: INK_2 }}>
                             {w.id}
-                          </span>
+                          </p>
                           <span
-                            className="inline-flex items-center gap-1.5 text-xs font-medium lg:hidden"
+                            className="inline-flex items-center gap-1.5 text-xs lg:hidden"
                             style={{ color: INK_2 }}
                           >
                             <span
                               aria-hidden="true"
-                              className="size-2 shrink-0 rounded-full"
+                              className="size-1.5 shrink-0 rounded-full"
                               style={{ backgroundColor: STATUS_DOT[w.status] }}
                             />
                             {STATUS_LABELS[w.status]}
@@ -3501,10 +3454,10 @@ export function AdminSection() {
                         </p>
 
                         {/* Col 5: Status before withdrawal (lg; mobile shows next to code) */}
-                        <p className="hidden items-center gap-1.5 text-xs font-medium leading-5 lg:inline-flex" style={{ color: INK }}>
+                        <p className="hidden items-center gap-1.5 text-xs leading-5 lg:inline-flex" style={{ color: INK }}>
                           <span
                             aria-hidden="true"
-                            className="size-2 shrink-0 rounded-full"
+                            className="size-1.5 shrink-0 rounded-full"
                             style={{ backgroundColor: STATUS_DOT[w.status] }}
                           />
                           <span className="min-w-0 break-words">{STATUS_LABELS[w.status]}</span>
@@ -3610,7 +3563,6 @@ export function AdminSection() {
                     );
                   })}
                 </ul>
-              </div>
             )}
 
             {isWithdrawnTab && withdrawnLoading && withdrawnApps.length === 0 && !withdrawnError && (
