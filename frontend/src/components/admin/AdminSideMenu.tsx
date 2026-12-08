@@ -168,7 +168,7 @@ function AdminSidebar<K extends string>({ items, active, onSelect, onRefresh, on
 
   return (
     <motion.div
-      className="relative z-30 hidden self-start xl:sticky xl:top-[calc(var(--admin-nav-h,0px)+1rem)] xl:block print:hidden"
+      className="relative z-30 hidden self-start xl:block print:hidden"
       initial={false}
       animate={{ width: open ? WIDE : RAIL }}
       transition={SIZE_SPRING}
@@ -192,8 +192,12 @@ function AdminSidebar<K extends string>({ items, active, onSelect, onRefresh, on
         onBlurCapture={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setKbPeek(false);
         }}
-        className="absolute left-0 top-0 overflow-hidden rounded-[28px] bg-[var(--bg-card)] p-3 transition-shadow duration-200 motion-reduce:transition-none"
-        style={{ boxShadow: peek ? 'var(--shadow-float)' : 'var(--shadow-card)' }}
+        className="fixed left-0 flex flex-col overflow-hidden rounded-none border-r bg-[var(--bg-card)] p-3"
+        style={{
+          top: 'var(--admin-nav-h, 0px)',
+          height: 'calc(100dvh - var(--admin-nav-h, 0px))',
+          borderColor: 'var(--color-border)',
+        }}
       >
         <div className="mb-1 flex justify-start">
           <button
@@ -222,46 +226,48 @@ function AdminSidebar<K extends string>({ items, active, onSelect, onRefresh, on
         </div>
 
         <LayoutGroup id={groupId}>
-          <nav aria-label="เมนูผู้ดูแลระบบ">
-            <ul className="flex flex-col gap-1">
-              {items.map(({ key, label, Icon, n, srCount, alert }) => {
-                const isActive = active === key;
-                const count = n !== undefined && n > 0;
-                return row(
-                  key,
-                  label,
-                  <>
-                    <Icon
-                      aria-hidden="true"
-                      size={17}
-                      strokeWidth={1.5}
-                      className="transition-[translate,color] duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0"
-                      style={{ color: isActive ? TECH : INK_3 }}
-                    />
-                    {count && !expanded && (
-                      <span
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <nav aria-label="เมนูผู้ดูแลระบบ">
+              <ul className="flex flex-col gap-1">
+                {items.map(({ key, label, Icon, n, srCount, alert }) => {
+                  const isActive = active === key;
+                  const count = n !== undefined && n > 0;
+                  return row(
+                    key,
+                    label,
+                    <>
+                      <Icon
                         aria-hidden="true"
-                        className="absolute right-3 top-0 size-2 rounded-full ring-2 ring-[var(--bg-card)]"
-                        style={{ backgroundColor: alert ? WARNING : INK_3 }}
+                        size={17}
+                        strokeWidth={1.5}
+                        className="transition-[translate,color] duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0"
+                        style={{ color: isActive ? TECH : INK_3 }}
                       />
-                    )}
-                    {count && srCount && !expanded && <span className="sr-only">{srCount}</span>}
-                  </>,
-                  count ? (
-                    <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 pr-3 font-mono text-xs tabular-nums" style={{ color: alert ? AMBER_TEXT : INK_3 }}>
-                      {alert && <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: WARNING }} />}
-                      <span aria-hidden="true">{n}</span>
-                      {srCount && <span className="sr-only">{srCount}</span>}
-                    </span>
-                  ) : null,
-                  () => onSelect(key),
-                  { current: isActive },
-                );
-              })}
-            </ul>
-          </nav>
+                      {count && !expanded && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute right-3 top-0 size-2 rounded-full ring-2 ring-[var(--bg-card)]"
+                          style={{ backgroundColor: alert ? WARNING : INK_3 }}
+                        />
+                      )}
+                      {count && srCount && !expanded && <span className="sr-only">{srCount}</span>}
+                    </>,
+                    count ? (
+                      <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 pr-3 font-mono text-xs tabular-nums" style={{ color: alert ? AMBER_TEXT : INK_3 }}>
+                        {alert && <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: WARNING }} />}
+                        <span aria-hidden="true">{n}</span>
+                        {srCount && <span className="sr-only">{srCount}</span>}
+                      </span>
+                    ) : null,
+                    () => onSelect(key),
+                    { current: isActive },
+                  );
+                })}
+              </ul>
+            </nav>
+          </div>
 
-          <ul className="mt-2 flex flex-col gap-1 border-t pt-2" style={{ borderColor: RULE }}>
+          <ul className="mt-2 flex shrink-0 flex-col gap-1 border-t pt-2" style={{ borderColor: RULE }}>
             {row(
               'refresh',
               busy ? 'กำลังโหลด…' : 'รีเฟรช',
