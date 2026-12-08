@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
-  ArrowDown,
   ArrowUp,
   ArrowUpDown,
   ChevronDown,
@@ -79,7 +78,7 @@ import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { StatefulButton } from './admin/ui/StatefulButton';
 import { VanishSearchInput } from './admin/ui/VanishSearchInput';
 import { RevealPanel } from './admin/ui/RevealPanel';
-import { EXPAND, FADE_EXIT, useDoneSignal } from './admin/ui/motion';
+import { EASE_OUT, EXPAND, FADE_EXIT, PILL_SPRING, SIZE_SPRING, useDoneSignal } from './admin/ui/motion';
 import { SlipLightbox } from './slip/SlipLightbox';
 import {
   BG_CANVAS,
@@ -365,10 +364,17 @@ function SortIcon({ active, dir }: { active: boolean; dir: SortDir }) {
         className="shrink-0 opacity-0 transition-opacity group-hover:opacity-60 group-focus-visible:opacity-60 motion-reduce:transition-none"
       />
     );
-  return dir === 'asc' ? (
-    <ArrowUp aria-hidden="true" size={14} strokeWidth={1.5} className="shrink-0" />
-  ) : (
-    <ArrowDown aria-hidden="true" size={14} strokeWidth={1.5} className="shrink-0" />
+  // One arrow that turns over when the direction flips, instead of swapping glyphs.
+  return (
+    <motion.span
+      aria-hidden="true"
+      className="inline-flex shrink-0"
+      initial={{ opacity: 0, scale: 0.6 }}
+      animate={{ opacity: 1, scale: 1, rotate: dir === 'asc' ? 0 : 180 }}
+      transition={PILL_SPRING}
+    >
+      <ArrowUp size={14} strokeWidth={1.5} />
+    </motion.span>
   );
 }
 
@@ -492,10 +498,16 @@ function StatusSelect({
       <span aria-hidden="true" className="invisible min-w-0 truncate">
         {STATUS_LABELS[value]}
       </span>
-      <span
+      {/* The dot eases to the new status colour, and breathes while a change waits for confirmation. */}
+      <motion.span
         aria-hidden="true"
         className="pointer-events-none absolute left-2 top-1/2 size-1.5 -translate-y-1/2 rounded-full"
-        style={{ backgroundColor: pending ? TECH : tone.dot }}
+        initial={false}
+        animate={{ backgroundColor: pending ? TECH : tone.dot, scale: pending ? [1, 1.6, 1] : 1 }}
+        transition={{
+          backgroundColor: { duration: 0.24, ease: EASE_OUT },
+          scale: pending ? { duration: 1.2, repeat: Infinity, ease: 'easeInOut' } : { duration: 0.2 },
+        }}
       />
       <select
         id={`status-select-${app.id}`}
@@ -2260,7 +2272,7 @@ export function AdminSection() {
             {/* Applications */}
             {!isWithdrawnTab && visible.length > 0 && (
               <ul ref={listRef} tabIndex={-1} className={FOCUS}>
-                  {visible.map((a) => {
+                  {visible.map((a, rowIndex) => {
                     const slip = hasSlip(a);
                     const open = inspectingId === a.id;
                     const detailOpen = detailId === a.id;
@@ -2319,8 +2331,17 @@ export function AdminSection() {
                     const statusColor = statusTone(a.status);
 
                     return (
-                      <li
+                      <motion.li
                         key={a.id}
+                        // Re-sorting or filtering slides rows to their new place; a row that joins the
+                        // list rises in, staggered a little on first load. Opacity/transform only.
+                        layout="position"
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{
+                          layout: SIZE_SPRING,
+                          default: { duration: 0.28, ease: EASE_OUT, delay: Math.min(rowIndex, 10) * 0.03 },
+                        }}
                         className={`border-b transition-[margin,border-radius,box-shadow,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] last:border-b-0 motion-reduce:transition-none ${
                           rowExpanded
                             ? 'relative z-[1] mx-1.5 my-2 rounded-[24px] border-b-0 bg-[var(--bg-card)] [box-shadow:var(--shadow-float)] sm:mx-2'
@@ -3378,7 +3399,7 @@ export function AdminSection() {
                         </RevealPanel>
                       )}
                     </AnimatePresence>
-                      </li>
+                      </motion.li>
                     );
                   })}
                 </ul>
