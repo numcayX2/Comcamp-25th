@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -106,6 +109,10 @@ const LEGACY_STATUSES: ApplicationStatus[] = ['PENDING', 'RESERVE'];
 
 type FilterKey = 'ALL' | 'SLIP_PENDING' | 'AWAITING_PAY' | ApplicationStatus | 'WITHDRAWN';
 type SortKey = 'newest' | 'slip_queue' | 'updated_desc';
+type SortDir = 'asc' | 'desc';
+/** Ledger columns a header can sort by; overrides the SortKey select while set. */
+type ColumnSortKey = 'createdAt' | 'fullName' | 'school' | 'status';
+type ColumnSort = { key: ColumnSortKey; dir: SortDir };
 
 /** Views of the staff dashboard; the active one lives in `location.hash` so refresh and Back keep it. */
 type AdminView = 'overview' | 'applications' | 'withdrawn' | 'logistics' | 'sponsors' | 'settings';
@@ -326,6 +333,112 @@ function sortApplications(list: Application[], sortBy: SortKey): Application[] {
   return copy.sort((x, y) => (y.createdAt ?? '').localeCompare(x.createdAt ?? '') || x.id.localeCompare(y.id));
 }
 
+/**
+ * A header click sorts by that column: ascending, then descending, then off (back to the SortKey
+ * select's order). Ties keep the select's order, so applying it over the sorted list is stable.
+ */
+function sortByColumn(list: Application[], sort: ColumnSort): Application[] {
+  const dir = sort.dir === 'asc' ? 1 : -1;
+  const compare = (x: Application, y: Application): number => {
+    switch (sort.key) {
+      case 'createdAt':
+        return (x.createdAt ?? '').localeCompare(y.createdAt ?? '');
+      case 'fullName':
+        return `${x.prefix ?? ''}${x.fullName}`.localeCompare(`${y.prefix ?? ''}${y.fullName}`, 'th');
+      case 'school':
+        return (x.school ?? '').localeCompare(y.school ?? '', 'th');
+      case 'status':
+        return STATUS_LABELS[x.status].localeCompare(STATUS_LABELS[y.status], 'th');
+    }
+  };
+  return [...list].sort((x, y) => compare(x, y) * dir);
+}
+
+/** Rests on the neutral glyph until the column is active; then it shows the direction. */
+function SortIcon({ active, dir }: { active: boolean; dir: SortDir }) {
+  if (!active) return <ArrowUpDown aria-hidden="true" size={14} strokeWidth={1.5} className="shrink-0 opacity-60" />;
+  return dir === 'asc' ? (
+    <ArrowUp aria-hidden="true" size={14} strokeWidth={1.5} className="shrink-0" />
+  ) : (
+    <ArrowDown aria-hidden="true" size={14} strokeWidth={1.5} className="shrink-0" />
+  );
+}
+
+const NAME_PREFIXES = ['เด็กชาย', 'เด็กหญิง', 'นางสาว', 'นาย', 'นาง'];
+
+/** First character of the given name; a Thai title prefix (นาย, นางสาว, ...) is skipped if present. */
+function initialOf(prefix: string, fullName: string): string {
+  let name = fullName.trim();
+  if (prefix && name.startsWith(prefix)) name = name.slice(prefix.length).trim();
+  for (const title of NAME_PREFIXES) {
+    if (name.startsWith(title)) {
+      name = name.slice(title.length).trim();
+      break;
+    }
+  }
+  return Array.from(name || fullName.trim())[0] ?? '?';
+}
+
+/** Round initial badge in the tech tint; the name stays next to it so the letter is never the only cue. */
+function NameAvatar({ prefix, fullName }: { prefix?: string; fullName: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold leading-none"
+      style={{ backgroundColor: `color-mix(in srgb, ${TECH} 12%, var(--bg-card))`, color: TECH }}
+    >
+      {initialOf(prefix ?? '', fullName)}
+    </span>
+  );
+}
+
+type StatusTone = { background: string; borderColor: string; color: string; dot: string };
+
+/** Tinted pill per status; tints are mixed from the theme tokens so both modes stay readable. */
+function statusTone(status: ApplicationStatus): StatusTone {
+  if (status === 'CONFIRMED') {
+    return {
+      background: `color-mix(in srgb, ${SUCCESS} 14%, transparent)`,
+      borderColor: `color-mix(in srgb, ${SUCCESS} 40%, transparent)`,
+      color: INK,
+      dot: SUCCESS,
+    };
+  }
+  if (status === 'PASSED' || status === 'PENDING') {
+    return {
+      background: `color-mix(in srgb, ${WARNING} 12%, transparent)`,
+      borderColor: `color-mix(in srgb, ${WARNING} 40%, transparent)`,
+      color: AMBER_TEXT,
+      dot: WARNING,
+    };
+  }
+  if (status === 'FORFEITED' || status === 'REJECTED' || status === 'REFUND_PENDING' || status === 'REFUNDED') {
+    return {
+      background: `color-mix(in srgb, ${DANGER} 10%, transparent)`,
+      borderColor: `color-mix(in srgb, ${DANGER} 40%, transparent)`,
+      color: DANGER,
+      dot: DANGER,
+    };
+  }
+  return { background: SURFACE_SUBTLE, borderColor: RULE, color: INK_2, dot: INK_3 };
+}
+
+/** asc → desc → off, so a third click hands the order back to the SortKey select. */
+function cycleColumnSort(current: ColumnSort | null, key: ColumnSortKey): ColumnSort | null {
+  if (!current || current.key !== key) return { key, dir: 'asc' };
+  return current.dir === 'asc' ? { key, dir: 'desc' } : null;
+}
+
+/** Table header definition shared by the ledger; only the marked columns start a column sort. */
+const LEDGER_HEADERS: { key: ColumnSortKey | null; label: string; className?: string }[] = [
+  { key: 'createdAt', label: 'รหัส / วันที่สมัคร' },
+  { key: 'fullName', label: 'ผู้สมัคร' },
+  { key: 'school', label: 'โรงเรียน' },
+  { key: null, label: 'หลักฐานการโอน' },
+  { key: 'status', label: 'สถานะใบสมัคร' },
+  { key: null, label: 'การจัดการ', className: 'lg:text-right' },
+];
+
 /** Ledger columns (lg and up); the wide template applies once the ledger itself is >= 68rem, so the
  *  xl sidebar does not squeeze the name and school columns. */
 const ROW_GRID =
@@ -373,21 +486,28 @@ function StatusSelect({
   disabled: boolean;
   onChange: (status: ApplicationStatus) => void;
 }) {
+  const tone = statusTone(value);
   return (
     <label className="relative inline-flex w-full items-center sm:max-w-xs lg:max-w-none">
       <span className="sr-only">เปลี่ยนสถานะของ {app.id}</span>
       <span
         aria-hidden="true"
         className="pointer-events-none absolute left-3 top-1/2 size-2 -translate-y-1/2 rounded-full"
-        style={{ backgroundColor: STATUS_DOT[value] }}
+        style={{ backgroundColor: tone.dot }}
       />
       <select
         id={`status-select-${app.id}`}
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value as ApplicationStatus)}
-        className={`min-h-11 w-full cursor-pointer appearance-none rounded-xl border bg-[var(--bg-card)] py-1.5 pl-7 pr-8 text-sm font-medium leading-6 disabled:opacity-50 lg:min-h-9 ${FOCUS}`}
-        style={{ borderColor: pending ? TECH : INPUT_BORDER, color: INK, colorScheme: 'inherit', boxShadow: pending ? `0 0 0 1px ${TECH}` : undefined }}
+        className={`min-h-11 w-full cursor-pointer appearance-none rounded-full border py-1.5 pl-7 pr-8 text-sm font-semibold leading-6 disabled:opacity-50 lg:min-h-9 ${FOCUS}`}
+        style={{
+          borderColor: pending ? TECH : tone.borderColor,
+          backgroundColor: tone.background,
+          color: tone.color,
+          colorScheme: 'inherit',
+          boxShadow: pending ? `0 0 0 1px ${TECH}` : undefined,
+        }}
       >
         {!STATUSES.includes(app.status) && (
           <option key={app.status} value={app.status} disabled>
@@ -520,6 +640,8 @@ export function AdminSection() {
   const [withdrawnLoading, setWithdrawnLoading] = useState(false);
   const [filter, setFilter] = useState<FilterKey>('ALL');
   const [sortBy, setSortBy] = useState<SortKey>('newest');
+  /** Header-column sort; null follows the SortKey select. */
+  const [columnSort, setColumnSort] = useState<ColumnSort | null>(null);
   const [query, setQuery] = useState('');
   /** Camp fee in baht from the settings panel; used in the note templates. */
   const [feeBaht, setFeeBaht] = useState<number | null>(null);
@@ -893,7 +1015,8 @@ export function AdminSection() {
 
   /* Compute sorted & filtered lists before handlers that need next-pending navigation. */
   const isWithdrawnTab = filter === 'WITHDRAWN';
-  const sorted = sortApplications(apps, sortBy);
+  const selectSorted = sortApplications(apps, sortBy);
+  const sorted = columnSort ? sortByColumn(selectSorted, columnSort) : selectSorted;
   const byTab =
     filter === 'ALL'
       ? sorted
@@ -2035,7 +2158,10 @@ export function AdminSection() {
                       <select
                         id="applicant-sort"
                         value={sortBy}
-                        onChange={(e) => setSortBy(e.target.value as SortKey)}
+                        onChange={(e) => {
+                          setColumnSort(null);
+                          setSortBy(e.target.value as SortKey);
+                        }}
                         className={`min-h-11 w-full cursor-pointer appearance-none rounded-full border bg-[var(--bg-card)] py-2 pl-4 pr-10 text-sm font-medium ${FOCUS}`}
                         style={{ borderColor: INPUT_BORDER, color: INK, colorScheme: 'inherit' }}
                       >
@@ -2077,17 +2203,44 @@ export function AdminSection() {
               </div>
 
               {!isWithdrawnTab && visible.length > 0 && (
-                <div
-                  aria-hidden="true"
-                  className={`hidden rounded-t-[24px] border px-5 py-2.5 text-xs font-semibold lg:grid lg:items-center lg:gap-3 xl:gap-4 ${ROW_GRID}`}
-                  style={{ borderColor: RULE, backgroundColor: SURFACE_SUBTLE, color: INK_3 }}
-                >
-                  <span>รหัส / วันที่สมัคร</span>
-                  <span>ผู้สมัคร</span>
-                  <span>โรงเรียน</span>
-                  <span>หลักฐานการโอน</span>
-                  <span>สถานะใบสมัคร</span>
-                  <span className="lg:text-right">การจัดการ</span>
+                <div role="table" aria-label="หัวตารางใบสมัคร" className="hidden lg:block">
+                  <div
+                    role="row"
+                    className={`rounded-t-[24px] border px-5 py-2.5 text-xs font-semibold lg:grid lg:items-center lg:gap-3 xl:gap-4 ${ROW_GRID}`}
+                    style={{ borderColor: RULE, backgroundColor: SURFACE_SUBTLE, color: INK_3 }}
+                  >
+                    {LEDGER_HEADERS.map((col) => {
+                      const key = col.key;
+                      const active = key !== null && columnSort?.key === key;
+                      const dir: SortDir = columnSort?.dir ?? 'asc';
+                      if (key === null) {
+                        return (
+                          <div key={col.label} role="columnheader" className={col.className}>
+                            {col.label}
+                          </div>
+                        );
+                      }
+                      return (
+                        <div
+                          key={col.label}
+                          role="columnheader"
+                          aria-sort={active ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                          className={col.className}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setColumnSort((current) => cycleColumnSort(current, key))}
+                            aria-label={`เรียงตาม${col.label}${active ? (dir === 'asc' ? ' จากน้อยไปมาก' : ' จากมากไปน้อย') : ''}`}
+                            className={`inline-flex min-h-8 items-center gap-1 rounded-xl py-1 text-xs font-semibold transition-colors motion-reduce:transition-none hover:text-[var(--color-ink)] ${FOCUS}`}
+                            style={{ color: active ? INK : INK_3 }}
+                          >
+                            <span>{col.label}</span>
+                            <SortIcon active={active} dir={dir} />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 
@@ -2171,12 +2324,15 @@ export function AdminSection() {
                     const followUpTitle = followUp?.note.trim() ? followUp.note.trim().split('\n')[0] : undefined;
                     // Any panel open under the row lifts it out of the ledger as a raised card.
                     const rowExpanded = Boolean(pendingChange) || detailOpen || editing || (open && can.viewSlip);
+                    const statusColor = statusTone(a.status);
 
                     return (
                       <li
                         key={a.id}
-                        className={`border-b bg-[var(--bg-card)] transition-[margin,border-radius,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] last:border-b-0 motion-reduce:transition-none ${
-                          rowExpanded ? 'relative z-[1] mx-1.5 my-2 rounded-[24px] border-b-0 [box-shadow:var(--shadow-float)] sm:mx-2' : ''
+                        className={`border-b bg-[var(--bg-card)] transition-[margin,border-radius,box-shadow,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] last:border-b-0 motion-reduce:transition-none ${
+                          rowExpanded
+                            ? 'relative z-[1] mx-1.5 my-2 rounded-[24px] border-b-0 [box-shadow:var(--shadow-float)] sm:mx-2'
+                            : 'hover:bg-[var(--bg-surface)]'
                         }`}
                         style={{ borderColor: RULE }}
                       >
@@ -2196,15 +2352,18 @@ export function AdminSection() {
 
                           {/* Col 2: Name, phone, health flags (email and parent contact live in the details) */}
                           <div className="min-w-0">
-                            <p className="break-words text-sm font-semibold leading-6" style={{ color: INK }}>
-                              {a.prefix}{a.fullName}
-                              {a.nickname ? (
-                                <span className="font-normal" style={{ color: INK_3 }}>
-                                  {' '}
-                                  ({a.nickname})
-                                </span>
-                              ) : null}
-                            </p>
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <NameAvatar prefix={a.prefix} fullName={a.fullName} />
+                              <p className="min-w-0 break-words text-sm font-semibold leading-6" style={{ color: INK }}>
+                                {a.prefix}{a.fullName}
+                                {a.nickname ? (
+                                  <span className="font-normal" style={{ color: INK_3 }}>
+                                    {' '}
+                                    ({a.nickname})
+                                  </span>
+                                ) : null}
+                              </p>
+                            </div>
                             <p className="mt-0.5 font-mono text-xs leading-5 tabular-nums" style={{ color: INK_2 }}>
                               {a.phone}
                             </p>
@@ -2325,9 +2484,9 @@ export function AdminSection() {
                             ) : (
                               <p
                                 className="inline-flex min-h-10 items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium leading-6 lg:min-h-9"
-                                style={{ borderColor: RULE, backgroundColor: SURFACE_SUBTLE, color: INK }}
+                                style={{ borderColor: statusColor.borderColor, backgroundColor: statusColor.background, color: statusColor.color }}
                               >
-                                <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: STATUS_DOT[a.status] }} />
+                                <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: statusColor.dot }} />
                                 {STATUS_LABELS[a.status]}
                               </p>
                             )}
