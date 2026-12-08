@@ -52,7 +52,7 @@ const STATUS_LABELS: Record<ApplicationStatus, string> = {
   PASSED: 'ได้รับสิทธิ์แล้ว',
   RESERVE: 'ตัวสำรอง',
   CONFIRMED: 'ยืนยันสิทธิ์สำเร็จ',
-  REJECTED: 'ไม่ผ่านการคัดเลือก',
+  REJECTED: 'สละสิทธิ์',
   REFUND_PENDING: 'รอคืนเงิน',
   REFUNDED: 'คืนเงินแล้ว',
   FORFEITED: 'หมดสิทธิ์',

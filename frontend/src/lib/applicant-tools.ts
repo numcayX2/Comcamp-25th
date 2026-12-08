@@ -25,7 +25,7 @@ export const STATUS_LABELS: Record<ApplicationStatus, string> = {
   PASSED: 'ได้สิทธิ์แล้ว',
   RESERVE: 'ตัวสำรอง',
   CONFIRMED: 'ยืนยันสิทธิ์สมบูรณ์',
-  REJECTED: 'ไม่ผ่าน',
+  REJECTED: 'สละสิทธิ์',
   REFUND_PENDING: 'รอคืนเงิน',
   REFUNDED: 'คืนเงินแล้ว',
   FORFEITED: 'หมดสิทธิ์ (ไม่ชำระตามกำหนด)',

@@ -122,8 +122,8 @@ function describeHeadline(app: Application, seats: number, feeText: string, urge
     case 'REJECTED':
       return {
         tone: 'danger',
-        badge: 'ไม่ผ่าน',
-        title: 'ใบสมัครนี้ไม่ผ่านการพิจารณา',
+        badge: 'สละสิทธิ์',
+        title: 'ใบสมัครนี้ถูกสละสิทธิ์',
         body: 'ที่นั่งของใบสมัครนี้ถูกปล่อยคืนแล้ว หากคิดว่าเกิดความผิดพลาดหรือมีข้อสงสัย กรุณาติดต่อทีมงาน',
         contact: true,
       };
