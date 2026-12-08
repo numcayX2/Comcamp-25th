@@ -527,6 +527,19 @@ function EditSheetHeader({ app, editing }: { app: Application; editing: boolean 
   );
 }
 
+/** The details button's eye: grows a little and blinks once on hover or keyboard focus. */
+const EYE_VARIANTS = {
+  rest: { scale: 1, scaleY: 1 },
+  hover: {
+    scale: 1.15,
+    scaleY: [1, 0.1, 1],
+    transition: {
+      scale: PILL_SPRING,
+      scaleY: { duration: 0.32, times: [0, 0.45, 1], ease: 'easeInOut' as const, delay: 0.06 },
+    },
+  },
+};
+
 type StatusTone = { color: string; dot: string };
 
 /** Dot + text colour per status, mixed from the theme tokens so both modes stay readable. */
@@ -2951,19 +2964,28 @@ export function AdminSection() {
                           </div>
 
                           <div className="flex min-w-0 flex-wrap items-center gap-1 lg:flex-nowrap lg:justify-end">
-                            <button
+                            {/* Hover/focus: the button tints blue and the eye grows and blinks once; a press dips it. */}
+                            <motion.button
                               id={`detail-btn-${a.id}`}
                               type="button"
                               aria-expanded={detailOpen}
                               aria-label={detailOpen ? 'ซ่อนรายละเอียด' : 'รายละเอียด'}
                               title={detailOpen ? 'ซ่อนรายละเอียด' : 'รายละเอียด'}
                               onClick={() => toggleDetail(a)}
-                              className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-full transition-colors hover:bg-[var(--bg-surface)] focus-visible:bg-[var(--bg-surface)] lg:size-9 lg:min-h-0 lg:min-w-0 ${FOCUS}`}
+                              initial="rest"
+                              animate="rest"
+                              whileHover="hover"
+                              whileFocus="hover"
+                              whileTap={{ scale: 0.9 }}
+                              transition={PILL_SPRING}
+                              className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-full transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--color-tech)]! focus-visible:bg-[var(--bg-surface)] focus-visible:text-[var(--color-tech)]! lg:size-9 lg:min-h-0 lg:min-w-0 ${FOCUS}`}
                               style={{ color: detailOpen ? INK : INK_2 }}
                             >
-                              <Eye size={16} strokeWidth={1.5} aria-hidden="true" />
+                              <motion.span aria-hidden="true" className="flex" variants={EYE_VARIANTS}>
+                                <Eye size={16} strokeWidth={1.5} />
+                              </motion.span>
                               <span className="sr-only">{detailOpen ? 'ซ่อนรายละเอียด' : 'รายละเอียด'}</span>
-                            </button>
+                            </motion.button>
                           </div>
                           </div>
                         </div>
