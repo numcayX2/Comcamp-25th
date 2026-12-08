@@ -119,6 +119,28 @@ function viewFromHash(): AdminView {
 /** Raised panel on the warm canvas (home-page elevation tokens; no panel is nested in another). */
 const PANEL = 'rounded-[24px] bg-[var(--bg-card)] p-[clamp(20px,2.4vw,28px)] [box-shadow:var(--shadow-card)]';
 
+/**
+ * Follow-up contact chip: amber while nobody has reached the applicant, green once they have been
+ * contacted. Tints are mixed from the theme tokens, so both light and dark keep their contrast.
+ */
+function ContactStatusPill({ contacted, title }: { contacted: boolean; title?: string }) {
+  const tone = contacted ? SUCCESS : WARNING;
+  return (
+    <span
+      className="inline-flex max-w-full items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-4"
+      style={{
+        borderColor: contacted ? SUCCESS : `color-mix(in srgb, ${WARNING} 40%, transparent)`,
+        backgroundColor: `color-mix(in srgb, ${tone} ${contacted ? 14 : 12}%, transparent)`,
+        color: contacted ? INK : AMBER_TEXT,
+      }}
+      title={title}
+    >
+      <span aria-hidden="true" className="inline-block h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: tone }} />
+      <span className="truncate">{contacted ? 'ติดต่อแล้ว' : 'รอติดต่อ'}</span>
+    </span>
+  );
+}
+
 function ViewHeading({ title, sub }: { title: string; sub?: string }) {
   return (
     <header className="mb-5">
@@ -2189,28 +2211,10 @@ export function AdminSection() {
                             {(showFollowUp || showAllergy || showMedical || showExtended) && (
                               <div className="mt-1.5 flex flex-wrap gap-1.5">
                                 {showFollowUp && (
-                                  <span
-                                    className="inline-flex max-w-full items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-4"
-                                    style={{
-                                      borderColor: followUp?.contactStatus === 'CONTACTED' ? SUCCESS : RULE,
-                                      color: followUp?.contactStatus === 'CONTACTED' ? INK : INK_2,
-                                      backgroundColor: SURFACE_SUBTLE,
-                                    }}
+                                  <ContactStatusPill
+                                    contacted={followUp?.contactStatus === 'CONTACTED'}
                                     title={followUpTitle}
-                                  >
-                                    {followUp?.contactStatus === 'CONTACTED' ? (
-                                      <>
-                                        <span
-                                          aria-hidden="true"
-                                          className="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
-                                          style={{ backgroundColor: SUCCESS }}
-                                        />
-                                        <span className="truncate">ติดต่อแล้ว</span>
-                                      </>
-                                    ) : (
-                                      <span className="truncate">รอติดต่อ</span>
-                                    )}
-                                  </span>
+                                  />
                                 )}
                                 {showFollowUp && followUp?.forfeitDecision === 'AGREED' && (
                                   <span
