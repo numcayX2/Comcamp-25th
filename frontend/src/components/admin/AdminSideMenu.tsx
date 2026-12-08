@@ -306,7 +306,8 @@ function AdminSidebar<K extends string>({ items, active, onSelect, onRefresh, on
 
 function isTextEntry(el: Element | null): boolean {
   if (!el) return false;
-  if (el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) return true;
+  // A <select> opens a picker, not an on-screen keyboard, so it leaves the dock in place.
+  if (el instanceof HTMLTextAreaElement) return true;
   if (el instanceof HTMLInputElement) {
     return !['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'range', 'color', 'image'].includes(el.type);
   }
