@@ -74,20 +74,67 @@
   border-top: 1px solid var(--color-ink);
 }
 .ap-table th {
-  padding: 12px 16px 12px 0;
-  border-bottom: 1px solid var(--color-ink);
-  color: var(--color-ink-muted);
-  font-size: 0.875rem;
+  padding: 0;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--bg-surface);
+  color: var(--color-ink-subtle);
+  font-size: 0.8125rem;
   font-weight: 600;
   line-height: 1.5;
   vertical-align: bottom;
+  text-align: left;
+}
+/* Thai headers keep their normal casing and spacing: no uppercase, no letter-spacing. */
+.ap-th--no {
+  width: 5rem;
+}
+.ap-th--status {
+  width: 11rem;
+}
+.ap-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  width: 100%;
+  padding: 10px 16px 10px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.ap-table th:last-child .ap-sort {
+  padding-right: 0;
+}
+.ap-sort__icon {
+  flex: none;
+  opacity: 0.55;
+}
+.ap-table th[aria-sort='ascending'] .ap-sort__icon,
+.ap-table th[aria-sort='descending'] .ap-sort__icon {
+  opacity: 1;
+}
+.ap-table th[aria-sort='ascending'],
+.ap-table th[aria-sort='descending'] {
+  color: var(--color-ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ap-sort:hover {
+    color: var(--color-ink);
+  }
+  .ap-sort:hover .ap-sort__icon {
+    opacity: 1;
+  }
 }
 .ap-table td {
-  padding: 14px 16px 14px 0;
+  padding: 15px 16px 15px 0;
   border-bottom: 1px solid var(--color-border);
   font-size: 1rem;
   line-height: 1.7;
-  vertical-align: top;
+  vertical-align: middle;
   overflow-wrap: anywhere;
   transition: background-color var(--dur-fast, .16s) var(--ease-out, cubic-bezier(.2, .8, .2, 1));
 }
@@ -95,9 +142,37 @@
 .ap-table td:last-child {
   padding-right: 0;
 }
+/* Name cell: a 32px initial badge, then the prefix and name. */
+.ap-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.ap-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--color-tech) 12%, var(--bg-card));
+  color: var(--color-tech);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1;
+}
+.ap-pill__dot {
+  display: inline-block;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+}
 @media (hover: hover) and (pointer: fine) {
   .ap-table tbody tr:hover td {
-    background: var(--color-btn-ghost-hover);
+    background: var(--bg-surface);
   }
   .ap-note a:hover {
     color: var(--color-tech) !important;

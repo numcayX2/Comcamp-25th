@@ -1,7 +1,19 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { gsap } from 'gsap';
 import '../styles/applicants.css';
-import { ChevronDown, Info, Loader2, RotateCcw, Search, TriangleAlert, Users, X } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ChevronDown,
+  Info,
+  Loader2,
+  RotateCcw,
+  Search,
+  TriangleAlert,
+  Users,
+  X,
+} from 'lucide-react';
 import {
   ApiHttpError,
   fetchPublicApplicants,
@@ -19,7 +31,6 @@ import { STAFF_CONTACTS } from './register/model';
 
 const INK = 'var(--color-ink)';
 const INK_MUTED = 'var(--color-ink-muted)';
-const SURFACE = 'var(--bg-card)';
 const BORDER_INPUT = 'var(--color-border-input)';
 const BTN_DARK = 'var(--color-btn-dark)';
 const BTN_DARK_TEXT = 'var(--color-btn-dark-text)';
@@ -27,6 +38,8 @@ const FOCUS_RING =
   'outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-tech)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-canvas)]';
 
 type StatusFilter = 'ALL' | PublicApplicantStatus;
+type SortKey = 'no' | 'name' | 'school' | 'province' | 'status';
+type SortDir = 'asc' | 'desc';
 
 const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
   { value: 'ALL', label: 'ทั้งหมด' },
@@ -59,15 +72,56 @@ function describeLoadError(err: unknown): string {
   return 'เชื่อมต่อระบบไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่อีกครั้ง';
 }
 
+/** Desktop table columns; every one sorts client-side over the already-filtered rows. */
+const SORT_COLUMNS: { key: SortKey; label: string; className?: string }[] = [
+  { key: 'no', label: 'ลำดับ', className: 'ap-th--no' },
+  { key: 'name', label: 'ชื่อ–นามสกุล' },
+  { key: 'school', label: 'โรงเรียน' },
+  { key: 'province', label: 'จังหวัด' },
+  { key: 'status', label: 'สถานะ', className: 'ap-th--status' },
+];
+
+/** Rests on the neutral sort glyph; the active column shows its direction. */
+function SortIcon({ active, dir }: { active: boolean; dir: SortDir }) {
+  const strokeWidth = 1.5;
+  if (!active) return <ArrowUpDown aria-hidden="true" size={14} strokeWidth={strokeWidth} className="ap-sort__icon" />;
+  return dir === 'asc' ? (
+    <ArrowUp aria-hidden="true" size={14} strokeWidth={strokeWidth} className="ap-sort__icon" />
+  ) : (
+    <ArrowDown aria-hidden="true" size={14} strokeWidth={strokeWidth} className="ap-sort__icon" />
+  );
+}
+
 function StatusPill({ status }: { status: PublicApplicantStatus }) {
   const color = STATUS_DOT[status];
+  const confirmed = status === 'ยืนยันสิทธิ์แล้ว';
   return (
     <span
-      className="inline-flex items-center gap-2 whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold"
-      style={{ color: INK, backgroundColor: `color-mix(in srgb, ${color} 16%, ${SURFACE})` }}
+      className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-semibold"
+      style={{
+        color: confirmed ? INK : 'var(--color-warning-text)',
+        backgroundColor: `color-mix(in srgb, ${color} ${confirmed ? 14 : 12}%, transparent)`,
+        borderColor: confirmed ? color : `color-mix(in srgb, ${color} 40%, transparent)`,
+      }}
     >
-      <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+      <span aria-hidden="true" className="ap-pill__dot" style={{ backgroundColor: color }} />
       {status}
+    </span>
+  );
+}
+
+/** First character of the given name. `fullName` arrives without the prefix; strip it if present. */
+function initialOf(prefix: string, fullName: string): string {
+  const trimmed = fullName.trim();
+  const name = prefix && trimmed.startsWith(prefix) ? trimmed.slice(prefix.length).trim() : trimmed;
+  return Array.from(name || trimmed)[0] ?? '?';
+}
+
+/** Round initial badge in the tech tint; the initial carries the name for everyone else. */
+function NameAvatar({ prefix, fullName }: { prefix: string; fullName: string }) {
+  return (
+    <span aria-hidden="true" className="ap-avatar">
+      {initialOf(prefix, fullName)}
     </span>
   );
 }
@@ -246,6 +300,8 @@ export function ApplicantsSection() {
   const [query, setQuery] = useState('');
   const [province, setProvince] = useState('');
   const [status, setStatus] = useState<StatusFilter>('ALL');
+  const [sortKey, setSortKey] = useState<SortKey>('no');
+  const [sortDir, setSortDir] = useState<SortDir>('asc');
   const loadingRef = useRef(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const mountedRef = useRef(true);
@@ -299,6 +355,41 @@ export function ApplicantsSection() {
       return [r.prefix + r.fullName, r.school].some((field) => normalizeText(field).includes(q));
     });
   }, [rows, query, province, status]);
+
+  /** Desktop table order. Names and schools compare with Thai collation; ties fall back to ลำดับ. */
+  const sorted = useMemo(() => {
+    const dir = sortDir === 'asc' ? 1 : -1;
+    const key = (r: PublicApplicant): string | number => {
+      switch (sortKey) {
+        case 'name':
+          return r.prefix + r.fullName;
+        case 'school':
+          return r.school;
+        case 'province':
+          return r.province;
+        case 'status':
+          return r.status;
+        default:
+          return r.no;
+      }
+    };
+    return filtered.slice().sort((a, b) => {
+      const va = key(a);
+      const vb = key(b);
+      const cmp =
+        typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va).localeCompare(String(vb), 'th');
+      return cmp !== 0 ? cmp * dir : a.no - b.no;
+    });
+  }, [filtered, sortKey, sortDir]);
+
+  /** A header click on the active column flips the direction; a new column starts ascending. */
+  function toggleSort(next: SortKey) {
+    if (sortKey === next) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    else {
+      setSortKey(next);
+      setSortDir('asc');
+    }
+  }
 
   const filtersActive = query.trim() !== '' || province !== '' || status !== 'ALL';
 
@@ -557,28 +648,49 @@ export function ApplicantsSection() {
               ))}
             </ol>
 
-            {/* Desktop: a real table with column headers. */}
+            {/* Desktop: a real table; each sortable header is a button and the th carries aria-sort. */}
             <div className="hidden lg:block">
               <table className="ap-table w-full text-left">
                 <caption className="sr-only">รายชื่อผู้สมัครค่าย ComCamp #25 เรียงตามลำดับการสมัคร</caption>
                 <thead>
                   <tr>
-                    <th scope="col" className="w-20">ลำดับ</th>
-                    <th scope="col">ชื่อ–นามสกุล</th>
-                    <th scope="col">โรงเรียน</th>
-                    <th scope="col">จังหวัด</th>
-                    <th scope="col" className="w-44">สถานะ</th>
+                    {SORT_COLUMNS.map((col) => {
+                      const active = sortKey === col.key;
+                      return (
+                        <th
+                          key={col.key}
+                          scope="col"
+                          className={col.className}
+                          aria-sort={active ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => toggleSort(col.key)}
+                            className={`ap-sort ${FOCUS_RING}`}
+                            aria-label={`เรียงตาม${col.label}${active ? (sortDir === 'asc' ? ' จากน้อยไปมาก' : ' จากมากไปน้อย') : ''}`}
+                          >
+                            <span>{col.label}</span>
+                            <SortIcon active={active} dir={sortDir} />
+                          </button>
+                        </th>
+                      );
+                    })}
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map((r) => (
+                  {sorted.map((r) => (
                     <tr key={r.no}>
                       <td style={{ color: INK_MUTED }}>
                         <OrderNo no={r.no} />
                       </td>
-                      <td className="font-semibold" style={{ color: INK }}>
-                        {r.prefix}
-                        {r.fullName}
+                      <td>
+                        <span className="ap-name">
+                          <NameAvatar prefix={r.prefix} fullName={r.fullName} />
+                          <span className="font-semibold" style={{ color: INK }}>
+                            {r.prefix}
+                            {r.fullName}
+                          </span>
+                        </span>
                       </td>
                       <td style={{ color: INK }}>{r.school}</td>
                       <td style={{ color: INK }}>{r.province}</td>
