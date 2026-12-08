@@ -306,6 +306,14 @@ const drawerBaseIdx = sectionLinks.length + pageLinks.length;
       width: min(1240px, calc(100% - 48px));
     }
   }
+  /* /admin: the bar shares the sidebar's surface so the two read as one frame. */
+  :global(html) .site-nav.is-admin,
+  :global(html) .site-nav.is-admin.is-scrolled,
+  :global(html.dark) .site-nav.is-admin.is-scrolled,
+  :global(html[data-theme="dark"]) .site-nav.is-admin.is-scrolled {
+    background: var(--bg-card);
+    border-bottom-color: var(--color-border);
+  }
   /* /admin content is a 96rem container with px-4 / sm:px-8 gutters; the bar follows it so logo and page share one left edge. */
   .site-nav.is-admin .wrap {
     width: calc(100% - 32px);
