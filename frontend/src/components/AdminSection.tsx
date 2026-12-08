@@ -12,8 +12,10 @@ import {
   EyeOff,
   HeartHandshake,
   LayoutDashboard,
+  Mail,
   Maximize2,
   Pencil,
+  Phone,
   RotateCcw,
   Settings2,
   Shirt,
@@ -74,12 +76,13 @@ import { AdminFilterTabs } from './admin/AdminFilterTabs';
 import { AdminPaymentDeadline, canExtendPaymentDeadline } from './admin/AdminPaymentDeadline';
 import { FacebookProfileLink } from './admin/FacebookProfileLink';
 import { AdminFollowUp } from './admin/AdminFollowUp';
+import { ProfileEditSheet } from './admin/ProfileEditSheet';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { StatefulButton } from './admin/ui/StatefulButton';
 import { VanishSearchInput } from './admin/ui/VanishSearchInput';
 import { RevealPanel } from './admin/ui/RevealPanel';
 import { usePickerMotion } from './admin/ui/usePickerMotion';
-import { EASE_OUT, EXPAND, FADE_EXIT, PILL_SPRING, SIZE_SPRING, useDoneSignal } from './admin/ui/motion';
+import { EASE_OUT, EXPAND, FADE_EXIT, PILL_SPRING, SIZE_SPRING, useDoneSignal, useMediaQuery } from './admin/ui/motion';
 import { SlipLightbox } from './slip/SlipLightbox';
 import {
   BG_CANVAS,
@@ -412,6 +415,103 @@ function NameAvatar({ prefix, fullName }: { prefix?: string; fullName: string })
   );
 }
 
+/** Applicant summary pinned at the top of the desktop edit sheet: avatar, name, code, status, contacts. */
+function EditSheetHeader({ app }: { app: Application }) {
+  const tone = statusTone(app.status);
+  const createdAt = formatBangkokDateTime(app.createdAt);
+  const metaLine = [
+    app.school?.trim() ?? '',
+    app.province?.trim() ?? '',
+    createdAt === '—' ? '' : `สมัคร ${createdAt}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  return (
+    <div>
+      {/* pr-12 keeps the name clear of the sheet's close button in the top-right corner. */}
+      <div className="flex items-start gap-3 pr-12">
+        <span
+          aria-hidden="true"
+          className="flex size-12 shrink-0 items-center justify-center rounded-full text-base font-semibold leading-none"
+          style={{ backgroundColor: `color-mix(in srgb, ${TECH} 8%, transparent)`, color: TECH }}
+        >
+          {initialOf(app.prefix ?? '', app.fullName)}
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 id={`sheet-title-${app.id}`} className="text-lg font-bold leading-[1.35]" style={{ color: INK }}>
+            {app.prefix}
+            {app.fullName}
+            {app.nickname ? (
+              <span className="font-normal" style={{ color: INK_3 }}>
+                {' '}
+                ({app.nickname})
+              </span>
+            ) : null}
+          </h2>
+          <p className="mt-1 flex flex-wrap items-center gap-2">
+            <span className="font-mono text-[13px] tabular-nums" style={{ color: INK_3 }}>
+              {app.id}
+            </span>
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold"
+              style={{ backgroundColor: `color-mix(in srgb, ${tone.dot} 12%, transparent)`, color: tone.color }}
+            >
+              <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: tone.dot }} />
+              {STATUS_LABELS[app.status]}
+            </span>
+          </p>
+          {metaLine && (
+            <p className="mt-1 text-sm" style={{ color: INK_3 }}>
+              {metaLine}
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div className="mt-4 grid grid-cols-2 rounded-[24px] border" style={{ borderColor: RULE }}>
+        <div className="flex items-center gap-3 px-4 py-3">
+          <Phone aria-hidden="true" size={16} strokeWidth={1.5} className="shrink-0" style={{ color: INK_3 }} />
+          <div className="min-w-0">
+            <p className="text-xs" style={{ color: INK_3 }}>
+              เบอร์โทร
+            </p>
+            <a
+              href={`tel:${app.phone}`}
+              className="block font-mono text-sm font-semibold tabular-nums hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-tech)]"
+              style={{ color: INK }}
+            >
+              {app.phone}
+            </a>
+          </div>
+        </div>
+        <div className="flex items-center gap-3 border-l px-4 py-3" style={{ borderColor: RULE }}>
+          <Mail aria-hidden="true" size={16} strokeWidth={1.5} className="shrink-0" style={{ color: INK_3 }} />
+          <div className="min-w-0 flex-1">
+            <p className="text-xs" style={{ color: INK_3 }}>
+              อีเมล
+            </p>
+            {app.email ? (
+              <a
+                href={`mailto:${app.email}`}
+                title={app.email}
+                className="block truncate text-sm font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-tech)]"
+                style={{ color: INK }}
+              >
+                {app.email}
+              </a>
+            ) : (
+              <p className="text-sm font-semibold" style={{ color: INK }}>
+                —
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 type StatusTone = { color: string; dot: string };
 
 /** Dot + text colour per status, mixed from the theme tokens so both modes stay readable. */
@@ -709,6 +809,10 @@ export function AdminSection() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingDirty, setEditingDirty] = useState(false);
+  /** Desktop (>= 1024px) opens the profile editor as a side sheet; narrower viewports keep the inline panel. */
+  const sheetEdit = useMediaQuery('(min-width: 1024px)');
+  const editCloseRef = useRef<(() => void) | null>(null);
+
   const [pendingDiscardSwitch, setPendingDiscardSwitch] = useState<{ label: string; run: () => void } | null>(null);
 
   // Confirmation for risky / seat-releasing status transitions.
@@ -1803,6 +1907,7 @@ export function AdminSection() {
 
   const visibleWithSlip = visible.filter((x) => hasSlip(x) && can.viewSlip);
   const approvePresets = approveNoteTemplates(feeBaht);
+  const editingApp = editingId ? apps.find((x) => x.id === editingId) ?? null : null;
 
   return (
     <MotionConfig reducedMotion="user">
@@ -2347,7 +2452,8 @@ export function AdminSection() {
                     const showFollowUp = can.changeStatus;
                     const followUpTitle = followUp?.note.trim() ? followUp.note.trim().split('\n')[0] : undefined;
                     // Any panel open under the row lifts it out of the ledger as a raised card.
-                    const rowExpanded = Boolean(pendingChange) || detailOpen || editing || (open && can.viewSlip);
+                    // On desktop the editor opens in the side sheet, so editing alone doesn't lift the row.
+                    const rowExpanded = Boolean(pendingChange) || detailOpen || (editing && !sheetEdit) || (open && can.viewSlip);
                     const statusColor = statusTone(a.status);
 
                     return (
@@ -2923,7 +3029,7 @@ export function AdminSection() {
 
                     {/* Profile editor: expands under its own row */}
                     <AnimatePresence initial={false}>
-                      {editing && token && can.editProfile && (
+                      {editing && token && can.editProfile && !sheetEdit && (
                         <RevealPanel key="edit">
                           <div className="px-5">
                             <AdminProfileEditor
@@ -3706,6 +3812,33 @@ export function AdminSection() {
           </div>
             </div>
           </div>
+
+          <AnimatePresence>
+            {sheetEdit && editingApp && token && can.editProfile && (
+              <ProfileEditSheet
+                key={editingApp.id}
+                labelledBy={`sheet-title-${editingApp.id}`}
+                returnFocusId={`edit-btn-${editingApp.id}`}
+                onRequestClose={() => editCloseRef.current?.()}
+                header={<EditSheetHeader app={editingApp} />}
+              >
+                <AdminProfileEditor
+                  key={editingApp.id}
+                  layout="sheet"
+                  requestCloseRef={editCloseRef}
+                  app={editingApp}
+                  token={token}
+                  onSaved={onProfileSaved}
+                  onClose={() => {
+                    setEditingDirty(false);
+                    setEditingId(null);
+                  }}
+                  onAuthError={handleAuthError}
+                  onDirtyChange={setEditingDirty}
+                />
+              </ProfileEditSheet>
+            )}
+          </AnimatePresence>
 
           <SlipLightbox
             src={slipImage.url}
