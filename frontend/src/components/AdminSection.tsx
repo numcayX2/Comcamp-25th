@@ -439,14 +439,16 @@ const LEDGER_HEADERS: { key: ColumnSortKey | null; label: string; className?: st
   { key: null, label: 'การจัดการ', className: 'lg:text-right' },
 ];
 
-/** Ledger columns (lg and up); the wide template applies once the ledger itself is >= 68rem, so the
- *  xl sidebar does not squeeze the name and school columns. */
+/** Ledger columns (lg and up): code, slip and status are fixed, the name and school share the free
+ *  space, and the actions column fits its two buttons. The wide template applies once the ledger
+ *  itself is >= 68rem, so the xl sidebar does not squeeze the name. The sticky header uses the same
+ *  template, so its labels stay above their cells. */
 const ROW_GRID =
-  'lg:grid-cols-[8rem_minmax(0,1.35fr)_minmax(0,1.1fr)_9rem_10.5rem_12.5rem] @min-[68rem]/ledger:grid-cols-[9rem_minmax(0,1.4fr)_minmax(0,1.15fr)_10.5rem_12rem_14.5rem]';
+  'lg:grid-cols-[7rem_minmax(11rem,1.6fr)_minmax(8rem,1.1fr)_8rem_10rem_auto] @min-[68rem]/ledger:grid-cols-[8.5rem_minmax(15rem,1.7fr)_minmax(10rem,1.1fr)_9.5rem_11.5rem_auto]';
 
 /** Column template shared by the sticky header and rows of the read-only withdrawn tab (lg and up). */
 const WITHDRAWN_GRID =
-  'lg:grid-cols-[6.75rem_minmax(0,1.3fr)_minmax(0,1fr)_7.5rem_9.25rem_minmax(0,1fr)_6.5rem] @min-[68rem]/ledger:grid-cols-[6.75rem_minmax(0,1.3fr)_minmax(0,1fr)_8.5rem_9.5rem_minmax(12rem,1fr)_6.75rem]';
+  'lg:grid-cols-[6rem_minmax(11rem,1.6fr)_minmax(7rem,1.1fr)_8.5rem_8rem_minmax(0,1.1fr)_auto] @min-[68rem]/ledger:grid-cols-[6.5rem_minmax(14rem,1.7fr)_minmax(9rem,1.1fr)_9.5rem_9rem_minmax(10rem,1.2fr)_auto]';
 
 /** Rotating hints for the ledger search (the first one is the static, reduced-motion hint). */
 const SEARCH_HINTS = [
@@ -488,7 +490,7 @@ function StatusSelect({
 }) {
   const tone = statusTone(value);
   return (
-    <label className="relative inline-flex w-full items-center sm:max-w-xs lg:max-w-none">
+    <label className="relative inline-flex max-w-full min-w-0 items-center">
       <span className="sr-only">เปลี่ยนสถานะของ {app.id}</span>
       <span
         aria-hidden="true"
@@ -500,7 +502,7 @@ function StatusSelect({
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value as ApplicationStatus)}
-        className={`min-h-11 w-full cursor-pointer appearance-none rounded-full border py-1.5 pl-7 pr-8 text-sm font-semibold leading-6 disabled:opacity-50 lg:min-h-9 ${FOCUS}`}
+        className={`w-auto min-h-11 max-w-full cursor-pointer appearance-none rounded-full border py-1.5 pl-7 pr-8 text-sm font-semibold leading-6 disabled:opacity-50 lg:min-h-9 ${FOCUS}`}
         style={{
           borderColor: pending ? TECH : tone.borderColor,
           backgroundColor: tone.background,
@@ -2336,11 +2338,11 @@ export function AdminSection() {
                         }`}
                         style={{ borderColor: RULE }}
                       >
-                        <div className={`flex flex-col gap-3 px-5 py-3.5 lg:grid lg:items-center lg:gap-3 xl:gap-4 ${ROW_GRID}`}>
+                        <div className={`flex flex-col gap-3 px-5 py-3.5 lg:grid lg:items-start lg:gap-3 lg:py-[14px] xl:gap-4 ${ROW_GRID}`}>
                           {/* Col 1: ID + createdAt */}
                           <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 lg:block">
                             <span
-                              className="inline-block rounded-full border px-2 py-0.5 font-mono text-xs font-semibold tabular-nums"
+                              className="inline-block max-w-full truncate rounded-full border px-2 py-0.5 align-top font-mono text-xs font-semibold leading-5 tabular-nums"
                               style={{ borderColor: RULE, backgroundColor: SURFACE_SUBTLE, color: INK }}
                             >
                               {a.id}
@@ -2351,11 +2353,18 @@ export function AdminSection() {
                           </div>
 
                           {/* Col 2: Name, phone, health flags (email and parent contact live in the details) */}
-                          <div className="min-w-0">
-                            <div className="flex min-w-0 items-center gap-2.5">
+                          <div className="flex min-w-0 items-start gap-2.5">
+                            <span className="mt-px">
                               <NameAvatar prefix={a.prefix} fullName={a.fullName} />
-                              <p className="min-w-0 break-words text-sm font-semibold leading-6" style={{ color: INK }}>
-                                {a.prefix}{a.fullName}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p
+                                className="min-w-0 truncate text-sm font-semibold leading-6"
+                                style={{ color: INK }}
+                                title={`${a.prefix ?? ''}${a.fullName}${a.nickname ? ` (${a.nickname})` : ''}`}
+                              >
+                                {a.prefix}
+                                {a.fullName}
                                 {a.nickname ? (
                                   <span className="font-normal" style={{ color: INK_3 }}>
                                     {' '}
@@ -2363,10 +2372,9 @@ export function AdminSection() {
                                   </span>
                                 ) : null}
                               </p>
-                            </div>
-                            <p className="mt-0.5 font-mono text-xs leading-5 tabular-nums" style={{ color: INK_2 }}>
-                              {a.phone}
-                            </p>
+                              <p className="mt-0.5 font-mono text-xs leading-5 tabular-nums" style={{ color: INK_2 }}>
+                                {a.phone}
+                              </p>
                             {(showFollowUp || showAllergy || showMedical || showExtended) && (
                               <div className="mt-1.5 flex flex-wrap gap-1.5">
                                 {showFollowUp && (
@@ -2413,6 +2421,7 @@ export function AdminSection() {
                                 )}
                               </div>
                             )}
+                            </div>
                           </div>
 
                           {/* Col 3: School, grade, province, shirt size */}
@@ -2492,13 +2501,13 @@ export function AdminSection() {
                             )}
                           </div>
 
-                          <div className="flex min-w-0 flex-wrap items-center gap-1.5 lg:justify-end">
+                          <div className="flex min-w-0 flex-wrap items-center gap-1.5 lg:flex-nowrap lg:justify-end">
                             <button
                               id={`detail-btn-${a.id}`}
                               type="button"
                               aria-expanded={detailOpen}
                               onClick={() => toggleDetail(a)}
-                              className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-semibold transition-colors hover:bg-[var(--color-btn-ghost-hover)] sm:px-3 lg:min-h-9 ${FOCUS}`}
+                              className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1.5 text-xs font-semibold transition-colors hover:bg-[var(--color-btn-ghost-hover)] sm:px-3 lg:min-h-9 ${FOCUS}`}
                               style={{
                                 borderColor: detailOpen ? INK : RULE,
                                 backgroundColor: detailOpen ? SURFACE_SUBTLE : BG_CARD,
@@ -2514,7 +2523,7 @@ export function AdminSection() {
                                 type="button"
                                 aria-expanded={editing}
                                 onClick={() => toggleEdit(a)}
-                                className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-semibold transition-colors hover:bg-[var(--color-btn-ghost-hover)] sm:px-3 lg:min-h-9 ${FOCUS}`}
+                                className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1.5 text-xs font-semibold transition-colors hover:bg-[var(--color-btn-ghost-hover)] sm:px-3 lg:min-h-9 ${FOCUS}`}
                                 style={{
                                   borderColor: editing ? TECH : RULE,
                                   backgroundColor: editing ? SURFACE_SUBTLE : BG_CARD,
@@ -3445,7 +3454,7 @@ export function AdminSection() {
                     const nextId = visibleWithdrawn[i + 1]?.id ?? visibleWithdrawn[i - 1]?.id ?? null;
                     return (
                     <li key={`${w.id}-${w.withdrawnAt}`} className="border-b last:border-b-0" style={{ borderColor: RULE }}>
-                      <div className={`flex flex-col gap-2 px-5 py-3.5 lg:grid lg:items-center lg:gap-3 xl:gap-4 ${WITHDRAWN_GRID}`}>
+                      <div className={`flex flex-col gap-2 px-5 py-3.5 lg:grid lg:items-start lg:gap-3 xl:gap-4 ${WITHDRAWN_GRID}`}>
                         {/* Col 1: Code */}
                         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 lg:block">
                           <span
