@@ -352,3 +352,83 @@ html[data-theme="dark"] .pcb__list {
     animation: none !important;
   }
 }
+
+/* ============================================================
+   /admin status picker — customizable <select> (appearance: base-select).
+   Browsers that support it (Chromium) get a styled list on the site's own tokens;
+   others keep the native popup above. The <select> stays native, so keyboard,
+   screen readers and the form value are unchanged.
+   ============================================================ */
+@supports (appearance: base-select) {
+  .cc-status-select,
+  .cc-status-select::picker(select) {
+    appearance: base-select;
+  }
+  .cc-status-select::picker-icon {
+    display: none; /* the row draws its own chevron */
+  }
+  .cc-status-select::picker(select) {
+    margin-block: 6px;
+    padding: 6px;
+    min-width: max(100%, 14rem);
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    background: var(--bg-card);
+    box-shadow: var(--shadow-float);
+    color: var(--color-ink);
+    opacity: 1;
+    translate: 0 0;
+    transition: opacity 0.16s cubic-bezier(0.22, 1, 0.36, 1), translate 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+      overlay 0.16s allow-discrete, display 0.16s allow-discrete;
+  }
+  @starting-style {
+    .cc-status-select:open::picker(select) {
+      opacity: 0;
+      translate: 0 -4px;
+    }
+  }
+  html .cc-status-select option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background-color: transparent !important;
+    color: var(--color-ink) !important;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    cursor: pointer;
+  }
+  /* Status colour as a small leading dot (the colour comes from --dot on each option). */
+  .cc-status-select option::before {
+    content: '';
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 9999px;
+    background: var(--dot, var(--color-ink-subtle));
+  }
+  .cc-status-select option::checkmark {
+    order: 1;
+    margin-inline-start: auto;
+    color: var(--color-tech);
+  }
+  html .cc-status-select option:hover,
+  html .cc-status-select option:focus-visible {
+    background-color: var(--bg-surface) !important;
+    outline: none;
+  }
+  html .cc-status-select option:checked {
+    font-weight: 600;
+  }
+  html .cc-status-select option:disabled {
+    color: var(--color-ink-subtle) !important;
+    cursor: default;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cc-status-select::picker(select) {
+      transition: none;
+    }
+  }
+}

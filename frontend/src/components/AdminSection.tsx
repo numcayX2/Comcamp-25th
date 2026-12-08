@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import {
   ArrowUp,
   ArrowUpDown,
@@ -514,7 +514,7 @@ function StatusSelect({
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value as ApplicationStatus)}
-        className={`absolute inset-0 size-full min-h-11 cursor-pointer appearance-none rounded-full border-0 bg-transparent py-1.5 pl-6 pr-7 text-sm leading-6 lg:min-h-9 ${FOCUS}`}
+        className={`cc-status-select absolute inset-0 size-full min-h-11 cursor-pointer appearance-none rounded-full border-0 bg-transparent py-1.5 pl-6 pr-7 text-sm leading-6 lg:min-h-9 ${FOCUS}`}
         style={{
           color: tone.color,
           colorScheme: 'inherit',
@@ -526,7 +526,7 @@ function StatusSelect({
           </option>
         )}
         {STATUSES.map((s) => (
-          <option key={s} value={s}>
+          <option key={s} value={s} style={{ '--dot': statusTone(s).dot } as CSSProperties}>
             {STATUS_LABELS[s]}
           </option>
         ))}
