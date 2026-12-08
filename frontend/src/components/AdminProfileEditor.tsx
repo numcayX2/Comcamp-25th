@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Check, GraduationCap, HeartPulse, Megaphone, NotebookPen, TriangleAlert, UserRound, Users, type LucideIcon } from 'lucide-react';
+import { Check, GraduationCap, HeartPulse, Megaphone, NotebookPen, TriangleAlert, UserRound, Users } from 'lucide-react';
+import { SectionHeading, SectionIcon } from './admin/ui/SectionHeading';
 import { StatefulButton } from './admin/ui/StatefulButton';
 import { useDoneSignal } from './admin/ui/motion';
 import {
@@ -323,52 +324,6 @@ function Field({ id, label, hint, error, children }: { id: string; label: string
   );
 }
 
-/** Icon chip + title that opens each group of fields; the colour tells the groups apart at a glance. */
-function SectionIcon({ icon: Icon, color }: { icon: LucideIcon; color: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className="flex size-8 shrink-0 items-center justify-center rounded-full"
-      style={{ backgroundColor: `color-mix(in srgb, ${color} 12%, transparent)`, color }}
-    >
-      <Icon size={16} strokeWidth={1.5} />
-    </span>
-  );
-}
-
-function SectionHeading({
-  icon,
-  color,
-  title,
-  note,
-  first = false,
-}: {
-  icon: LucideIcon;
-  color: string;
-  title: string;
-  note?: string;
-  first?: boolean;
-}) {
-  return (
-    <div
-      className={`flex items-center gap-3 md:col-span-2 ${first ? '' : 'mt-3 border-t pt-6'}`}
-      style={first ? undefined : { borderColor: RULE }}
-    >
-      <SectionIcon icon={icon} color={color} />
-      <div className="min-w-0">
-        <h3 className="text-[15px] font-semibold leading-6" style={{ color: INK }}>
-          {title}
-        </h3>
-        {note && (
-          <p className="text-xs leading-5" style={{ color: INK_3 }}>
-            {note}
-          </p>
-        )}
-      </div>
-    </div>
-  );
-}
-
 /**
  * Inline staff editor under a ledger row (same pattern as the slip panel). Staff may change any
  * field, including the phone and email; the server validates the whole record, answers 409 for a
@@ -396,7 +351,7 @@ export function AdminProfileEditor({
   /** 'sheet' renders the desktop side-sheet form (title block hidden, sticky footer); default is the inline panel. */
   layout?: 'inline' | 'sheet';
   /** Receives the guarded close handler so the sheet's X, backdrop and Esc can request a close. */
-  requestCloseRef?: { current: (() => void) | null };
+  requestCloseRef?: { current: ((then?: () => void) => void) | null };
 }) {
   const baseForm = useMemo(() => initialForm(app), [app]);
   const [form, setForm] = useState<Form>(() => initialForm(app));
@@ -406,6 +361,7 @@ export function AdminProfileEditor({
   const savingRef = useRef(false);
   const [saveDone, bumpSaveDone] = useDoneSignal();
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const pendingThenRef = useRef<(() => void) | null>(null);
   const firstRef = useRef<HTMLInputElement>(null);
   const keepEditingRef = useRef<HTMLButtonElement>(null);
   const pid = `pe-${app.id}`;
@@ -436,7 +392,10 @@ export function AdminProfileEditor({
   function set<K extends keyof Form>(key: K, value: Form[K]) {
     setForm((f) => ({ ...f, [key]: value }));
     setErrors((e) => (e[key] ? { ...e, [key]: undefined } : e));
-    if (confirmDiscard) setConfirmDiscard(false);
+    if (confirmDiscard) {
+      setConfirmDiscard(false);
+      pendingThenRef.current = null;
+    }
   }
 
   function toggleReferral(code: ReferralCode) {
@@ -450,16 +409,20 @@ export function AdminProfileEditor({
     if (code === 'other') {
       setErrors((e) => (e.referralOther ? { ...e, referralOther: undefined } : e));
     }
-    if (confirmDiscard) setConfirmDiscard(false);
+    if (confirmDiscard) {
+      setConfirmDiscard(false);
+      pendingThenRef.current = null;
+    }
   }
 
-  function requestClose() {
+  function requestClose(then?: () => void) {
     if (saving || savingRef.current) return;
     if (dirty) {
+      pendingThenRef.current = then ?? null;
       setConfirmDiscard(true);
       return;
     }
-    onClose();
+    (then ?? onClose)();
   }
 
   const isSheet = layout === 'sheet';
@@ -582,12 +545,12 @@ export function AdminProfileEditor({
   const closeButton = (
     <button
       type="button"
-      onClick={requestClose}
+      onClick={() => requestClose()}
       disabled={saving}
       className={`inline-flex min-h-11 items-center justify-center rounded-full px-4 py-2.5 text-sm underline underline-offset-4 disabled:opacity-50 ${FOCUS}`}
       style={{ color: INK_2 }}
     >
-      ปิด
+      {isSheet ? 'ยกเลิก' : 'ปิด'}
     </button>
   );
 
@@ -604,6 +567,7 @@ export function AdminProfileEditor({
           e.stopPropagation();
           if (confirmDiscard) {
             setConfirmDiscard(false);
+            pendingThenRef.current = null;
             return;
           }
           requestClose();
@@ -882,7 +846,9 @@ export function AdminProfileEditor({
               type="button"
               onClick={() => {
                 onDirtyChange?.(false);
-                onClose();
+                const next = pendingThenRef.current ?? onClose;
+                pendingThenRef.current = null;
+                next();
               }}
               className={`inline-flex min-h-11 items-center justify-center rounded-full border px-5 py-2 text-sm font-semibold transition-colors hover:bg-[var(--color-btn-ghost-hover)] ${FOCUS}`}
               style={{ borderColor: DANGER, color: DANGER }}
@@ -892,7 +858,10 @@ export function AdminProfileEditor({
             <button
               ref={keepEditingRef}
               type="button"
-              onClick={() => setConfirmDiscard(false)}
+              onClick={() => {
+                setConfirmDiscard(false);
+                pendingThenRef.current = null;
+              }}
               className={PILL_GHOST}
               style={{ borderColor: RULE, color: INK }}
             >

@@ -4,19 +4,22 @@ import { motion, useIsPresent } from 'motion/react';
 import { EASE_OUT, EXPAND, FADE_EXIT, SIZE_SPRING } from './ui/motion';
 
 /**
- * Desktop side sheet for editing an applicant profile: a native modal <dialog> (top layer,
+ * Desktop side sheet for an applicant profile: a native modal <dialog> (top layer,
  * focus trap, inert page) holding a card that slides in from the right over a dimmed page.
- * The parent owns the open state and unmounts this component to close it; the X button, the
- * backdrop and Esc only *request* a close, so the editor's dirty guard gets the final word.
+ * The sheet opens in view mode and can switch to edit mode. The parent owns the open
+ * state and unmounts this component to close it; the X button, the backdrop and Esc
+ * only *request* a close, so the editor's dirty guard gets the final word.
  */
 export function ProfileEditSheet(props: {
   labelledBy: string;
   returnFocusId: string;
   onRequestClose: () => void;
   header: ReactNode;
+  actions?: ReactNode;
+  bodyKey?: string;
   children: ReactNode;
 }) {
-  const { labelledBy, returnFocusId, onRequestClose, header, children } = props;
+  const { labelledBy, returnFocusId, onRequestClose, header, actions, bodyKey, children } = props;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const isPresent = useIsPresent();
 
@@ -61,7 +64,7 @@ export function ProfileEditSheet(props: {
     <dialog
       ref={dialogRef}
       aria-labelledby={labelledBy}
-      className="m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden bg-transparent p-0 backdrop:bg-transparent"
+      className="m-0 h-dvh max-h-none w-screen max-w-none overflow-clip bg-transparent p-0 backdrop:bg-transparent"
       style={{ color: 'var(--color-ink)' }}
     >
       <motion.div
@@ -75,7 +78,7 @@ export function ProfileEditSheet(props: {
         onClick={onRequestClose}
       />
       <motion.div
-        className="fixed inset-y-3 right-3 flex w-[min(44rem,calc(100vw-24px))] flex-col overflow-hidden rounded-[28px]"
+        className="fixed inset-y-3 right-3 flex w-[min(44rem,calc(100vw-24px))] flex-col overflow-clip rounded-[28px]"
         style={{ backgroundColor: 'var(--bg-card)', boxShadow: 'var(--shadow-float)' }}
         initial={{ x: 56, opacity: 0 }}
         animate={{ x: 0, opacity: 1 }}
@@ -85,16 +88,19 @@ export function ProfileEditSheet(props: {
       >
         <div className="relative shrink-0 border-b px-6 pt-6 pb-5" style={{ borderColor: 'var(--color-border)' }}>
           {header}
-          <button
-            type="button"
-            onClick={onRequestClose}
-            aria-label="ปิดหน้าแก้ไข"
-            className="absolute right-4 top-4 flex size-11 items-center justify-center rounded-full transition-colors hover:bg-[var(--bg-surface)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-tech)]"
-          >
-            <X aria-hidden="true" size={18} strokeWidth={1.5} />
-          </button>
+          <div className="absolute right-4 top-4 flex items-center gap-2">
+            {actions}
+            <button
+              type="button"
+              onClick={onRequestClose}
+              aria-label="ปิด"
+              className="flex size-11 items-center justify-center rounded-full transition-colors hover:bg-[var(--bg-surface)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-tech)]"
+            >
+              <X aria-hidden="true" size={18} strokeWidth={1.5} />
+            </button>
+          </div>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
+        <div key={bodyKey} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
       </motion.div>
     </dialog>
   );

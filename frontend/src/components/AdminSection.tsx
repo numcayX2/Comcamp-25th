@@ -10,10 +10,13 @@ import {
   Download,
   Eye,
   EyeOff,
+  GraduationCap,
+  HeartPulse,
   HeartHandshake,
   LayoutDashboard,
   Mail,
   Maximize2,
+  Megaphone,
   Pencil,
   Phone,
   RotateCcw,
@@ -21,6 +24,8 @@ import {
   Shirt,
   Trash2,
   TriangleAlert,
+  UserRound,
+  Users,
   UserX,
   X,
   type LucideIcon,
@@ -81,6 +86,7 @@ import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { StatefulButton } from './admin/ui/StatefulButton';
 import { VanishSearchInput } from './admin/ui/VanishSearchInput';
 import { RevealPanel } from './admin/ui/RevealPanel';
+import { SectionHeading } from './admin/ui/SectionHeading';
 import { usePickerMotion } from './admin/ui/usePickerMotion';
 import { EASE_OUT, EXPAND, FADE_EXIT, PILL_SPRING, SIZE_SPRING, useDoneSignal, useMediaQuery } from './admin/ui/motion';
 import { SlipLightbox } from './slip/SlipLightbox';
@@ -416,7 +422,7 @@ function NameAvatar({ prefix, fullName }: { prefix?: string; fullName: string })
 }
 
 /** Applicant summary pinned at the top of the desktop edit sheet: avatar, name, code, status, contacts. */
-function EditSheetHeader({ app }: { app: Application }) {
+function EditSheetHeader({ app, editing }: { app: Application; editing: boolean }) {
   const tone = statusTone(app.status);
   const createdAt = formatBangkokDateTime(app.createdAt);
   const metaLine = [
@@ -429,8 +435,8 @@ function EditSheetHeader({ app }: { app: Application }) {
 
   return (
     <div>
-      {/* pr-12 keeps the name clear of the sheet's close button in the top-right corner. */}
-      <div className="flex items-start gap-3 pr-12">
+      {/* pr-24 keeps the name clear of the sheet's edit and close buttons in the top-right corner. */}
+      <div className="flex items-start gap-3 pr-24">
         <span
           aria-hidden="true"
           className="flex size-12 shrink-0 items-center justify-center rounded-full text-base font-semibold leading-none"
@@ -460,6 +466,15 @@ function EditSheetHeader({ app }: { app: Application }) {
               <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: tone.dot }} />
               {STATUS_LABELS[app.status]}
             </span>
+            {editing && (
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                style={{ backgroundColor: `color-mix(in srgb, ${TECH} 12%, transparent)`, color: TECH }}
+              >
+                <Pencil aria-hidden="true" size={12} strokeWidth={1.75} />
+                กำลังแก้ไข
+              </span>
+            )}
           </p>
           {metaLine && (
             <p className="mt-1 text-sm" style={{ color: INK_3 }}>
@@ -811,7 +826,7 @@ export function AdminSection() {
   const [editingDirty, setEditingDirty] = useState(false);
   /** Desktop (>= 1024px) opens the profile editor as a side sheet; narrower viewports keep the inline panel. */
   const sheetEdit = useMediaQuery('(min-width: 1024px)');
-  const editCloseRef = useRef<(() => void) | null>(null);
+  const editCloseRef = useRef<((then?: () => void) => void) | null>(null);
 
   const [pendingDiscardSwitch, setPendingDiscardSwitch] = useState<{ label: string; run: () => void } | null>(null);
 
@@ -1460,32 +1475,29 @@ export function AdminSection() {
     guardProfileEditSwitch(`ดูรายละเอียดของ ${a.id}`, run);
   }
 
-  function toggleEdit(a: Application) {
-    if (editingId === a.id) {
-      // Closing the active dirty editor is handled inside AdminProfileEditor itself or guarded here.
-      if (editingDirty) {
-        setPendingDiscardSwitch({
-          label: `ปิดหน้าแก้ไขของ ${a.id}`,
-          run: () => {
-            setEditingDirty(false);
-            setEditingId(null);
-          },
-        });
-        return;
-      }
-      setEditingId(null);
-      return;
-    }
-    const run = () => {
-      resetDeleteConfirm(false);
-      setInspectingId(null);
-      setLightboxOpen(false);
-      setDetailId(null);
-      setPendingStatus(null);
-      setEditingDirty(false);
-      setEditingId(a.id);
-    };
-    guardProfileEditSwitch(`สลับไปแก้ไขข้อมูลของ ${a.id}`, run);
+  /** Switches the open applicant (the sheet on desktop, the panel under the row on mobile) to edit mode. */
+  function enterEdit(a: Application) {
+    resetDeleteConfirm(false);
+    setInspectingId(null);
+    setLightboxOpen(false);
+    setPendingStatus(null);
+    setEditingDirty(false);
+    setDetailId(a.id);
+    setEditingId(a.id);
+  }
+
+  /** Leaves edit mode and goes back to the applicant's details (they stay open). */
+  function exitEdit() {
+    setEditingDirty(false);
+    setEditingId(null);
+  }
+
+  /** Closes the applicant view entirely (and edit mode with it); callers guard unsaved edits first. */
+  function closeApplicantView() {
+    resetDeleteConfirm(false);
+    setEditingDirty(false);
+    setEditingId(null);
+    setDetailId(null);
   }
 
   /** The deadline editor keeps its own inline feedback, so only the row is replaced. */
@@ -1708,6 +1720,12 @@ export function AdminSection() {
           setPendingDiscardSwitch(null);
           return;
         }
+        // Edit mode: Esc goes back to the details, through the editor's unsaved-changes guard.
+        if (editingId) {
+          e.preventDefault();
+          editCloseRef.current?.();
+          return;
+        }
         if (confirmRejectSlip && !verifying) {
           setConfirmRejectSlip(false);
           return;
@@ -1732,6 +1750,7 @@ export function AdminSection() {
           return;
         }
         if (!verifying) setInspectingId(null);
+        resetDeleteConfirm(false);
         setDetailId(null);
       }
     };
@@ -1740,6 +1759,7 @@ export function AdminSection() {
   }, [
     inspectingId,
     detailId,
+    editingId,
     deleteConfirm,
     pendingStatus,
     pendingDiscardSwitch,
@@ -1907,7 +1927,324 @@ export function AdminSection() {
 
   const visibleWithSlip = visible.filter((x) => hasSlip(x) && can.viewSlip);
   const approvePresets = approveNoteTemplates(feeBaht);
-  const editingApp = editingId ? apps.find((x) => x.id === editingId) ?? null : null;
+  const detailApp = detailId ? apps.find((x) => x.id === detailId) ?? null : null;
+  const sheetEditing = Boolean(detailApp && editingId === detailApp.id && can.editProfile);
+
+  /** Read-only applicant details plus the staff tools that act on them (deadline, follow-up, delete). */
+  function renderDetailBody(a: Application, layout: 'inline' | 'sheet') {
+    const slip = hasSlip(a);
+    const deleteStep = deleteConfirm?.appId === a.id ? deleteConfirm.step : 0;
+    const rawLocalVerdict = localSlipVerdicts[a.id];
+    const localVerdict =
+      rawLocalVerdict &&
+      (!rawLocalVerdict.paymentId || !a.slipPaymentId || rawLocalVerdict.paymentId === a.slipPaymentId)
+        ? rawLocalVerdict
+        : undefined;
+    const persistedNote =
+      a.slipStatus === 'REJECTED'
+        ? (a.rejectionReason?.trim() || a.adminNote?.trim() || null)
+        : (a.adminNote?.trim() || null);
+    const savedNote = localVerdict?.note?.trim() || persistedNote;
+    const savedVerifiedAt = localVerdict?.verifiedAt || a.verifiedAt || null;
+    const grid =
+      layout === 'sheet' ? 'mt-4 grid gap-x-8 gap-y-4 sm:grid-cols-2' : 'mt-4 grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3';
+    const full = layout === 'sheet' ? 'sm:col-span-2' : 'sm:col-span-2 lg:col-span-3';
+    const label = 'text-xs font-semibold';
+    const section = 'mt-6 border-t pt-6';
+    return (
+      <>
+        <section>
+          <SectionHeading first span="" icon={UserRound} color={TECH} title="ข้อมูลผู้สมัคร" note="สถานะ ช่องทางติดต่อ และวันที่" />
+          <div className={grid}>
+            <div>
+              <p className={label} style={{ color: INK_3 }}>
+                การยืนยันสิทธิ์เข้าร่วมค่าย
+              </p>
+              <p className="mt-1 text-sm" style={{ color: INK }}>
+                {a.attendanceConfirmed ? 'ยืนยันสิทธิ์แล้ว' : 'ยังไม่ยืนยันสิทธิ์'}
+              </p>
+            </div>
+            <div>
+              <p className={label} style={{ color: INK_3 }}>
+                สถานะหลักฐานการโอนเงิน
+              </p>
+              <p className="mt-1 text-sm" style={{ color: INK }}>
+                {slipLabel(a)}
+              </p>
+              {(a.slipStatus === 'APPROVED' || a.slipStatus === 'REJECTED') && (savedNote || savedVerifiedAt) && (
+                <p className="mt-1 break-words text-xs leading-5" style={{ color: INK_3 }}>
+                  {savedNote ? `หมายเหตุ: ${savedNote}` : ''}
+                  {savedNote && savedVerifiedAt ? ' · ' : ''}
+                  {savedVerifiedAt ? `ตรวจเมื่อ ${formatBangkokDateTime(savedVerifiedAt)}` : ''}
+                </p>
+              )}
+            </div>
+            {layout === 'inline' && (
+              <div>
+                <p className={label} style={{ color: INK_3 }}>
+                  อีเมล
+                </p>
+                <p className="mt-1 break-all text-sm" style={{ color: INK }}>
+                  {a.email || '—'}
+                </p>
+              </div>
+            )}
+            <div>
+              <p className={label} style={{ color: INK_3 }}>
+                Facebook
+              </p>
+              <p className="mt-1 text-sm leading-7" style={{ color: INK }}>
+                {a.facebookUrl || a.facebookName ? <FacebookProfileLink url={a.facebookUrl} name={a.facebookName} /> : '—'}
+              </p>
+            </div>
+            <div>
+              <p className={label} style={{ color: INK_3 }}>
+                วันที่สมัคร
+              </p>
+              <p className="mt-1 text-sm" style={{ color: INK }}>
+                {formatBangkokDateTime(a.createdAt)}
+              </p>
+            </div>
+            {a.updatedAt && (
+              <div>
+                <p className={label} style={{ color: INK_3 }}>
+                  อัปเดตล่าสุด
+                </p>
+                <p className="mt-1 text-sm" style={{ color: INK }}>
+                  {formatBangkokDateTime(a.updatedAt)}
+                </p>
+              </div>
+            )}
+          </div>
+        </section>
+
+        <section className={section} style={{ borderColor: RULE }}>
+          <SectionHeading first span="" icon={Users} color={SUCCESS} title="ผู้ปกครอง" />
+          <div className={grid}>
+            <div>
+              <p className={label} style={{ color: INK_3 }}>
+                ชื่อ (ความสัมพันธ์)
+              </p>
+              <p className="mt-1 break-words text-sm" style={{ color: INK }}>
+                {a.parentName || '—'}
+                {a.parentRelation ? ` (${a.parentRelation})` : ''}
+              </p>
+            </div>
+            <div>
+              <p className={label} style={{ color: INK_3 }}>
+                เบอร์ติดต่อ
+              </p>
+              {a.parentPhone ? (
+                <a
+                  href={`tel:${a.parentPhone}`}
+                  className={`mt-1 inline-block font-mono text-sm tabular-nums hover:underline ${FOCUS}`}
+                  style={{ color: INK }}
+                >
+                  {a.parentPhone}
+                </a>
+              ) : (
+                <p className="mt-1 text-sm" style={{ color: INK }}>
+                  —
+                </p>
+              )}
+            </div>
+          </div>
+        </section>
+
+        <section className={section} style={{ borderColor: RULE }}>
+          <SectionHeading first span="" icon={GraduationCap} color={AMBER_TEXT} title="การศึกษาและการสมัคร" />
+          <div className={grid}>
+            <div>
+              <p className={label} style={{ color: INK_3 }}>
+                โรงเรียน
+              </p>
+              <p className="mt-1 break-words text-sm" style={{ color: INK }}>
+                {a.school || '—'}
+              </p>
+            </div>
+            <div>
+              <p className={label} style={{ color: INK_3 }}>
+                จังหวัด · ระดับชั้น · ไซส์เสื้อ
+              </p>
+              <p className="mt-1 text-sm" style={{ color: INK }}>
+                {[a.province, a.grade, a.shirtSize ? `เสื้อ ${a.shirtSize}` : ''].filter(Boolean).join(' · ') || '—'}
+              </p>
+            </div>
+            <div className={full}>
+              <p className={label} style={{ color: INK_3 }}>
+                เหตุผลการสมัคร / แรงบันดาลใจ
+              </p>
+              <p className="mt-1 whitespace-pre-wrap text-sm leading-7" style={{ color: INK_2 }}>
+                {a.motivation?.trim() ? a.motivation : '— ไม่ได้ระบุ —'}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section className={section} style={{ borderColor: RULE }}>
+          <SectionHeading first span="" icon={HeartPulse} color={DANGER} title="สุขภาพ" note="ข้อมูลอ่อนไหว เห็นเฉพาะพี่ค่าย" />
+          <div className={grid}>
+            <div>
+              <p className={label} style={{ color: INK_3 }}>
+                การแพ้อาหาร
+              </p>
+              <p className="mt-1 whitespace-pre-wrap text-sm leading-7" style={{ color: INK }}>
+                {a.allergies?.trim() ? a.allergies : '— ไม่มี / ไม่ได้ระบุ —'}
+              </p>
+            </div>
+            <div>
+              <p className={label} style={{ color: INK_3 }}>
+                โรคประจำตัว
+              </p>
+              <p className="mt-1 whitespace-pre-wrap text-sm leading-7" style={{ color: INK }}>
+                {a.medicalConditions?.trim() ? a.medicalConditions : '— ไม่มี / ไม่ได้ระบุ —'}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section className={section} style={{ borderColor: RULE }}>
+          <SectionHeading first span="" icon={Megaphone} color={TECH} title="รู้จักค่ายจาก" />
+          <p className="mt-3 break-words text-sm leading-7" style={{ color: INK }}>
+            {formatReferralLabels(a.referralSources, a.referralOther)}
+          </p>
+        </section>
+
+        {can.changeStatus && token && canExtendPaymentDeadline(a) && (
+          <AdminPaymentDeadline
+            key={a.id}
+            app={a}
+            token={token}
+            nowMs={nowMs}
+            onSaved={onPaymentDeadlineSaved}
+            onAuthError={handleAuthError}
+          />
+        )}
+        {can.changeStatus && token && (
+          <AdminFollowUp
+            key={`follow-up-${a.id}`}
+            app={a}
+            token={token}
+            onSaved={onFollowUpSaved}
+            onAuthError={handleAuthError}
+          />
+        )}
+        {layout === 'inline' && (
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            {can.editProfile && token && (
+              <button
+                id={`edit-btn-${a.id}`}
+                type="button"
+                onClick={() => enterEdit(a)}
+                className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-6 py-2 text-sm font-semibold transition-opacity hover:opacity-90 ${FOCUS}`}
+                style={{ backgroundColor: BTN_DARK, color: BTN_DARK_TEXT }}
+              >
+                <Pencil size={16} strokeWidth={1.5} aria-hidden="true" />
+                แก้ไขข้อมูล
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => closeApplicantView()}
+              className={`inline-flex min-h-11 items-center justify-center rounded-full border px-6 py-2 text-sm font-semibold transition-colors hover:bg-[var(--color-btn-ghost-hover)] ${FOCUS}`}
+              style={{ borderColor: RULE, color: INK }}
+            >
+              ปิด
+            </button>
+          </div>
+        )}
+        {can.deleteApplication && (
+          <div className="mt-6 border-t pt-4" style={{ borderColor: RULE }}>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm leading-7" style={{ color: INK_2 }}>
+                ลบใบสมัครถาวร คืนที่นั่งและเบอร์/อีเมลให้สมัครใหม่ได้
+              </p>
+              <button
+                id={`delete-btn-${a.id}`}
+                type="button"
+                disabled={deletingId === a.id}
+                aria-busy={deletingId === a.id || undefined}
+                aria-expanded={deleteStep > 0}
+                aria-controls={deleteStep > 0 ? `delete-strip-${a.id}` : undefined}
+                aria-label={
+                  deleteStep === 0 && deletingId !== a.id
+                    ? `ลบใบสมัคร ${a.id} (${a.fullName})`
+                    : undefined
+                }
+                onClick={() => onDeleteButtonClick(a)}
+                className={`max-w-full text-left ${PILL_DANGER}`}
+                style={{
+                  borderColor: DANGER,
+                  color: DANGER,
+                  backgroundColor:
+                    deleteStep > 0
+                      ? 'color-mix(in srgb, var(--color-danger) 10%, transparent)'
+                      : undefined,
+                }}
+              >
+                <Trash2 size={16} strokeWidth={1.5} aria-hidden="true" className="shrink-0" />
+                <span className="min-w-0 break-words">
+                  {deletingId === a.id
+                    ? 'กำลังลบ…'
+                    : deleteStep === 1
+                      ? 'ยืนยันลบ? (1/3)'
+                      : deleteStep === 2
+                        ? 'แน่ใจหรือไม่? (2/3)'
+                        : deleteStep === 3
+                          ? `ลบ ${a.fullName} ถาวร (3/3)`
+                          : 'ลบ'}
+                </span>
+              </button>
+            </div>
+            {deleteStep > 0 && (
+              <div
+                id={`delete-strip-${a.id}`}
+                role="region"
+                aria-label={`ยืนยันการลบ ${a.id}`}
+                className="mt-4 border-t pt-4"
+                style={{ borderColor: DANGER }}
+              >
+                <p aria-live="polite" className="text-sm font-semibold leading-7" style={{ color: DANGER }}>
+                  ขั้นตอน <span className="font-mono tabular-nums">{deleteStep}/3</span> · ลบใบสมัคร{' '}
+                  <span className="font-mono tabular-nums">{a.id}</span> ({a.fullName})
+                </p>
+                <p className="mt-0.5 text-sm leading-7" style={{ color: INK_2 }}>
+                  การลบจะคืนที่นั่งและปล่อยเบอร์โทรและอีเมลให้สมัครใหม่ได้
+                  {(slip || a.status === 'CONFIRMED') &&
+                    ' — หมายเหตุ: ใบสมัครนี้มีข้อมูลสลิป/การยืนยันสิทธิ์ หากจ่ายเงินแล้วให้ใช้สถานะ “รอคืนเงิน” แทนเพื่อไม่ให้หายจากบัญชี'}
+                </p>
+                <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
+                  <label htmlFor={`delete-reason-${a.id}`} className="sr-only">
+                    เหตุผลการลบ (ไม่บังคับ)
+                  </label>
+                  <input
+                    id={`delete-reason-${a.id}`}
+                    type="text"
+                    maxLength={500}
+                    disabled={deletingId === a.id}
+                    value={deleteReason}
+                    onChange={(e) => setDeleteReason(e.target.value)}
+                    placeholder="เหตุผลการลบ (ไม่บังคับ เช่น ข้อมูลซ้ำ/ผู้สมัครขอยกเลิก)"
+                    className={`${inputCls} sm:max-w-sm`}
+                    style={{ borderColor: INPUT_BORDER, color: INK }}
+                  />
+                  <button
+                    type="button"
+                    disabled={deletingId === a.id}
+                    onClick={() => resetDeleteConfirm(true)}
+                    className={`inline-flex min-h-11 items-center justify-center rounded-full px-4 py-2 text-sm underline underline-offset-4 disabled:opacity-50 ${FOCUS}`}
+                    style={{ color: INK_2 }}
+                  >
+                    ยกเลิก
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </>
+    );
+  }
 
   return (
     <MotionConfig reducedMotion="user">
@@ -2453,7 +2790,7 @@ export function AdminSection() {
                     const followUpTitle = followUp?.note.trim() ? followUp.note.trim().split('\n')[0] : undefined;
                     // Any panel open under the row lifts it out of the ledger as a raised card.
                     // On desktop the editor opens in the side sheet, so editing alone doesn't lift the row.
-                    const rowExpanded = Boolean(pendingChange) || detailOpen || (editing && !sheetEdit) || (open && can.viewSlip);
+                    const rowExpanded = Boolean(pendingChange) || (detailOpen && !sheetEdit) || (open && can.viewSlip);
                     const statusColor = statusTone(a.status);
 
                     return (
@@ -2627,21 +2964,6 @@ export function AdminSection() {
                               <Eye size={16} strokeWidth={1.5} aria-hidden="true" />
                               <span className="sr-only">{detailOpen ? 'ซ่อนรายละเอียด' : 'รายละเอียด'}</span>
                             </button>
-                            {can.editProfile && (
-                              <button
-                                id={`edit-btn-${a.id}`}
-                                type="button"
-                                aria-expanded={editing}
-                                aria-label={editing ? 'ซ่อนการแก้ไข' : 'แก้ไข'}
-                                title={editing ? 'ซ่อนการแก้ไข' : 'แก้ไข'}
-                                onClick={() => toggleEdit(a)}
-                                className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-full transition-colors hover:bg-[var(--bg-surface)] focus-visible:bg-[var(--bg-surface)] lg:size-9 lg:min-h-0 lg:min-w-0 ${FOCUS}`}
-                                style={{ color: TECH }}
-                              >
-                                <Pencil size={16} strokeWidth={1.5} aria-hidden="true" />
-                                <span className="sr-only">{editing ? 'ซ่อนการแก้ไข' : 'แก้ไข'}</span>
-                              </button>
-                            )}
                           </div>
                           </div>
                         </div>
@@ -2809,9 +3131,9 @@ export function AdminSection() {
                       )}
                     </AnimatePresence>
 
-                    {/* Applicant details: expands under its own row */}
+                    {/* Applicant details: expands under its own row (mobile; desktop opens the side sheet) */}
                     <AnimatePresence initial={false}>
-                      {detailOpen && (
+                      {detailOpen && !editing && !sheetEdit && (
                         <RevealPanel key="detail">
                           <div
                             className="border-t px-5 py-6"
@@ -2819,209 +3141,7 @@ export function AdminSection() {
                             role="region"
                             aria-label={`รายละเอียดใบสมัคร ${a.id}`}
                           >
-                        <div className="grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
-                          <div>
-                            <p className="text-xs font-semibold" style={{ color: INK_3 }}>การยืนยันสิทธิ์เข้าร่วมค่าย</p>
-                            <p className="mt-1 text-sm" style={{ color: INK }}>
-                              {a.attendanceConfirmed ? 'ยืนยันสิทธิ์แล้ว' : 'ยังไม่ยืนยันสิทธิ์'}
-                            </p>
-                          </div>
-                          <div>
-                            <p className="text-xs font-semibold" style={{ color: INK_3 }}>สถานะหลักฐานการโอนเงิน</p>
-                            <p className="mt-1 text-sm" style={{ color: INK }}>
-                              {slipLabel(a)}
-                            </p>
-                            {(a.slipStatus === 'APPROVED' || a.slipStatus === 'REJECTED') && (savedNote || savedVerifiedAt) && (
-                              <p className="mt-1 break-words text-xs leading-5" style={{ color: INK_3 }}>
-                                {savedNote ? `หมายเหตุ: ${savedNote}` : ''}
-                                {savedNote && savedVerifiedAt ? ' · ' : ''}
-                                {savedVerifiedAt ? `ตรวจเมื่อ ${formatBangkokDateTime(savedVerifiedAt)}` : ''}
-                              </p>
-                            )}
-                          </div>
-                          <div>
-                            <p className="text-xs font-semibold" style={{ color: INK_3 }}>อีเมล</p>
-                            <p className="mt-1 break-all text-sm" style={{ color: INK }}>
-                              {a.email || '—'}
-                            </p>
-                          </div>
-                          <div>
-                            <p className="text-xs font-semibold" style={{ color: INK_3 }}>Facebook</p>
-                            <p className="mt-1 text-sm leading-7" style={{ color: INK }}>
-                              {a.facebookUrl || a.facebookName ? (
-                                <FacebookProfileLink url={a.facebookUrl} name={a.facebookName} />
-                              ) : (
-                                '—'
-                              )}
-                            </p>
-                          </div>
-                          <div>
-                            <p className="text-xs font-semibold" style={{ color: INK_3 }}>ผู้ปกครอง / เบอร์ติดต่อ</p>
-                            <p className="mt-1 break-words text-sm" style={{ color: INK }}>
-                              {a.parentName || '—'}
-                              {a.parentRelation ? ` (${a.parentRelation})` : ''}
-                            </p>
-                            <p className="mt-0.5 font-mono text-sm tabular-nums" style={{ color: INK_2 }}>
-                              {a.parentPhone || '—'}
-                            </p>
-                          </div>
-                          <div>
-                            <p className="text-xs font-semibold" style={{ color: INK_3 }}>วันที่สมัคร</p>
-                            <p className="mt-1 text-sm" style={{ color: INK }}>
-                              {formatBangkokDateTime(a.createdAt)}
-                            </p>
-                          </div>
-                          {a.updatedAt && (
-                            <div>
-                              <p className="text-xs font-semibold" style={{ color: INK_3 }}>อัปเดตล่าสุด</p>
-                              <p className="mt-1 text-sm" style={{ color: INK }}>
-                                {formatBangkokDateTime(a.updatedAt)}
-                              </p>
-                            </div>
-                          )}
-                          <div>
-                            <p className="text-xs font-semibold" style={{ color: INK_3 }}>การแพ้อาหาร</p>
-                            <p className="mt-1 whitespace-pre-wrap text-sm leading-7" style={{ color: INK }}>
-                              {a.allergies?.trim() ? a.allergies : '— ไม่มี / ไม่ได้ระบุ —'}
-                            </p>
-                          </div>
-                          <div>
-                            <p className="text-xs font-semibold" style={{ color: INK_3 }}>โรคประจำตัว</p>
-                            <p className="mt-1 whitespace-pre-wrap text-sm leading-7" style={{ color: INK }}>
-                              {a.medicalConditions?.trim() ? a.medicalConditions : '— ไม่มี / ไม่ได้ระบุ —'}
-                            </p>
-                          </div>
-                          <div className="sm:col-span-2 lg:col-span-3">
-                            <p className="text-xs font-semibold" style={{ color: INK_3 }}>รู้จักค่ายจาก</p>
-                            <p className="mt-1 break-words text-sm leading-7" style={{ color: INK }}>
-                              {formatReferralLabels(a.referralSources, a.referralOther)}
-                            </p>
-                          </div>
-                          <div className="sm:col-span-2 lg:col-span-3">
-                            <p className="text-xs font-semibold" style={{ color: INK_3 }}>เหตุผลการสมัคร / แรงบันดาลใจ</p>
-                            <p className="mt-1 whitespace-pre-wrap text-sm leading-7" style={{ color: INK_2 }}>
-                              {a.motivation?.trim() ? a.motivation : '— ไม่ได้ระบุ —'}
-                            </p>
-                          </div>
-                        </div>
-                        {can.changeStatus && token && canExtendPaymentDeadline(a) && (
-                          <AdminPaymentDeadline
-                            key={a.id}
-                            app={a}
-                            token={token}
-                            nowMs={nowMs}
-                            onSaved={onPaymentDeadlineSaved}
-                            onAuthError={handleAuthError}
-                          />
-                        )}
-                        {can.changeStatus && token && (
-                          <AdminFollowUp
-                            key={`follow-up-${a.id}`}
-                            app={a}
-                            token={token}
-                            onSaved={onFollowUpSaved}
-                            onAuthError={handleAuthError}
-                          />
-                        )}
-                        <div className="mt-6 flex flex-wrap items-center gap-3">
-                          <button
-                            type="button"
-                            onClick={() => setDetailId(null)}
-                            className={`inline-flex min-h-11 items-center justify-center rounded-full border px-6 py-2 text-sm font-semibold transition-colors hover:bg-[var(--color-btn-ghost-hover)] ${FOCUS}`}
-                            style={{ borderColor: RULE, color: INK }}
-                          >
-                            ปิด
-                          </button>
-                        </div>
-                        {can.deleteApplication && (
-                          <div className="mt-6 border-t pt-4" style={{ borderColor: RULE }}>
-                            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                              <p className="text-sm leading-7" style={{ color: INK_2 }}>
-                                ลบใบสมัครถาวร คืนที่นั่งและเบอร์/อีเมลให้สมัครใหม่ได้
-                              </p>
-                              <button
-                                id={`delete-btn-${a.id}`}
-                                type="button"
-                                disabled={deletingId === a.id}
-                                aria-busy={deletingId === a.id || undefined}
-                                aria-expanded={deleteStep > 0}
-                                aria-controls={deleteStep > 0 ? `delete-strip-${a.id}` : undefined}
-                                aria-label={
-                                  deleteStep === 0 && deletingId !== a.id
-                                    ? `ลบใบสมัคร ${a.id} (${a.fullName})`
-                                    : undefined
-                                }
-                                onClick={() => onDeleteButtonClick(a)}
-                                className={`max-w-full text-left ${PILL_DANGER}`}
-                                style={{
-                                  borderColor: DANGER,
-                                  color: DANGER,
-                                  backgroundColor:
-                                    deleteStep > 0
-                                      ? 'color-mix(in srgb, var(--color-danger) 10%, transparent)'
-                                      : undefined,
-                                }}
-                              >
-                                <Trash2 size={16} strokeWidth={1.5} aria-hidden="true" className="shrink-0" />
-                                <span className="min-w-0 break-words">
-                                  {deletingId === a.id
-                                    ? 'กำลังลบ…'
-                                    : deleteStep === 1
-                                      ? 'ยืนยันลบ? (1/3)'
-                                      : deleteStep === 2
-                                        ? 'แน่ใจหรือไม่? (2/3)'
-                                        : deleteStep === 3
-                                          ? `ลบ ${a.fullName} ถาวร (3/3)`
-                                          : 'ลบ'}
-                                </span>
-                              </button>
-                            </div>
-                            {deleteStep > 0 && (
-                              <div
-                                id={`delete-strip-${a.id}`}
-                                role="region"
-                                aria-label={`ยืนยันการลบ ${a.id}`}
-                                className="mt-4 border-t pt-4"
-                                style={{ borderColor: DANGER }}
-                              >
-                                <p aria-live="polite" className="text-sm font-semibold leading-7" style={{ color: DANGER }}>
-                                  ขั้นตอน <span className="font-mono tabular-nums">{deleteStep}/3</span> · ลบใบสมัคร{' '}
-                                  <span className="font-mono tabular-nums">{a.id}</span> ({a.fullName})
-                                </p>
-                                <p className="mt-0.5 text-sm leading-7" style={{ color: INK_2 }}>
-                                  การลบจะคืนที่นั่งและปล่อยเบอร์โทรและอีเมลให้สมัครใหม่ได้
-                                  {(slip || a.status === 'CONFIRMED') &&
-                                    ' — หมายเหตุ: ใบสมัครนี้มีข้อมูลสลิป/การยืนยันสิทธิ์ หากจ่ายเงินแล้วให้ใช้สถานะ “รอคืนเงิน” แทนเพื่อไม่ให้หายจากบัญชี'}
-                                </p>
-                                <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
-                                  <label htmlFor={`delete-reason-${a.id}`} className="sr-only">
-                                    เหตุผลการลบ (ไม่บังคับ)
-                                  </label>
-                                  <input
-                                    id={`delete-reason-${a.id}`}
-                                    type="text"
-                                    maxLength={500}
-                                    disabled={deletingId === a.id}
-                                    value={deleteReason}
-                                    onChange={(e) => setDeleteReason(e.target.value)}
-                                    placeholder="เหตุผลการลบ (ไม่บังคับ เช่น ข้อมูลซ้ำ/ผู้สมัครขอยกเลิก)"
-                                    className={`${inputCls} sm:max-w-sm`}
-                                    style={{ borderColor: INPUT_BORDER, color: INK }}
-                                  />
-                                  <button
-                                    type="button"
-                                    disabled={deletingId === a.id}
-                                    onClick={() => resetDeleteConfirm(true)}
-                                    className={`inline-flex min-h-11 items-center justify-center rounded-full px-4 py-2 text-sm underline underline-offset-4 disabled:opacity-50 ${FOCUS}`}
-                                    style={{ color: INK_2 }}
-                                  >
-                                    ยกเลิก
-                                  </button>
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        )}
+                            {renderDetailBody(a, 'inline')}
                           </div>
                         </RevealPanel>
                       )}
@@ -3036,11 +3156,9 @@ export function AdminSection() {
                               key={a.id}
                               app={a}
                               token={token}
+                              requestCloseRef={editCloseRef}
                               onSaved={onProfileSaved}
-                              onClose={() => {
-                                setEditingDirty(false);
-                                setEditingId(null);
-                              }}
+                              onClose={exitEdit}
                               onAuthError={handleAuthError}
                               onDirtyChange={setEditingDirty}
                             />
@@ -3813,29 +3931,52 @@ export function AdminSection() {
             </div>
           </div>
 
+          {/* Desktop: one sheet per applicant; it opens on the details and switches to edit mode in place. */}
           <AnimatePresence>
-            {sheetEdit && editingApp && token && can.editProfile && (
+            {sheetEdit && detailApp && (
               <ProfileEditSheet
-                key={editingApp.id}
-                labelledBy={`sheet-title-${editingApp.id}`}
-                returnFocusId={`edit-btn-${editingApp.id}`}
-                onRequestClose={() => editCloseRef.current?.()}
-                header={<EditSheetHeader app={editingApp} />}
+                key={detailApp.id}
+                labelledBy={`sheet-title-${detailApp.id}`}
+                returnFocusId={`detail-btn-${detailApp.id}`}
+                bodyKey={sheetEditing ? 'edit' : 'view'}
+                onRequestClose={() => {
+                  if (sheetEditing) editCloseRef.current?.(closeApplicantView);
+                  else closeApplicantView();
+                }}
+                header={<EditSheetHeader app={detailApp} editing={sheetEditing} />}
+                actions={
+                  !sheetEditing && can.editProfile && token ? (
+                    <button
+                      id={`edit-btn-${detailApp.id}`}
+                      type="button"
+                      onClick={() => enterEdit(detailApp)}
+                      aria-label="แก้ไขข้อมูล"
+                      title="แก้ไขข้อมูล"
+                      className={`flex size-11 items-center justify-center rounded-full transition-colors hover:bg-[var(--bg-surface)] ${FOCUS}`}
+                      style={{ color: TECH }}
+                    >
+                      <Pencil aria-hidden="true" size={18} strokeWidth={1.5} />
+                    </button>
+                  ) : null
+                }
               >
-                <AdminProfileEditor
-                  key={editingApp.id}
-                  layout="sheet"
-                  requestCloseRef={editCloseRef}
-                  app={editingApp}
-                  token={token}
-                  onSaved={onProfileSaved}
-                  onClose={() => {
-                    setEditingDirty(false);
-                    setEditingId(null);
-                  }}
-                  onAuthError={handleAuthError}
-                  onDirtyChange={setEditingDirty}
-                />
+                {sheetEditing && token ? (
+                  <AdminProfileEditor
+                    key={detailApp.id}
+                    layout="sheet"
+                    requestCloseRef={editCloseRef}
+                    app={detailApp}
+                    token={token}
+                    onSaved={onProfileSaved}
+                    onClose={exitEdit}
+                    onAuthError={handleAuthError}
+                    onDirtyChange={setEditingDirty}
+                  />
+                ) : (
+                  <div className="px-6 pb-8 pt-5" role="region" aria-label={`รายละเอียดใบสมัคร ${detailApp.id}`}>
+                    {renderDetailBody(detailApp, 'sheet')}
+                  </div>
+                )}
               </ProfileEditSheet>
             )}
           </AnimatePresence>
