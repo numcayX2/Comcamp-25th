@@ -528,14 +528,18 @@ function EditSheetHeader({ app, editing }: { app: Application; editing: boolean 
 }
 
 /** The details button's eye: grows a little and blinks once on hover or keyboard focus. */
+/** ~200ms spring with a little overshoot: quick, but not a straight-line tween. */
+const EYE_SPRING = { type: 'spring' as const, duration: 0.2, bounce: 0.35 };
+
 const EYE_VARIANTS = {
-  rest: { scale: 1, scaleY: 1 },
+  rest: { scale: 1, scaleY: 1, transition: EYE_SPRING },
   hover: {
     scale: 1.15,
     scaleY: [1, 0.1, 1],
     transition: {
-      scale: PILL_SPRING,
-      scaleY: { duration: 0.32, times: [0, 0.45, 1], ease: 'easeInOut' as const, delay: 0.06 },
+      scale: EYE_SPRING,
+      // Springs take two keyframes only, so the blink uses a curved ease-in-out (snap shut, ease open).
+      scaleY: { duration: 0.2, times: [0, 0.4, 1], ease: [0.65, 0, 0.35, 1] as const },
     },
   },
 };
@@ -2977,7 +2981,7 @@ export function AdminSection() {
                               whileHover="hover"
                               whileFocus="hover"
                               whileTap={{ scale: 0.9 }}
-                              transition={PILL_SPRING}
+                              transition={EYE_SPRING}
                               className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-full transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--color-tech)]! focus-visible:bg-[var(--bg-surface)] focus-visible:text-[var(--color-tech)]! lg:size-9 lg:min-h-0 lg:min-w-0 ${FOCUS}`}
                               style={{ color: detailOpen ? INK : INK_2 }}
                             >
