@@ -78,6 +78,7 @@ import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { StatefulButton } from './admin/ui/StatefulButton';
 import { VanishSearchInput } from './admin/ui/VanishSearchInput';
 import { RevealPanel } from './admin/ui/RevealPanel';
+import { usePickerMotion } from './admin/ui/usePickerMotion';
 import { EASE_OUT, EXPAND, FADE_EXIT, PILL_SPRING, SIZE_SPRING, useDoneSignal } from './admin/ui/motion';
 import { SlipLightbox } from './slip/SlipLightbox';
 import {
@@ -488,6 +489,9 @@ function StatusSelect({
   onChange: (status: ApplicationStatus) => void;
 }) {
   const tone = statusTone(value);
+  const selectRef = useRef<HTMLSelectElement>(null);
+  const chevronRef = useRef<SVGSVGElement>(null);
+  usePickerMotion(selectRef, chevronRef);
   return (
     <label
       className={`relative inline-flex min-h-11 max-w-full min-w-0 cursor-pointer items-center rounded-full py-1.5 pl-6 pr-7 text-sm leading-6 transition-colors hover:bg-[var(--bg-surface)] focus-within:bg-[var(--bg-surface)] lg:min-h-9 ${disabled ? 'opacity-50' : ''}`}
@@ -510,6 +514,7 @@ function StatusSelect({
         }}
       />
       <select
+        ref={selectRef}
         id={`status-select-${app.id}`}
         value={value}
         disabled={disabled}
@@ -532,6 +537,7 @@ function StatusSelect({
         ))}
       </select>
       <ChevronDown
+        ref={chevronRef}
         aria-hidden="true"
         strokeWidth={1.5}
         size={14}
