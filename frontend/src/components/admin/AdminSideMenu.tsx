@@ -192,7 +192,7 @@ function AdminSidebar<K extends string>({ items, active, onSelect, onRefresh, on
         onBlurCapture={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setKbPeek(false);
         }}
-        className="fixed left-0 flex flex-col overflow-hidden rounded-none border-r bg-[var(--bg-card)] p-3"
+        className="fixed left-0 flex flex-col overflow-hidden rounded-none border-r bg-[var(--bg-canvas)] p-3"
         style={{
           top: 'var(--admin-nav-h, 0px)',
           height: 'calc(100dvh - var(--admin-nav-h, 0px))',
@@ -246,7 +246,7 @@ function AdminSidebar<K extends string>({ items, active, onSelect, onRefresh, on
                       {count && !expanded && (
                         <span
                           aria-hidden="true"
-                          className="absolute right-3 top-0 size-2 rounded-full ring-2 ring-[var(--bg-card)]"
+                          className="absolute right-3 top-0 size-2 rounded-full ring-2 ring-[var(--bg-canvas)]"
                           style={{ backgroundColor: alert ? WARNING : INK_3 }}
                         />
                       )}

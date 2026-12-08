@@ -306,12 +306,12 @@ const drawerBaseIdx = sectionLinks.length + pageLinks.length;
       width: min(1240px, calc(100% - 48px));
     }
   }
-  /* /admin: the bar shares the sidebar's surface so the two read as one frame. */
+  /* /admin: the bar and the sidebar sit on the page canvas, like the public pages, split by hairlines. */
   :global(html) .site-nav.is-admin,
   :global(html) .site-nav.is-admin.is-scrolled,
   :global(html.dark) .site-nav.is-admin.is-scrolled,
   :global(html[data-theme="dark"]) .site-nav.is-admin.is-scrolled {
-    background: var(--bg-card);
+    background: var(--bg-canvas);
     border-bottom-color: var(--color-border);
   }
   /* /admin content is a 96rem container with px-4 / sm:px-8 gutters; the bar follows it so logo and page share one left edge. */
