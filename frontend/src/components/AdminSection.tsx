@@ -105,6 +105,11 @@ import {
 } from './admin-ui';
 
 const STATUSES: ApplicationStatus[] = ['PASSED', 'CONFIRMED', 'REJECTED', 'FORFEITED', 'REFUND_PENDING', 'REFUNDED'];
+/** The status picker groups its options by whether the status keeps a seat. */
+const STATUS_GROUPS: { label: string; statuses: ApplicationStatus[] }[] = [
+  { label: 'ถือที่นั่ง', statuses: ['PASSED', 'CONFIRMED'] },
+  { label: 'ไม่ถือที่นั่ง', statuses: ['REJECTED', 'FORFEITED', 'REFUND_PENDING', 'REFUNDED'] },
+];
 const LEGACY_STATUSES: ApplicationStatus[] = ['PENDING', 'RESERVE'];
 
 type FilterKey = 'ALL' | 'SLIP_PENDING' | 'AWAITING_PAY' | ApplicationStatus | 'WITHDRAWN';
@@ -417,8 +422,13 @@ function statusTone(status: ApplicationStatus): StatusTone {
   if (status === 'PASSED' || status === 'PENDING') {
     return { color: AMBER_TEXT, dot: WARNING };
   }
-  if (status === 'FORFEITED' || status === 'REJECTED' || status === 'REFUND_PENDING' || status === 'REFUNDED') {
+  if (status === 'FORFEITED' || status === 'REJECTED') {
     return { color: DANGER, dot: DANGER };
+  }
+  // Refunds are bookkeeping, not a verdict: amber while money is owed back, grey once it is done
+  // (same dots as STATUS_DOT).
+  if (status === 'REFUND_PENDING') {
+    return { color: AMBER_TEXT, dot: WARNING };
   }
   return { color: INK_2, dot: INK_3 };
 }
@@ -530,10 +540,14 @@ function StatusSelect({
             {STATUS_LABELS[app.status]} (สถานะเดิม)
           </option>
         )}
-        {STATUSES.map((s) => (
-          <option key={s} value={s} style={{ '--dot': statusTone(s).dot } as CSSProperties}>
-            {STATUS_LABELS[s]}
-          </option>
+        {STATUS_GROUPS.map((group) => (
+          <optgroup key={group.label} label={group.label}>
+            {group.statuses.map((s) => (
+              <option key={s} value={s} style={{ '--dot': statusTone(s).dot } as CSSProperties}>
+                {STATUS_LABELS[s]}
+              </option>
+            ))}
+          </optgroup>
         ))}
       </select>
       <ChevronDown
