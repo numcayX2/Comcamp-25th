@@ -150,60 +150,69 @@ const {
     section.dataset.heroMounted = '1';
     let cancelled = false;
     const cleanups: CleanupFn[] = [];
+    const { dataset } = document.documentElement;
+    const stageId = () => dataset.homeMode === 'countdown' ? 'countdownStage' : 'heroStage';
 
-    // 1) Deferred 3D stage loader — never competes with headline/CTA LCP bandwidth.
-    // Always defers until window.load + requestIdleCallback; cancels cleanly on swap.
-    const stage = document.getElementById('heroStage');
-    const canvas = document.getElementById('heroStageCanvas') as HTMLCanvasElement | null;
-    if (stage && canvas) {
-      let destroy3D: ((forceLoss?: boolean) => void) | null = null;
-      let idleId = 0;
-      let timerId = 0;
-      const loadAc = new AbortController();
+    // 1) Defer Three.js until load + idle. Select the visible stage after the import,
+    // then let mountHero3D dispose the old renderer if the API corrects the mode.
+    let mount3D: typeof import('../scripts/hero-3d.js').mountHero3D | undefined;
+    let destroy3D: ((forceLoss?: boolean) => void) | undefined;
+    let mountedStage: HTMLElement | null = null;
+    let idleId = 0;
+    let timerId = 0;
+    const loadAc = new AbortController();
 
-      const start3D = () => {
-        if (cancelled || !stage.isConnected) return;
-        import('../scripts/hero-3d.js')
-          .then((mod) => {
-            if (cancelled || !stage.isConnected) return;
-            destroy3D = mod.mountHero3D(stage, canvas);
-          })
-          .catch((err) => {
-            if (cancelled || !stage.isConnected) return;
-            console.warn('[hero] 3D stage failed to load:', err);
-            stage.dataset.state = 'fallback';
-          });
-      };
+    const mountActiveStage = () => {
+      if (!mount3D) return;
+      const id = stageId();
+      const stage = document.getElementById(id);
+      const canvas = document.getElementById(`${id}Canvas`) as HTMLCanvasElement | null;
+      if (!stage || !canvas || stage === mountedStage) return;
+      stage.dataset.state = 'loading';
+      destroy3D = mount3D(stage, canvas);
+      mountedStage = stage;
+    };
 
-      const schedule3D = () => {
-        if (cancelled) return;
-        if ('requestIdleCallback' in window) {
-          idleId = window.requestIdleCallback(start3D, { timeout: 1200 });
-        } else {
-          timerId = window.setTimeout(start3D, 200);
-        }
-      };
+    const start3D = () => {
+      if (cancelled) return;
+      import('../scripts/hero-3d.js')
+        .then((mod) => {
+          if (cancelled) return;
+          mount3D = mod.mountHero3D;
+          mountActiveStage();
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          console.warn('[hero] 3D stage failed to load:', err);
+          for (const id of ['heroStage', 'countdownStage']) {
+            const stage = document.getElementById(id);
+            if (stage) stage.dataset.state = 'fallback';
+          }
+        });
+    };
 
-      if (document.readyState === 'complete') {
-        schedule3D();
+    const schedule3D = () => {
+      if ('requestIdleCallback' in window) {
+        idleId = window.requestIdleCallback(start3D, { timeout: 1200 });
       } else {
-        window.addEventListener('load', schedule3D, { once: true, signal: loadAc.signal });
+        timerId = window.setTimeout(start3D, 200);
       }
+    };
 
-      cleanups.push((isSwap?: boolean) => {
-        loadAc.abort();
-        if (idleId && 'cancelIdleCallback' in window) window.cancelIdleCallback(idleId);
-        if (timerId) window.clearTimeout(timerId);
-        if (destroy3D) {
-          destroy3D(Boolean(isSwap));
-          destroy3D = null;
-        }
-      });
-    }
+    document.addEventListener('cc25:home-mode', mountActiveStage, { signal: loadAc.signal });
+    if (document.readyState === 'complete') schedule3D();
+    else window.addEventListener('load', schedule3D, { once: true, signal: loadAc.signal });
 
-    // 2) Hero title scramble + SplitText subtitle reveal (zero CLS, instant static under reduced motion)
+    cleanups.push((isSwap?: boolean) => {
+      loadAc.abort();
+      if (idleId && 'cancelIdleCallback' in window) window.cancelIdleCallback(idleId);
+      if (timerId) window.clearTimeout(timerId);
+      destroy3D?.(Boolean(isSwap));
+    });
+
+    // 2) Play the Hero intro only if that mode was already visible at first paint.
     const reduceMQ = window.matchMedia?.('(prefers-reduced-motion: reduce)') ?? null;
-    if (!reduceMQ?.matches) {
+    if (dataset.homeMode !== 'countdown' && !dataset.homeModeChanged && !reduceMQ?.matches) {
       const title = document.getElementById('hero-title');
       const sub = section.querySelector<HTMLElement>('.hero__sub');
       const spans = title ? Array.from(title.querySelectorAll('span')) : [];
@@ -247,7 +256,7 @@ const {
       };
 
       const startScramble = () => {
-        if (cancelled || reduceMQ?.matches || !title || title.dataset.scrambled === '1' || spans.length === 0) return;
+        if (introAc.signal.aborted || reduceMQ?.matches || !title || title.dataset.scrambled === '1' || spans.length === 0) return;
         title.dataset.scrambled = '1';
 
         const totalChars = targets.reduce((acc, s) => acc + s.length, 0);
@@ -319,7 +328,7 @@ const {
         // would be computed against the fallback font and re-wrap once it loads.
         const ready = document.fonts?.ready ?? Promise.resolve();
         ready.then(() => {
-          if (cancelled || reduceMQ?.matches || !sub.isConnected) return;
+          if (introAc.signal.aborted || reduceMQ?.matches || !sub.isConnected) return;
           // If fonts took too long after the veil already lifted, keep the visible text static
           // instead of flashing it hidden → visible.
           if (performance.now() - triggeredAt > 700) return;
@@ -352,7 +361,7 @@ const {
       };
 
       const startAll = (animateSub: boolean) => {
-        if (cancelled || reduceMQ?.matches) return;
+        if (introAc.signal.aborted || reduceMQ?.matches) return;
         startScramble();
         if (animateSub) startSubtitleReveal();
       };
@@ -405,7 +414,8 @@ const {
         veilFallbackTimer = window.setTimeout(trigger, 1000);
       }
 
-      cleanups.push(() => {
+      const stopIntro = () => {
+        if (introAc.signal.aborted) return;
         introAc.abort();
         if (veilMo) {
           veilMo.disconnect();
@@ -414,7 +424,11 @@ const {
         if (veilFallbackTimer) window.clearTimeout(veilFallbackTimer);
         if (startDelayTimer) window.clearTimeout(startDelayTimer);
         settleImmediately();
-      });
+      };
+      document.addEventListener('cc25:home-mode', () => {
+        if (dataset.homeMode === 'countdown') stopIntro();
+      }, { signal: introAc.signal });
+      cleanups.push(stopIntro);
     }
 
     activeHeroCleanup = (isSwap?: boolean) => {

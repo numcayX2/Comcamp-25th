@@ -12,6 +12,10 @@ export interface PublicSettingsPayload {
   maxCapacity?: number;
   campFee?: number | string | null;
   isCertificateReleased?: boolean;
+  /** Top-of-homepage section chosen in /admin (migration 000024). */
+  homeHeroMode?: 'hero' | 'countdown';
+  /** Homepage countdown target, RFC3339 (migration 000024). */
+  campStartAt?: string;
 }
 
 interface SharedSettingsSlot {

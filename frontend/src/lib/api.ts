@@ -3,7 +3,15 @@
  * Aligns client countdown with authentic server time to prevent clock tampering.
  */
 import { fetchSharedPublicSettings } from './public-settings-cache.ts';
-import { CAMP_FEE, MAX_CAPACITY, REGISTRATION_CLOSE_AT, REGISTRATION_OPEN_AT } from './camp-facts.ts';
+import {
+  CAMP_FEE,
+  CAMP_START_AT,
+  HOME_MODE_DEFAULT,
+  MAX_CAPACITY,
+  REGISTRATION_CLOSE_AT,
+  REGISTRATION_OPEN_AT,
+  type HomeMode,
+} from './camp-facts.ts';
 import { SHIRT_CHART } from './shirt-size.ts';
 
 export interface PublicSettings {
@@ -15,6 +23,8 @@ export interface PublicSettings {
   maxCapacity?: number;
   campFee?: number | string | null;
   isCertificateReleased?: boolean;
+  homeHeroMode: HomeMode;
+  campStartAt: string;
 }
 
 export const DEFAULT_PUBLIC_SETTINGS: PublicSettings = {
@@ -26,6 +36,8 @@ export const DEFAULT_PUBLIC_SETTINGS: PublicSettings = {
   maxCapacity: MAX_CAPACITY,
   campFee: CAMP_FEE,
   isCertificateReleased: false,
+  homeHeroMode: HOME_MODE_DEFAULT,
+  campStartAt: CAMP_START_AT,
 };
 
 let cachedOffsetMs: number = 0;
@@ -39,10 +51,15 @@ export async function fetchPublicSettings(
   options: { fresh?: boolean } = {},
 ): Promise<{ settings: PublicSettings; offsetMs: number; live: boolean }> {
   try {
-    const data: PublicSettings = await fetchSharedPublicSettings(API_BASE, {
+    const raw = await fetchSharedPublicSettings(API_BASE, {
       forceFresh: Boolean(options.fresh),
       timeoutMs: 3500,
     });
+    const data: PublicSettings = {
+      ...raw,
+      homeHeroMode: raw.homeHeroMode ?? HOME_MODE_DEFAULT,
+      campStartAt: raw.campStartAt ?? CAMP_START_AT,
+    };
     const serverEpoch = new Date(data.serverTime).getTime();
     const clientEpoch = Date.now();
     const offsetMs = serverEpoch - clientEpoch;
@@ -908,6 +925,8 @@ export interface AdminSettings {
   maxCapacity: number;
   campFee: string | number;
   isManualClosed: boolean;
+  homeHeroMode: HomeMode;
+  campStartAt: string;
   updatedByAdminId?: number;
   updatedAt?: string;
   isCertificateReleased?: boolean;
@@ -920,6 +939,8 @@ export interface UpdateAdminSettingsPayload {
   maxCapacity?: number;
   campFee?: number;
   isManualClosed?: boolean;
+  homeHeroMode?: HomeMode;
+  campStartAt?: string;
   registrationOpenAt?: string;
   registrationCloseAt?: string;
   announcementAt?: string;
@@ -937,6 +958,8 @@ const MOCK_ADMIN_SETTINGS: AdminSettings = {
   maxCapacity: MAX_CAPACITY,
   campFee: CAMP_FEE,
   isManualClosed: false,
+  homeHeroMode: HOME_MODE_DEFAULT,
+  campStartAt: CAMP_START_AT,
   updatedAt: new Date().toISOString(),
 };
 

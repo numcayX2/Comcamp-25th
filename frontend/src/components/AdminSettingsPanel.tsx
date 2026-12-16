@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
 import { CircleCheck, RotateCcw, TriangleAlert } from 'lucide-react';
 import { StatefulButton } from './admin/ui/StatefulButton';
 import { useDoneSignal } from './admin/ui/motion';
@@ -10,6 +16,7 @@ import {
   type AdminSettings,
   type UpdateAdminSettingsPayload,
 } from '../lib/api';
+import type { HomeMode } from '../lib/camp-facts';
 import {
   BTN_DARK,
   BTN_DARK_TEXT,
@@ -51,8 +58,14 @@ type FieldErrors = {
   fee?: string;
   openAt?: string;
   closeAt?: string;
+  campStartAt?: string;
   certReleaseAt?: string;
 };
+
+const HOME_MODE_OPTIONS: ReadonlyArray<{ value: HomeMode; label: string }> = [
+  { value: 'hero', label: 'Hero เดิม' },
+  { value: 'countdown', label: 'นับถอยหลังวันเปิดค่าย' },
+];
 
 interface Props {
   token: string;
@@ -106,6 +119,15 @@ function errorText(err: unknown, fallback: string): string {
     }
     if (err.code === 'VALIDATION_ERROR') {
       const msg = err.message.toLowerCase();
+      if (msg.includes('campstartat')) {
+        if (msg.includes('after registrationopenat')) {
+          return 'วัน-เวลาเปิดค่ายต้องอยู่หลังวัน-เวลาเปิดรับสมัคร';
+        }
+        return 'รูปแบบวันและเวลาของวันเปิดค่ายไม่ถูกต้อง กรุณาเลือกวัน-เวลาใหม่อีกครั้ง';
+      }
+      if (msg.includes('homeheromode')) {
+        return 'ค่าโหมดหน้าแรกไม่ถูกต้อง กรุณาเลือก Hero เดิม หรือนับถอยหลังวันเปิดค่าย';
+      }
       if (msg.includes('registrationcloseat') || msg.includes('after registrationopenat')) {
         return 'วัน-เวลาปิดรับสมัครต้องอยู่หลังวัน-เวลาเปิดรับสมัคร';
       }
@@ -174,18 +196,29 @@ export function AdminSettingsPanel({
   const [openAtInput, setOpenAtInput] = useState('');
   const [closeAtInput, setCloseAtInput] = useState('');
   const [certReleaseInput, setCertReleaseInput] = useState('');
+  const [campStartInput, setCampStartInput] = useState('');
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [saving, setSaving] = useState(false);
   const [toggling, setToggling] = useState(false);
+  const [savingMode, setSavingMode] = useState(false);
   const [confirmToggleClosed, setConfirmToggleClosed] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
 
   const settingsRef = useRef<AdminSettings | null>(null);
   const savingRef = useRef(false);
   const togglingRef = useRef(false);
+  const modeSavingRef = useRef(false);
+  const modeElsRef = useRef<Map<HomeMode, HTMLButtonElement>>(new Map());
   const [saveDone, bumpSaveDone] = useDoneSignal();
-  const inputsRef = useRef({ quotaInput, feeInput, openAtInput, closeAtInput, certReleaseInput });
-  inputsRef.current = { quotaInput, feeInput, openAtInput, closeAtInput, certReleaseInput };
+  const inputsRef = useRef({ quotaInput, feeInput, openAtInput, closeAtInput, certReleaseInput, campStartInput });
+  inputsRef.current = {
+    quotaInput,
+    feeInput,
+    openAtInput,
+    closeAtInput,
+    certReleaseInput,
+    campStartInput,
+  };
 
   const quotaFloor = Math.max(1, currentCount);
   const closed = settings?.isManualClosed ?? false;
@@ -195,6 +228,7 @@ export function AdminSettingsPanel({
 
   const openPreview = formatBangkokPreview(openAtInput);
   const closePreview = formatBangkokPreview(closeAtInput);
+  const campStartPreview = formatBangkokPreview(campStartInput);
   const certPreview = formatBangkokPreview(certReleaseInput);
 
   function isFormDirty(s: AdminSettings | null): boolean {
@@ -207,6 +241,7 @@ export function AdminSettingsPanel({
       cur.feeInput !== savedFee ||
       cur.openAtInput !== toBangkokDatetimeInput(s.registrationOpenAt) ||
       cur.closeAtInput !== toBangkokDatetimeInput(s.registrationCloseAt) ||
+      cur.campStartInput !== toBangkokDatetimeInput(s.campStartAt) ||
       cur.certReleaseInput !== toBangkokDatetimeInput(s.certificateReleaseAt)
     );
   }
@@ -224,6 +259,7 @@ export function AdminSettingsPanel({
     setOpenAtInput(toBangkokDatetimeInput(s.registrationOpenAt));
     setCloseAtInput(toBangkokDatetimeInput(s.registrationCloseAt));
     setCertReleaseInput(toBangkokDatetimeInput(s.certificateReleaseAt));
+    setCampStartInput(toBangkokDatetimeInput(s.campStartAt));
     setFieldErrors({});
   }
 
@@ -309,6 +345,15 @@ export function AdminSettingsPanel({
       next.closeAt = 'วัน-เวลาปิดรับสมัครต้องอยู่หลังวัน-เวลาเปิดรับสมัคร';
     }
 
+    const campStartRfc = campStartInput.trim() ? fromBangkokDatetimeInput(campStartInput) : null;
+    if (!campStartInput.trim()) {
+      next.campStartAt = 'กรุณาระบุวัน-เวลาเปิดค่าย';
+    } else if (!campStartRfc) {
+      next.campStartAt = 'รูปแบบวัน-เวลาเปิดค่ายไม่ถูกต้อง';
+    } else if (openRfc && Date.parse(campStartRfc) <= Date.parse(openRfc)) {
+      next.campStartAt = 'วัน-เวลาเปิดค่ายต้องอยู่หลังวัน-เวลาเปิดรับสมัคร';
+    }
+
     let certRfc: string | undefined;
     const certTrim = certReleaseInput.trim();
     if (certTrim) {
@@ -326,6 +371,7 @@ export function AdminSettingsPanel({
     const orderedFields: Array<[keyof FieldErrors, string]> = [
       ['openAt', 'open-at-input'],
       ['closeAt', 'close-at-input'],
+      ['campStartAt', 'camp-start-input'],
       ['certReleaseAt', 'cert-release-input'],
       ['quota', 'quota-input'],
       ['fee', 'fee-input'],
@@ -344,6 +390,7 @@ export function AdminSettingsPanel({
     };
     if (openRfc) payload.registrationOpenAt = openRfc;
     if (closeRfc) payload.registrationCloseAt = closeRfc;
+    if (campStartRfc) payload.campStartAt = campStartRfc;
     if (certRfc) payload.certificateReleaseAt = certRfc;
     return payload;
   }
@@ -374,6 +421,59 @@ export function AdminSettingsPanel({
       savingRef.current = false;
       setSaving(false);
     }
+  }
+
+  /** Homepage top-section mutation; runs independently like the emergency switch. */
+  async function changeHomeMode(next: HomeMode) {
+    const current = settingsRef.current;
+    if (!current || !canEdit || modeSavingRef.current || next === current.homeHeroMode) return;
+    modeSavingRef.current = true;
+    setSavingMode(true);
+    setNotice(null);
+    try {
+      const res = await updateAdminSettings(token, { homeHeroMode: next });
+      receive(res.data);
+      setNotice({
+        kind: 'ok',
+        text:
+          next === 'hero'
+            ? 'บันทึกแล้ว: หน้าแรกแสดง Hero เดิม'
+            : 'บันทึกแล้ว: หน้าแรกแสดงการนับถอยหลังวันเปิดค่าย',
+      });
+      refreshStatus(true);
+    } catch (err) {
+      if (onAuthError(err)) return;
+      setNotice({
+        kind: 'error',
+        text: `เปลี่ยนส่วนบนสุดหน้าแรกไม่สำเร็จ: ${errorText(err, 'เกิดข้อผิดพลาดที่ไม่ทราบสาเหตุ')}`,
+      });
+      // Arrow keys moved focus to the option that failed; return it to the one still checked.
+      if (document.activeElement?.closest('[role="radiogroup"]')) {
+        modeElsRef.current.get(current.homeHeroMode)?.focus();
+      }
+    } finally {
+      modeSavingRef.current = false;
+      setSavingMode(false);
+    }
+  }
+
+  function onHomeModeKeyDown(e: ReactKeyboardEvent<HTMLButtonElement>, index: number) {
+    if (!canEdit || modeSavingRef.current) return;
+    let nextIndex = -1;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      nextIndex = (index + 1) % HOME_MODE_OPTIONS.length;
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      nextIndex = (index - 1 + HOME_MODE_OPTIONS.length) % HOME_MODE_OPTIONS.length;
+    } else if (e.key === 'Home') {
+      nextIndex = 0;
+    } else if (e.key === 'End') {
+      nextIndex = HOME_MODE_OPTIONS.length - 1;
+    }
+    if (nextIndex < 0) return;
+    e.preventDefault();
+    const next = HOME_MODE_OPTIONS[nextIndex].value;
+    modeElsRef.current.get(next)?.focus();
+    void changeHomeMode(next);
   }
 
   /** Confirmed emergency switch mutation; runs independently of the schedule/quota form. */
@@ -480,6 +580,41 @@ export function AdminSettingsPanel({
                       </p>
                     )}
                   </div>
+                </div>
+
+                <div>
+                  <label htmlFor="camp-start-input" className="mb-2 block text-sm font-semibold" style={{ color: INK }}>
+                    วัน-เวลาเปิดค่าย (เวลาไทย)
+                  </label>
+                  <input
+                    id="camp-start-input"
+                    type="datetime-local"
+                    value={campStartInput}
+                    onChange={(e) => {
+                      setCampStartInput(e.target.value);
+                      setFieldErrors((prev) => ({ ...prev, campStartAt: undefined }));
+                    }}
+                    disabled={!canEdit}
+                    aria-invalid={fieldErrors.campStartAt ? true : undefined}
+                    aria-describedby={
+                      fieldErrors.campStartAt
+                        ? 'camp-start-preview camp-start-help camp-start-error'
+                        : 'camp-start-preview camp-start-help'
+                    }
+                    className={`${INPUT_BASE} min-h-11 rounded-xl font-mono text-sm tabular-nums`}
+                    style={{ borderColor: fieldErrors.campStartAt ? DANGER : INPUT_BORDER, color: INK }}
+                  />
+                  <p id="camp-start-preview" className="mt-1.5 text-xs leading-5" style={{ color: INK_3 }}>
+                    {campStartPreview ?? 'ยังไม่ระบุวัน-เวลาเปิดค่าย'}
+                  </p>
+                  <p id="camp-start-help" className="mt-1.5 text-sm leading-6" style={{ color: INK_3 }}>
+                    หน้าแรกนับถอยหลังถึงเวลานี้ (ค่าเริ่มต้น ลงทะเบียน 08:00 น.)
+                  </p>
+                  {fieldErrors.campStartAt && (
+                    <p id="camp-start-error" className="mt-1 text-sm leading-6" style={{ color: DANGER }}>
+                      {fieldErrors.campStartAt}
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -747,6 +882,65 @@ export function AdminSettingsPanel({
                         </button>
                       </div>
                     </div>
+                  )}
+                </div>
+
+                <div className="pt-6">
+                  <p id="home-mode-label" className="text-base font-semibold leading-7" style={{ color: INK }}>
+                    หน้าแรก: ส่วนบนสุด
+                  </p>
+                  <p id="home-mode-desc" className="mt-1 text-sm leading-7" style={{ color: INK_3 }}>
+                    เลือกส่วนที่จะแสดงบนสุดของหน้าแรก
+                  </p>
+                  <div
+                    role="radiogroup"
+                    aria-labelledby="home-mode-label"
+                    aria-describedby="home-mode-desc home-mode-hint"
+                    aria-busy={savingMode || undefined}
+                    className="mt-3 inline-flex max-w-full flex-wrap gap-1 rounded-3xl border p-1 sm:rounded-full"
+                    style={{ borderColor: RULE }}
+                  >
+                    {HOME_MODE_OPTIONS.map((opt, index) => {
+                      const active = settings.homeHeroMode === opt.value;
+                      const interactive = canEdit && !savingMode;
+                      return (
+                        <button
+                          key={opt.value}
+                          ref={(el) => {
+                            if (el) modeElsRef.current.set(opt.value, el);
+                            else modeElsRef.current.delete(opt.value);
+                          }}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          tabIndex={active ? 0 : -1}
+                          aria-disabled={interactive ? undefined : true}
+                          onClick={() => {
+                            if (!interactive) return;
+                            void changeHomeMode(opt.value);
+                          }}
+                          onKeyDown={(e) => onHomeModeKeyDown(e, index)}
+                          className={`inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full px-4 py-2 text-sm transition-colors duration-200 motion-reduce:transition-none ${
+                            interactive ? '' : 'cursor-not-allowed opacity-60'
+                          } ${FOCUS}`}
+                          style={{
+                            backgroundColor: active ? BTN_DARK : 'transparent',
+                            color: active ? BTN_DARK_TEXT : INK_2,
+                            fontWeight: active ? 600 : 500,
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p id="home-mode-hint" className="mt-2 text-sm leading-7" style={{ color: INK_3 }}>
+                    มีผลกับผู้เข้าชมหน้าแรกทันที ไม่ต้อง deploy
+                  </p>
+                  {savingMode && (
+                    <p role="status" className="mt-1 text-sm leading-6" style={{ color: INK_2 }}>
+                      กำลังบันทึก…
+                    </p>
                   )}
                 </div>
               </div>

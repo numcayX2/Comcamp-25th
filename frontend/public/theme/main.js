@@ -601,7 +601,7 @@
       activeEnsureVisible = null;
     });
 
-    mm.add('(prefers-reduced-motion: no-preference)', function(){
+    mm.add('(prefers-reduced-motion: no-preference)', function(context){
       var reverted = false;
       var ease = 'power3.out';
       var isDesktop = function(){ return window.matchMedia('(min-width: 900px)').matches; };
@@ -652,15 +652,26 @@
       gsap.to(bar, { scaleX: 1, ease: 'none',
         scrollTrigger: { trigger: document.documentElement, start: 'top top', end: 'bottom bottom', scrub: 0.2 } });
 
-      // 2) Hero exit: copy lifts, stage drifts and softens as you scroll into 02 (curriculum)
-      var hero = document.querySelector('.hero');
-      if (hero) {
-        var heroTl = gsap.timeline({ defaults: { ease: 'none' },
-          scrollTrigger: { trigger: hero, start: 'top top', end: 'bottom top', scrub: 0.5, invalidateOnRefresh: true } });
-        if (hero.querySelector('.hero__copy')) heroTl.to('.hero__copy', { yPercent: -14, opacity: 0.15 }, 0);
-        if (hero.querySelector('.hero__stage-wrap')) heroTl.to('.hero__stage-wrap', { yPercent: function(){ return isDesktop() ? -7 : -4; }, scale: 0.94, opacity: 0.35 }, 0);
-        if (hero.querySelector('.hero__bar')) heroTl.to('.hero__bar', { opacity: 0 }, 0);
-      }
+      // 2) Scrub only the visible Hero, never the Countdown that shares its stage classes.
+      var heroTl = null;
+      var createHeroExit = context.add(null, function(){
+        heroTl = gsap.timeline({ defaults: { ease: 'none' },
+          scrollTrigger: { trigger: heroEl, start: 'top top', end: 'bottom top', scrub: 0.5, invalidateOnRefresh: true } });
+        heroTl.to(heroEl.querySelector('.hero__copy'), { yPercent: -14, opacity: 0.15 }, 0);
+        heroTl.to(heroEl.querySelector('.hero__stage-wrap'), { yPercent: function(){ return isDesktop() ? -7 : -4; }, scale: 0.94, opacity: 0.35 }, 0);
+        heroTl.to(heroEl.querySelector('.hero__bar'), { opacity: 0 }, 0);
+      });
+      var heroVisible = document.documentElement.dataset.homeMode !== 'countdown';
+      if (heroVisible) createHeroExit();
+      var onHomeMode = function(){
+        var visible = document.documentElement.dataset.homeMode !== 'countdown';
+        if (visible === heroVisible) return;
+        heroVisible = visible;
+        if (visible) createHeroExit();
+        else if (heroTl) { heroTl.revert(); heroTl = null; }
+        refreshEditorialTriggers();
+      };
+      document.addEventListener('cc25:home-mode', onHomeMode);
 
       // 3) Per-section choreography
       gsap.utils.toArray('.ed-sec').forEach(function(sec){
@@ -845,6 +856,7 @@
         clearTimeout(settleTimer);
         window.removeEventListener('scroll', onScrollSafety);
         window.removeEventListener('beforeprint', revealAllForPrint);
+        document.removeEventListener('cc25:home-mode', onHomeMode);
         ScrollTrigger.removeEventListener('scrollEnd', ensureVisibleRevealed);
         rowEls.forEach(function(el){ delete el.dataset.ccRevealed; });
         if (bar.parentNode) bar.parentNode.removeChild(bar);
@@ -1557,6 +1569,7 @@
           window.addEventListener('resize', requestSpy);
           window.addEventListener('load', updateSpy);
           window.addEventListener('hashchange', updateSpy);
+          document.addEventListener('cc25:home-mode', requestSpy);
           updateSpy();
           addCleanup(function(){
             if (spyTick) { cancelAnimationFrame(spyTick); spyTick = 0; }
@@ -1564,6 +1577,7 @@
             window.removeEventListener('resize', requestSpy);
             window.removeEventListener('load', updateSpy);
             window.removeEventListener('hashchange', updateSpy);
+            document.removeEventListener('cc25:home-mode', requestSpy);
           });
         }
       }

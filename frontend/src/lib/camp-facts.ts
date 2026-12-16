@@ -40,6 +40,12 @@ export const PARENT_CONSENT_WHERE =
 
 /** Camp days (AGENTS.md §0.3). The first day is check-in day; the countdown on /status counts to it. */
 export const CAMP_FIRST_DAY = '2027-02-05';
+/** Homepage countdown target fallback (camp check-in). Live value: `campStartAt` of GET /api/settings/public. */
+export const CAMP_START_AT = '2027-02-05T08:00:00+07:00';
+/** Top-of-homepage section, switched by staff in /admin (`homeHeroMode`). */
+export type HomeMode = 'hero' | 'countdown';
+/** First-paint mode when the browser has no remembered value; matches migration 000024's default. */
+export const HOME_MODE_DEFAULT: HomeMode = 'hero';
 export const CAMP_DATES_TEXT = '5–7 กุมภาพันธ์ 2570';
 export const CAMP_LENGTH_TEXT = '3 วัน 2 คืน';
 export const CAMP_CHECKIN_TEXT = '5 ก.พ. 2570';
@@ -92,7 +98,7 @@ export const SPONSOR_FORM_PDF = '/assets/docs/sponsor-donation-form.pdf?v=1';
 /** Name the browser saves the form under (the `download` attribute). */
 export const SPONSOR_FORM_FILENAME = 'แบบฟอร์มบริจาค-ComCamp25.pdf';
 
-const THAI_MONTHS_SHORT = [
+export const THAI_MONTHS_SHORT = [
   'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
   'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.',
 ];

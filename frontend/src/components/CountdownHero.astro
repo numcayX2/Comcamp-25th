@@ -1,0 +1,535 @@
+---
+import BookOpen from '@lucide/astro/icons/book-open';
+import { CAMP_START_AT, CAMP_VENUE, THAI_MONTHS_SHORT } from '../lib/camp-facts';
+import { countdownLabels, THAI_WEEKDAYS } from '../lib/countdown';
+import { FB_URL } from './register/model';
+
+const { weekday, date, time } = countdownLabels(CAMP_START_AT);
+const [day, month, year] = date.split(' ');
+const venueParts = CAMP_VENUE.split(/(\d+)/);
+---
+
+<section id="sec-countdown" class="cd" data-phase="countdown" aria-labelledby="countdown-title">
+  <div class="cd__grid">
+    <div class="cd__copy">
+      <p class="cd__eyebrow"><span class="cd__dot" aria-hidden="true">●</span> นับถอยหลังสู่วันเปิดค่าย</p>
+      <h1 id="countdown-title" class="cd__title">Comcamp 25th</h1>
+
+      <div class="cd__display">
+        <div class="cd__digits" aria-hidden="true">
+          {['วัน', 'ชั่วโมง', 'นาที', 'วินาที'].map((label) => (
+            <div class="cd__cell">
+              <div class="cd__window"><span data-cd-digit>--</span></div>
+              <span class="cd__unit">{label}</span>
+            </div>
+          ))}
+        </div>
+        <h2 class="cd__result" data-cd-phase="arrived">แล้วเจอกันที่ค่าย</h2>
+        <h2 class="cd__result" data-cd-phase="started">ComCamp <span class="font-mono tabular-nums">#25</span> เริ่มแล้ว</h2>
+      </div>
+      <p class="sr-only" role="timer" aria-live="off">นับถอยหลังถึงวันเปิดค่าย</p>
+      <div class="cd__phase">
+        <p data-cd-phase="countdown">เตรียมตัวให้พร้อม แล้วเจอกันที่แม่โจ้</p>
+        <p data-cd-phase="tomorrow">พรุ่งนี้แล้ว! เช็กของที่ต้องเตรียมให้ครบ</p>
+        <p data-cd-phase="today">วันนี้แล้ว! เจอกัน <span class="font-mono tabular-nums" data-cd-time>{time}</span> น.</p>
+        <p data-cd-phase="arrived">วันนี้วันเปิดค่าย อย่าลืมนำใบขออนุญาตผู้ปกครอง<span class="cd__nowrap">ตัวจริงมาด้วย</span></p>
+        <p data-cd-phase="started">ขอบคุณน้องๆ ทุกคนที่มาร่วมค่าย ติดตามบรรยากาศได้ที่เพจ Facebook</p>
+      </div>
+
+      <p class="cd__meta">
+        <time datetime={CAMP_START_AT} data-cd-date><span data-cd-weekday>{weekday}</span> <span class="font-mono tabular-nums" data-cd-day>{day}</span> <span data-cd-month>{month}</span> <span class="font-mono tabular-nums" data-cd-year>{year}</span> · <span class="cd__nowrap">ลงทะเบียน <span class="font-mono tabular-nums" data-cd-time>{time}</span> น.</span></time>{' · '}<span class="cd__nowrap">{venueParts.map((part, i) => i % 2 ? <span class="font-mono tabular-nums">{part}</span> : part)}</span>
+      </p>
+      <script is:inline define:vars={{ CAMP_START_AT, WEEKDAYS: THAI_WEEKDAYS, MONTHS: THAI_MONTHS_SHORT }}>
+        (function () {
+          var section = document.getElementById('sec-countdown');
+          var iso = document.documentElement.dataset.campStartAt || CAMP_START_AT;
+          var target = Date.parse(iso);
+          var now = Date.now();
+          // Mirror the pure countdown math for synchronous first paint; modules run later.
+          var day = function (ms) { return Math.floor((ms + 25200000) / 86400000); };
+          var days = day(target) - day(now);
+          section.dataset.phase = days > 1 ? 'countdown' : days === 1 ? 'tomorrow'
+            : days < 0 ? 'started' : now < target ? 'today' : 'arrived';
+          var seconds = Math.max(0, Math.ceil((target - now) / 1000));
+          section.querySelectorAll('[data-cd-digit]').forEach(function (el, i) {
+            var value = Math.floor(seconds / [86400, 3600, 60, 1][i]);
+            if (i) value %= i === 1 ? 24 : 60;
+            el.textContent = String(value).padStart(2, '0');
+          });
+          if (iso === CAMP_START_AT) return;
+          // A remembered target from /admin: relabel before paint so the date matches the digits.
+          var at = new Date(target + 25200000);
+          var pad = function (n) { return String(n).padStart(2, '0'); };
+          var set = function (sel, text) {
+            section.querySelectorAll(sel).forEach(function (el) { el.textContent = text; });
+          };
+          set('[data-cd-weekday]', WEEKDAYS[at.getUTCDay()]);
+          set('[data-cd-day]', String(at.getUTCDate()));
+          set('[data-cd-month]', MONTHS[at.getUTCMonth()]);
+          set('[data-cd-year]', String(at.getUTCFullYear() + 543));
+          set('[data-cd-time]', pad(at.getUTCHours()) + ':' + pad(at.getUTCMinutes()));
+          section.querySelector('[data-cd-date]').dateTime = iso;
+        })();
+      </script>
+
+      <div class="cd__actions">
+        <div class="cd__primary">
+          <a class="ed-pill ed-pill--primary cd__status" href="/status">ตรวจสอบสถานะใบสมัคร</a>
+          <a class="ed-pill ed-pill--primary" href={FB_URL} data-cd-phase="started" target="_blank" rel="noopener noreferrer">เพจ Facebook</a>
+        </div>
+        <a class="ed-pill ed-pill--secondary cd__guide" href="/guide#checklist">
+          <BookOpen size={16} stroke-width={1.5} aria-hidden="true" /> เตรียมตัวก่อนมาค่าย
+        </a>
+        <a class="ed-pill ed-pill--secondary" href="/register" data-register-link>สมัครค่าย</a>
+      </div>
+    </div>
+
+    <div class="hero__stage-wrap cd__stage-wrap">
+      <div class="hero__backdrop" aria-hidden="true">
+        <span class="bd bd-circle"></span>
+        <span class="bd bd-hline"></span>
+        <span class="bd bd-vline"></span>
+        <span class="bd bd-cross"></span>
+      </div>
+      <div class="hero-stage" id="countdownStage" data-state="loading">
+        <canvas id="countdownStageCanvas" role="img" tabindex="0" aria-label="โมเดล 3 มิติของบอร์ด ESP8266 และ Arduino UNO R3 ใช้ปุ่มลูกศรซ้ายขวาเพื่อหมุนดูรอบตัว"></canvas>
+        <p class="hero-stage__loading" aria-live="polite">กำลังโหลดโมเดล 3 มิติ…</p>
+        <p class="hero-stage__fallback">
+          <span class="hero-stage__fallback-tag">บอร์ดทดลองประจำค่าย</span>
+          <span class="hero-stage__fallback-name">Arduino UNO R3</span>
+          <span class="hero-stage__fallback-plus" aria-hidden="true">+</span>
+          <span class="hero-stage__fallback-name">ESP8266 NodeMCU</span>
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="hero__bar cd__bar">
+    <span aria-hidden="true"></span>
+    <a class="hero__explore" href="#experience" aria-label="เลื่อนลง ดูกิจกรรมในค่าย">
+      <span>เลื่อนลง</span>
+      <i class="hero__explore-line" aria-hidden="true"></i>
+    </a>
+    <div class="hero__bar-end" aria-hidden="true">
+      <i class="hero__rule"></i>
+      <i class="hero__tick"></i>
+      <span class="hero__slashes"><i></i><i></i><i></i></span>
+    </div>
+  </div>
+</section>
+
+<script>
+  import gsap from 'gsap';
+  import { CAMP_START_AT } from '../lib/camp-facts';
+  import { countdownLabels, HOME_MODE_STORAGE_KEY, isCampStartAt, parseRememberedMode, phaseFor, splitRemainingMs } from '../lib/countdown';
+  import { fetchSharedPublicSettings } from '../lib/public-settings-cache';
+
+  const units = ['days', 'hours', 'minutes', 'seconds'] as const;
+  // Intro wind-down: each unit spins back through earlier values and lands on now. Hours,
+  // minutes and seconds wrap like an odometer; each unit has its own length so they read as
+  // separate wheels, and onsets close up toward the seconds.
+  const WRAP = [0, 24, 60, 60];
+  const INTRO_STEPS = [12, 16, 20, 24];
+  const INTRO_DELAY = [0, 0.08, 0.13, 0.17];
+  const INTRO_RUN = 0.8;
+  // The veil's first frames are busy and still cover the digits; the fast head of the wind-down
+  // plays once the curtain edge has passed them.
+  const INTRO_CUE = 0.15;
+  const ROLL = 0.4;
+  const CARRY = 0.05;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  let activeSection: HTMLElement | null = null;
+
+  function charNode(ch: string) {
+    const span = document.createElement('span');
+    span.textContent = ch;
+    return span;
+  }
+
+  function glyphNode(ch: string) {
+    const glyph = document.createElement('span');
+    glyph.className = 'cd__g';
+    const reel = document.createElement('span');
+    reel.className = 'cd__gr';
+    reel.append(charNode(ch));
+    glyph.append(reel);
+    return glyph;
+  }
+
+  function mountCountdown() {
+    const section = document.getElementById('sec-countdown');
+    if (!section || activeSection === section) return;
+    activeSection = section;
+
+    const { dataset } = document.documentElement;
+    const ac = new AbortController();
+    const { signal } = ac;
+    const digits = Array.from(section.querySelectorAll<HTMLElement>('[data-cd-digit]'));
+    // One reel per glyph, so a tick rolls only the digits that change.
+    const shown = digits.map((el) => el.textContent ?? '');
+    digits.forEach((el, i) => el.replaceChildren(...Array.from(shown[i], glyphNode)));
+    const rolls = new Map<HTMLElement, () => void>();
+    const timerText = section.querySelector<HTMLElement>('[role="timer"]')!;
+    const dateNode = section.querySelector<HTMLTimeElement>('[data-cd-date]')!;
+    const timeNodes = section.querySelectorAll<HTMLElement>('[data-cd-time]');
+    const canObserve = 'IntersectionObserver' in window;
+    let inView = !canObserve;
+    let serverOffsetMs = 0;
+    let timer = 0;
+    let spokenMinute = -1;
+    let target = CAMP_START_AT;
+    try {
+      target = parseRememberedMode(localStorage.getItem(HOME_MODE_STORAGE_KEY))?.campStartAt ?? CAMP_START_AT;
+    } catch {
+      // Some in-app browsers block storage.
+    }
+    let targetMs = Date.parse(target);
+    let remaining = splitRemainingMs(targetMs - Date.now());
+    let rollGlyph: ((reel: HTMLElement, ch: string, delay: number) => void) | undefined;
+    let pulse: gsap.core.Tween | undefined;
+    let intro: gsap.core.Tween | undefined;
+    const veil = document.getElementById('veil');
+    let introPending = veil && !veil.hidden && !veil.classList.contains('is-done') &&
+      !document.documentElement.classList.contains('veil-skip') && dataset.homeMode === 'countdown';
+
+    function setTargetLabels() {
+      if (dateNode.dateTime === target) return;
+      dateNode.dateTime = target;
+      const { weekday, date, time } = countdownLabels(target);
+      const [day, month, year] = date.split(' ');
+      dateNode.querySelector('[data-cd-weekday]')!.textContent = weekday;
+      dateNode.querySelector('[data-cd-day]')!.textContent = day;
+      dateNode.querySelector('[data-cd-month]')!.textContent = month;
+      dateNode.querySelector('[data-cd-year]')!.textContent = year;
+      timeNodes.forEach((node) => { node.textContent = time; });
+    }
+
+    const canTick = () => !signal.aborted && inView && !document.hidden && dataset.homeMode === 'countdown';
+    const stopIntro = () => { intro?.kill(); intro = undefined; };
+    // Settling a roll lands it on its new digit; nothing is ever reverted to a stale value.
+    function finishRolls() {
+      rolls.forEach((done) => done());
+    }
+
+    function setUnit(i: number, text: string, animate: boolean, carry: { delay: number }) {
+      const prev = shown[i];
+      if (prev === text) return;
+      shown[i] = text;
+      const el = digits[i];
+      if (prev.length !== text.length) {
+        el.querySelectorAll<HTMLElement>('.cd__gr').forEach((reel) => rolls.get(reel)?.());
+        el.replaceChildren(...Array.from(text, glyphNode));
+        return;
+      }
+      // Right to left, each further glyph a beat later: the carry ripples like an odometer.
+      for (let j = text.length - 1; j >= 0; j--) {
+        if (prev[j] === text[j]) continue;
+        const reel = el.children[j].firstElementChild as HTMLElement;
+        if (animate && rollGlyph) {
+          rollGlyph(reel, text[j], carry.delay);
+          carry.delay += CARRY;
+        } else {
+          rolls.get(reel)?.();
+          reel.replaceChildren(charNode(text[j]));
+        }
+      }
+    }
+
+    function paintDigits(animate: boolean, values = units.map((unit) => pad(remaining[unit]))) {
+      const carry = { delay: 0 };
+      for (let i = units.length - 1; i >= 0; i--) setUnit(i, values[i], animate, carry);
+    }
+
+    function render(now: number, animate = false) {
+      const phase = phaseFor(now, targetMs);
+      if (section.dataset.phase !== phase) section.dataset.phase = phase;
+      if (phase === 'arrived' || phase === 'started') {
+        stopIntro();
+        return phase;
+      }
+      remaining = splitRemainingMs(targetMs - now);
+      if (!intro) paintDigits(animate);
+      const minute = (remaining.days * 24 + remaining.hours) * 60 + remaining.minutes;
+      if (minute !== spokenMinute) {
+        spokenMinute = minute;
+        const parts: string[] = [];
+        if (remaining.days) parts.push(`${remaining.days} วัน`);
+        if (remaining.hours) parts.push(`${remaining.hours} ชั่วโมง`);
+        if (remaining.minutes) parts.push(`${remaining.minutes} นาที`);
+        timerText.textContent = `เหลืออีก ${parts.join(' ') || 'ไม่ถึง 1 นาที'} ถึงวันเปิดค่าย`;
+      }
+      return phase;
+    }
+
+    function tick(animate = false) {
+      window.clearTimeout(timer);
+      if (!canTick()) {
+        pulse?.pause();
+        stopIntro();
+        finishRolls();
+        return;
+      }
+      pulse?.resume();
+      const now = Date.now() + serverOffsetMs;
+      if (render(now, animate) !== 'started') {
+        timer = window.setTimeout(() => tick(true), 1000 - (now % 1000));
+      }
+    }
+
+    const mm = gsap.matchMedia();
+    mm.add('(prefers-reduced-motion: no-preference)', () => {
+      rollGlyph = (reel, ch, delay) => {
+        rolls.get(reel)?.();
+        const next = charNode(ch);
+        // The new digit waits above the old one and the reel drops a row: time runs down.
+        // Most of the travel lands in the first frames, then a long tail; no fade, no bounce.
+        reel.replaceChildren(next, reel.lastElementChild ?? charNode(''));
+        let tween: gsap.core.Tween | undefined;
+        const done = () => {
+          tween?.kill();
+          rolls.delete(reel);
+          reel.replaceChildren(next);
+          gsap.set(reel, { clearProps: 'transform' });
+        };
+        tween = gsap.fromTo(reel, { yPercent: -50 }, {
+          yPercent: 0, duration: ROLL, delay, ease: 'expo.out', onComplete: done,
+        });
+        rolls.set(reel, done);
+      };
+      pulse = gsap.to(section.querySelector('.cd__dot'), {
+        scale: 0.8, duration: 1.2, ease: 'sine.inOut', yoyo: true, repeat: 3,
+        paused: !canTick(), clearProps: 'transform',
+      });
+
+      let observer: MutationObserver | undefined;
+      if (introPending && veil) {
+        introPending = false;
+        observer = new MutationObserver(() => {
+          if (!veil.hidden && !veil.classList.contains('is-done')) return;
+          observer?.disconnect();
+          if (!canTick() || dataset.homeModeChanged || !['countdown', 'tomorrow', 'today'].includes(section.dataset.phase ?? '')) return;
+          finishRolls();
+          // A countdown should arrive counting down: the clock winds back to now with steps that
+          // decay frame by frame, so the last frames barely move and the value lands. The day
+          // wheel stays put on the last two days, where a spinning day count would mislead.
+          const steps = INTRO_STEPS.map((n, i) => (i === 0 && section.dataset.phase !== 'countdown' ? 0 : n));
+          const land = gsap.parseEase('power3.out');
+          const frame = (t: number) => paintDigits(false, units.map((unit, i) => {
+            const left = Math.round(steps[i] * (1 - land(gsap.utils.clamp(0, 1, (t - INTRO_DELAY[i]) / INTRO_RUN))));
+            const value = remaining[unit] + left;
+            return pad(WRAP[i] ? value % WRAP[i] : value);
+          }));
+          const total = INTRO_DELAY[INTRO_DELAY.length - 1] + INTRO_RUN;
+          const clock = { t: 0 };
+          frame(0);
+          intro = gsap.to(clock, {
+            t: total, duration: total, delay: INTRO_CUE, ease: 'none',
+            onUpdate: () => frame(clock.t),
+            onComplete: () => { intro = undefined; render(Date.now() + serverOffsetMs); },
+          });
+        });
+        observer.observe(veil, { attributes: true, attributeFilter: ['class', 'hidden'] });
+      }
+      return () => {
+        observer?.disconnect();
+        rollGlyph = undefined;
+        pulse = undefined;
+        stopIntro();
+        finishRolls();
+        if (!signal.aborted) render(Date.now() + serverOffsetMs);
+      };
+    });
+
+    const observer = canObserve ? new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting;
+      tick();
+    }) : undefined;
+    observer?.observe(section);
+    document.addEventListener('visibilitychange', () => tick(), { signal });
+    document.addEventListener('astro:before-swap', () => {
+      ac.abort();
+      observer?.disconnect();
+      window.clearTimeout(timer);
+      mm.revert();
+      activeSection = null;
+    }, { once: true, signal });
+
+    setTargetLabels();
+    render(Date.now());
+    tick();
+
+    const base = import.meta.env.PUBLIC_API_URL || 'http://localhost:8000/api';
+    void fetchSharedPublicSettings(base, { timeoutMs: 4000 }).then((settings) => {
+      if (signal.aborted) return;
+      const serverMs = Date.parse(settings.serverTime);
+      if (Number.isFinite(serverMs)) serverOffsetMs = serverMs - Date.now();
+
+      const { homeHeroMode: mode, campStartAt } = settings;
+      if ((mode === 'hero' || mode === 'countdown') && isCampStartAt(campStartAt)) {
+        target = campStartAt;
+        targetMs = Date.parse(target);
+        if ((dataset.homeMode ?? 'hero') !== mode) dataset.homeModeChanged = 'true';
+        dataset.homeMode = mode;
+        try {
+          localStorage.setItem(HOME_MODE_STORAGE_KEY, JSON.stringify({ v: 1, mode, campStartAt }));
+        } catch {
+          // The live settings still apply without browser storage.
+        }
+        setTargetLabels();
+        finishRolls();
+        render(Date.now() + serverOffsetMs);
+        document.dispatchEvent(new CustomEvent('cc25:home-mode', { detail: { mode, campStartAt } }));
+      }
+      tick();
+    }, () => { /* Keep the pre-paint mode and remembered target. */ });
+  }
+
+  mountCountdown();
+  document.addEventListener('astro:page-load', mountCountdown);
+</script>
+
+<style>
+  .cd {
+    position: relative;
+    background: var(--hero-bg);
+    color: var(--hero-ink);
+    overflow-x: clip;
+    padding: calc(var(--nav-h) + clamp(1rem, 3svh, 2rem) + env(safe-area-inset-top, 0px)) var(--hero-pad) clamp(1.25rem, 4svh, 3rem);
+    min-height: 100svh;
+    display: grid;
+    align-items: center;
+  }
+  .cd__grid {
+    width: 100%;
+    max-width: 100rem;
+    margin-inline: auto;
+    display: grid;
+    justify-items: center;
+    align-items: center;
+    gap: clamp(1rem, 3vw, 3rem);
+  }
+  .cd__copy {
+    width: 100%;
+    max-width: 42rem;
+    min-width: 0;
+    text-align: center;
+  }
+  .cd__eyebrow {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.75;
+    color: var(--ink-2);
+  }
+  .cd__dot {
+    display: inline-block;
+    color: var(--fern-500);
+    font-size: 0.75em;
+    margin-inline-end: 0.35em;
+  }
+  .cd__title {
+    margin-block: 0.2em 0.6em;
+    font: 700 clamp(1.5rem, 3.2vw, 2.875rem)/1.1 var(--hero-font-pixel);
+  }
+  .cd__display, .cd__primary {
+    display: grid;
+    align-items: center;
+  }
+  /* Digits and the arrival headline share one box, so the swap never moves the layout. The phase
+     line is set before paint and only changes at day boundaries, so it sizes to its own text. */
+  .cd__display > *, .cd__primary > * { grid-area: 1 / 1; }
+  .cd__display {
+    padding-block: 0.65rem;
+    border-block: 1px solid var(--hero-line);
+  }
+  .cd [data-cd-phase] { visibility: hidden; }
+  .cd:not([data-phase="countdown"]) .cd__phase > [data-cd-phase="countdown"],
+  .cd:not([data-phase="tomorrow"]) .cd__phase > [data-cd-phase="tomorrow"],
+  .cd:not([data-phase="today"]) .cd__phase > [data-cd-phase="today"],
+  .cd:not([data-phase="arrived"]) .cd__phase > [data-cd-phase="arrived"],
+  .cd:not([data-phase="started"]) .cd__phase > [data-cd-phase="started"] { display: none; }
+  .cd[data-phase="countdown"] [data-cd-phase="countdown"],
+  .cd[data-phase="tomorrow"] [data-cd-phase="tomorrow"],
+  .cd[data-phase="today"] [data-cd-phase="today"],
+  .cd[data-phase="arrived"] [data-cd-phase="arrived"],
+  .cd[data-phase="started"] [data-cd-phase="started"] { visibility: visible; }
+  /* Once the camp begins the countdown furniture goes; the headline takes the digits' place. */
+  .cd[data-phase="arrived"] .cd__eyebrow,
+  .cd[data-phase="started"] .cd__eyebrow,
+  .cd[data-phase="arrived"] .cd__digits,
+  .cd[data-phase="started"] .cd__digits,
+  .cd[data-phase="arrived"] [role="timer"],
+  .cd[data-phase="started"] [role="timer"],
+  .cd[data-phase="started"] .cd__meta,
+  .cd[data-phase="started"] .cd__guide { display: none; }
+  .cd[data-phase="started"] .cd__status { visibility: hidden; }
+  /* Registration is closed for most of the countdown, so the link stays out of layout until it
+     opens; reserving its space would shift the row on every visit after the close. */
+  :global(html:not([data-reg-open="true"])) .cd [data-register-link] { display: none; }
+  .cd__digits {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    text-align: center;
+  }
+  .cd__cell + .cd__cell { border-inline-start: 1px solid var(--hero-line); }
+  .cd__window {
+    overflow: hidden;
+    height: 1.1em;
+    font: 700 clamp(1.75rem, 9.8vw, 4.5rem)/1.1 var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .cd__window > [data-cd-digit] { display: flex; justify-content: center; }
+  /* Glyph reels are built by the script, so they sit outside Astro's scoped attribute. */
+  .cd__window :global(.cd__g) { display: block; height: 1.1em; }
+  .cd__window :global(.cd__gr) { display: flex; flex-direction: column; }
+  .cd__window :global(.cd__gr > span) { display: block; height: 1.1em; }
+  .cd__unit {
+    display: block;
+    color: var(--ink-2);
+    font-size: clamp(0.8125rem, 1.4vw, 0.9375rem);
+    line-height: 1.75;
+  }
+  .cd__result {
+    font-size: clamp(1.5rem, 3.35vw, 3rem);
+    line-height: 1.25;
+  }
+  .cd__result .font-mono { font-weight: 700; }
+  .cd__phase {
+    margin-block: 0.55rem 0.35rem;
+    font-weight: 600;
+    line-height: 1.75;
+  }
+  .cd__phase > p { text-wrap: pretty; }
+  .cd__meta {
+    color: var(--ink-2);
+    font-size: 0.9375rem;
+    line-height: 1.75;
+  }
+  .cd__nowrap { display: inline-block; }
+  .cd__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
+    margin-top: 1.125rem;
+  }
+  .cd__actions .ed-pill { padding-inline: clamp(0.875rem, 1.5vw, 1.375rem); }
+  .cd__actions .ed-pill--secondary { border-color: var(--hero-line-strong); }
+  .cd__bar { display: none; }
+  .cd__stage-wrap { height: clamp(140px, 28svh, 250px); }
+  .cd .hero-stage[data-state="loading"] canvas { visibility: hidden; }
+  .cd .hero-stage__loading { animation: none; }
+  @media (min-width: 768px) {
+    .cd__stage-wrap { height: clamp(200px, 34svh, 320px); }
+  }
+  @media (min-width: 1024px) {
+    .cd__grid { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); }
+    .cd__copy { text-align: left; }
+    .cd__window { font-size: clamp(2.5rem, 5.2vw, 5rem); }
+    .cd__actions { justify-content: flex-start; }
+    .cd__stage-wrap { height: clamp(15rem, 58svh, 42rem); }
+    /* The Hero's bottom bar, kept in flow so it can never overlap the copy. */
+    .cd { grid-template-rows: 1fr auto; }
+    .cd__bar { display: grid; position: static; margin-top: clamp(0.75rem, 2svh, 1.5rem); }
+    .cd__bar .hero__explore { visibility: visible; }
+  }
+</style>

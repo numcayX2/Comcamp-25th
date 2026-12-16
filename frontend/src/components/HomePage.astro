@@ -1,6 +1,7 @@
 ---
 import '../styles/fonts.css';
 import SiteNav from './SiteNav.astro';
+import CountdownHero from './CountdownHero.astro';
 import HeroSection from './HeroSection.astro';
 import ScheduleDial from './ScheduleDial.astro';
 import BackToTop from './BackToTop.astro';
@@ -19,6 +20,7 @@ import MessageCircle from '@lucide/astro/icons/message-circle';
 import ScanLine from '@lucide/astro/icons/scan-line';
 import HandHeart from '@lucide/astro/icons/hand-heart';
 import { GALLERY_BASE_URL } from '../lib/gallery';
+import { CAMP_START_PATTERN, HOME_MODE_STORAGE_KEY } from '../lib/countdown';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -26,6 +28,7 @@ import {
   CAMP_FEE,
   CAMP_FEE_TEXT,
   DOCS_READY,
+  HOME_MODE_DEFAULT,
   MAX_CAPACITY,
   REGISTRATION_CLOSE_AT,
   REGISTRATION_OPEN_AT,
@@ -80,8 +83,24 @@ const ogImage = siteUrl ? `${siteUrl}/assets/og-cover.jpg` : '';
 <link rel="preload" href={mono500} as="font" type="font/woff2" crossorigin>
 <link rel="preload" href={mono600} as="font" type="font/woff2" crossorigin>
 <link rel="preload" href={grotesk700} as="font" type="font/woff2" crossorigin>
-<script is:inline>
+<script is:inline define:vars={{ HOME_MODE_DEFAULT, HOME_MODE_STORAGE_KEY, CAMP_START_PATTERN }}>
   (function() {
+    var root = document.documentElement;
+    root.dataset.homePage = '1';
+    root.dataset.homeMode = HOME_MODE_DEFAULT;
+    try {
+      var remembered = JSON.parse(localStorage.getItem(HOME_MODE_STORAGE_KEY));
+      var target = remembered && remembered.campStartAt;
+      // Keep this synchronous check in step with parseRememberedMode in countdown.ts.
+      if (remembered && remembered.v === 1 &&
+          (remembered.mode === 'hero' || remembered.mode === 'countdown') &&
+          typeof target === 'string' && new RegExp(CAMP_START_PATTERN).test(target) &&
+          Number.isFinite(Date.parse(target)) &&
+          new Date(target.slice(0, 10) + 'T00:00:00Z').getUTCDate() === Number(target.slice(8, 10))) {
+        root.dataset.homeMode = remembered.mode;
+        root.dataset.campStartAt = target;
+      }
+    } catch (e) {}
     try {
       var stored = localStorage.getItem('comcamp-theme');
       var isDark = stored ? stored === 'dark' : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
@@ -100,12 +119,13 @@ const ogImage = siteUrl ? `${siteUrl}/assets/og-cover.jpg` : '';
       if (skipVeil) {
         document.documentElement.classList.add('veil-skip');
       }
-      document.documentElement.setAttribute('data-home-page', '1');
     } catch (e) {}
   })();
 </script>
 <style is:global>
   html.veil-skip #veil{display:none!important}
+  html[data-home-mode="countdown"] #sec-hero{display:none}
+  html:not([data-home-mode="countdown"]) #sec-countdown{display:none}
   /* Before /api/settings/public answers, keep register links' space (no hero layout shift when
      they appear); once the server says not open, remove them from the layout. */
   html[data-home-page="1"]:not([data-reg-open]) [data-register-link]{visibility:hidden!important}
@@ -262,7 +282,8 @@ const ogImage = siteUrl ? `${siteUrl}/assets/og-cover.jpg` : '';
   <SiteNav active="home" isHome={true} />
 
   <main id="main">
-    <!-- Section 01: Hero — 3D Hardware Stage (Arduino UNO R3 & ESP8266) -->
+    <!-- Section 01: staff-selected countdown or Hero, with one active 3D canvas. -->
+    <CountdownHero />
     <HeroSection titleStyle="pixel" registerHref="/register" statusHref="/status" />
 
     <!-- Sponsors: stays hidden (no JS, API error, empty list); main.js fills it from GET /api/sponsors
@@ -681,7 +702,7 @@ const ogImage = siteUrl ? `${siteUrl}/assets/og-cover.jpg` : '';
               <li><a href="/guide">คู่มือผู้สมัคร</a></li>
               <li><a href="/status">ตรวจสอบสถานะ</a></li>
               <li><a href="/applicants">รายชื่อผู้สมัคร</a></li>
-              <li><a href="#sec-hero">↑ กลับขึ้นด้านบน</a></li>
+              <li><a href="#main">↑ กลับขึ้นด้านบน</a></li>
             </ul>
           </div>
           <div class="footer-col">
