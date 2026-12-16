@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -248,5 +249,149 @@ func TestSettingService_UpdateSettings_InvalidTimeExampleUses20261118(t *testing
 	}
 	if !strings.Contains(err.Error(), "2026-11-18T00:00:00+07:00") {
 		t.Fatalf("expected error example 2026-11-18T00:00:00+07:00, got %q", err.Error())
+	}
+}
+
+func TestSettingService_UpdateSettings_HomeHeroModeOnly(t *testing.T) {
+	ctx := context.Background()
+	setRepo := memory.NewMemorySettingRepo()
+	appRepo := memory.NewMemoryApplicantRepo()
+	audit := appRepo.Audit()
+	svc := service.NewSettingService(setRepo, appRepo, audit)
+
+	before, err := svc.GetAdminSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Seed optional times so a mode-only patch cannot accidentally clear them.
+	announcement := before.RegistrationCloseAt.Add(time.Hour)
+	paymentOpen := announcement.Add(time.Hour)
+	paymentDeadline := paymentOpen.Add(24 * time.Hour)
+	certificateRelease := before.CampStartAt.Add(48 * time.Hour)
+	before.AnnouncementAt = &announcement
+	before.PaymentOpenAt = &paymentOpen
+	before.PaymentDeadline = &paymentDeadline
+	before.CertificateReleaseAt = &certificateRelease
+	if err := setRepo.Update(ctx, before); err != nil {
+		t.Fatal(err)
+	}
+	cached, err := svc.GetPublicSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cached.HomeHeroMode != "hero" {
+		t.Fatalf("default public mode = %q, want hero", cached.HomeHeroMode)
+	}
+
+	mode, adminID := "countdown", int64(1)
+	if _, err := svc.UpdateSettings(ctx, service.UpdateSettingsRequest{HomeHeroMode: &mode}, adminID, "127.0.0.1"); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := svc.GetAdminSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := *before
+	want.HomeHeroMode = mode
+	want.UpdatedByAdminID = &adminID
+	want.UpdatedAt = saved.UpdatedAt
+	if !reflect.DeepEqual(*saved, want) {
+		t.Fatalf("saved settings = %+v, want %+v", *saved, want)
+	}
+	pub, err := svc.GetPublicSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pub.HomeHeroMode != mode || pub.CampStartAt != cached.CampStartAt {
+		t.Fatalf("public home settings = (%q, %q), want (%q, %q)", pub.HomeHeroMode, pub.CampStartAt, mode, cached.CampStartAt)
+	}
+
+	entries := audit.Entries()
+	wantDetails := map[string]any{"homeHeroMode": map[string]string{"old": "hero", "new": "countdown"}}
+	if len(entries) != 1 || entries[0].Action != domain.AuditSettingsUpdate || !reflect.DeepEqual(entries[0].Details, wantDetails) {
+		t.Fatalf("audit entries = %+v, want settings.update with %v", entries, wantDetails)
+	}
+}
+
+func TestSettingService_UpdateSettings_CampStartAt(t *testing.T) {
+	ctx := context.Background()
+	setRepo := memory.NewMemorySettingRepo()
+	appRepo := memory.NewMemoryApplicantRepo()
+	audit := appRepo.Audit()
+	svc := service.NewSettingService(setRepo, appRepo, audit)
+
+	cached, err := svc.GetPublicSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defaultStart, err := time.Parse(time.RFC3339, cached.CampStartAt)
+	if err != nil || !defaultStart.Equal(time.Date(2027, time.February, 5, 1, 0, 0, 0, time.UTC)) {
+		t.Fatalf("default public campStartAt = %q, want 2027-02-05 08:00 +07", cached.CampStartAt)
+	}
+
+	openAt, closeAt, startAt := "2026-11-19T09:00:00+07:00", "2026-12-19T23:59:00+07:00", "2027-02-07T08:30:00+07:00"
+	const wantStart = "2027-02-07T01:30:00Z"
+	if _, err := svc.UpdateSettings(ctx, service.UpdateSettingsRequest{
+		RegistrationOpenAt:  &openAt,
+		RegistrationCloseAt: &closeAt,
+		CampStartAt:         &startAt,
+	}, 1, "127.0.0.1"); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := svc.GetAdminSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := saved.CampStartAt.Format(time.RFC3339); got != wantStart {
+		t.Fatalf("saved campStartAt = %q, want %q", got, wantStart)
+	}
+	pub, err := svc.GetPublicSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pub.CampStartAt != wantStart {
+		t.Fatalf("public campStartAt = %q, want %q", pub.CampStartAt, wantStart)
+	}
+
+	entries := audit.Entries()
+	if len(entries) != 1 || entries[0].Action != domain.AuditSettingsUpdate || entries[0].Details["campStartAt"] != wantStart {
+		t.Fatalf("audit entries = %+v, want settings.update with campStartAt %q", entries, wantStart)
+	}
+}
+
+func TestSettingService_UpdateSettings_InvalidHomeSettings(t *testing.T) {
+	ctx := context.Background()
+	setRepo := memory.NewMemorySettingRepo()
+	appRepo := memory.NewMemoryApplicantRepo()
+	svc := service.NewSettingService(setRepo, appRepo, appRepo.Audit())
+
+	openAt, closeAt := "2026-11-19T09:00:00+07:00", "2026-12-19T23:59:00+07:00"
+	if _, err := svc.UpdateSettings(ctx, service.UpdateSettingsRequest{
+		RegistrationOpenAt:  &openAt,
+		RegistrationCloseAt: &closeAt,
+	}, 1, "127.0.0.1"); err != nil {
+		t.Fatal(err)
+	}
+
+	badMode, badTime := "unknown", "not-a-timestamp"
+	beforeOpen, laterOpen, start := "2026-11-19T01:59:59Z", "2026-12-01T02:00:00Z", "2026-11-30T02:00:00Z"
+	for _, tc := range []struct {
+		name string
+		req  service.UpdateSettingsRequest
+		want string
+	}{
+		{"unknown mode", service.UpdateSettingsRequest{HomeHeroMode: &badMode}, "homeHeroMode must be hero or countdown"},
+		{"malformed timestamp", service.UpdateSettingsRequest{CampStartAt: &badTime}, "campStartAt must be an RFC 3339 time, e.g. 2026-11-18T00:00:00+07:00"},
+		{"before registration opens", service.UpdateSettingsRequest{CampStartAt: &beforeOpen}, "campStartAt must be after registrationOpenAt"},
+		{"equal to registration open", service.UpdateSettingsRequest{CampStartAt: &openAt}, "campStartAt must be after registrationOpenAt"},
+		{"before registration open from the same patch", service.UpdateSettingsRequest{RegistrationOpenAt: &laterOpen, CampStartAt: &start}, "campStartAt must be after registrationOpenAt"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := svc.UpdateSettings(ctx, tc.req, 1, "127.0.0.1")
+			var validationErr *service.ValidationError
+			if !errors.As(err, &validationErr) || validationErr.Error() != tc.want {
+				t.Fatalf("UpdateSettings error = %v, want validation error %q", err, tc.want)
+			}
+		})
 	}
 }

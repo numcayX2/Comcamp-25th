@@ -7,11 +7,18 @@ import (
 	"github.com/shopspring/decimal"
 )
 
+const (
+	HomeHeroModeHero      = "hero"
+	HomeHeroModeCountdown = "countdown"
+)
+
 type Settings struct {
 	ID                   int             `db:"id" json:"id"`
 	CampName             string          `db:"camp_name" json:"campName"`
 	RegistrationOpenAt   time.Time       `db:"registration_open_at" json:"registrationOpenAt"`
 	RegistrationCloseAt  time.Time       `db:"registration_close_at" json:"registrationCloseAt"`
+	HomeHeroMode         string          `db:"home_hero_mode" json:"homeHeroMode"`
+	CampStartAt          time.Time       `db:"camp_start_at" json:"campStartAt"`
 	AnnouncementAt       *time.Time      `db:"announcement_at" json:"announcementAt,omitempty"`
 	PaymentOpenAt        *time.Time      `db:"payment_open_at" json:"paymentOpenAt,omitempty"`
 	PaymentDeadline      *time.Time      `db:"payment_deadline" json:"paymentDeadline,omitempty"`
@@ -27,6 +34,8 @@ type PublicSettingsResponse struct {
 	ServerTime            string           `json:"serverTime"`
 	RegistrationOpenAt    string           `json:"registrationOpenAt"`
 	RegistrationCloseAt   string           `json:"registrationCloseAt"`
+	HomeHeroMode          string           `json:"homeHeroMode"`
+	CampStartAt           string           `json:"campStartAt"`
 	IsOpen                bool             `json:"isOpen"`
 	CurrentCount          int              `json:"currentCount"`
 	MaxCapacity           int              `json:"maxCapacity"`

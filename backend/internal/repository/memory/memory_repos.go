@@ -687,6 +687,8 @@ func NewMemorySettingRepo() *MemorySettingRepo {
 			CampName:            "ComCamp 25th",
 			RegistrationOpenAt:  openAt,
 			RegistrationCloseAt: closeAt,
+			HomeHeroMode:        domain.HomeHeroModeHero,
+			CampStartAt:         time.Date(2027, time.February, 5, 8, 0, 0, 0, time.FixedZone("ICT", 7*60*60)),
 			MaxCapacity:         40,
 			CampFee:             decimal.NewFromFloat(1200.00),
 			IsManualClosed:      false,

@@ -24,7 +24,8 @@ func (r *SettingPostgresRepo) Get(ctx context.Context) (*domain.Settings, error)
 	query := `
 		SELECT id, camp_name, registration_open_at, registration_close_at,
 		       announcement_at, payment_open_at, payment_deadline, certificate_release_at,
-		       max_capacity, camp_fee, is_manual_closed, updated_by_admin_id, updated_at
+		       max_capacity, camp_fee, is_manual_closed, updated_by_admin_id, updated_at,
+		       home_hero_mode, camp_start_at
 		FROM settings
 		WHERE id = 1
 	`
@@ -33,6 +34,7 @@ func (r *SettingPostgresRepo) Get(ctx context.Context) (*domain.Settings, error)
 		&s.ID, &s.CampName, &s.RegistrationOpenAt, &s.RegistrationCloseAt,
 		&s.AnnouncementAt, &s.PaymentOpenAt, &s.PaymentDeadline, &s.CertificateReleaseAt,
 		&s.MaxCapacity, &s.CampFee, &s.IsManualClosed, &s.UpdatedByAdminID, &s.UpdatedAt,
+		&s.HomeHeroMode, &s.CampStartAt,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -57,7 +59,9 @@ func (r *SettingPostgresRepo) Update(ctx context.Context, s *domain.Settings) er
 		    camp_fee = $9,
 		    is_manual_closed = $10,
 		    updated_by_admin_id = $11,
-		    updated_at = $12
+		    updated_at = $12,
+		    home_hero_mode = $13,
+		    camp_start_at = $14
 		WHERE id = 1
 	`
 	now := time.Now().UTC()
@@ -66,6 +70,7 @@ func (r *SettingPostgresRepo) Update(ctx context.Context, s *domain.Settings) er
 		s.CampName, s.RegistrationOpenAt, s.RegistrationCloseAt,
 		s.AnnouncementAt, s.PaymentOpenAt, s.PaymentDeadline, s.CertificateReleaseAt,
 		s.MaxCapacity, s.CampFee, s.IsManualClosed, s.UpdatedByAdminID, now,
+		s.HomeHeroMode, s.CampStartAt,
 	)
 	return err
 }

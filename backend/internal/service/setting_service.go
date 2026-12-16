@@ -20,6 +20,8 @@ type UpdateSettingsRequest struct {
 	CampName             *string          `json:"campName,omitempty"`
 	RegistrationOpenAt   *string          `json:"registrationOpenAt,omitempty"`
 	RegistrationCloseAt  *string          `json:"registrationCloseAt,omitempty"`
+	HomeHeroMode         *string          `json:"homeHeroMode,omitempty"`
+	CampStartAt          *string          `json:"campStartAt,omitempty"`
 	AnnouncementAt       *string          `json:"announcementAt,omitempty"`
 	PaymentOpenAt        *string          `json:"paymentOpenAt,omitempty"`
 	PaymentDeadline      *string          `json:"paymentDeadline,omitempty"`
@@ -114,6 +116,8 @@ func (s *SettingService) GetPublicSettings(ctx context.Context) (*domain.PublicS
 			ServerTime:            now.Format(time.RFC3339),
 			RegistrationOpenAt:    settings.RegistrationOpenAt.Format(time.RFC3339),
 			RegistrationCloseAt:   settings.RegistrationCloseAt.Format(time.RFC3339),
+			HomeHeroMode:          settings.HomeHeroMode,
+			CampStartAt:           settings.CampStartAt.Format(time.RFC3339),
 			IsOpen:                isOpen,
 			CurrentCount:          activeCount,
 			MaxCapacity:           settings.MaxCapacity,
@@ -207,6 +211,7 @@ func (s *SettingService) UpdateSettings(ctx context.Context, req UpdateSettingsR
 	}{
 		{"registrationOpenAt", req.RegistrationOpenAt, &settings.RegistrationOpenAt},
 		{"registrationCloseAt", req.RegistrationCloseAt, &settings.RegistrationCloseAt},
+		{"campStartAt", req.CampStartAt, &settings.CampStartAt},
 	}
 	for _, f := range required {
 		if f.in == nil {
@@ -244,6 +249,18 @@ func (s *SettingService) UpdateSettings(ctx context.Context, req UpdateSettingsR
 
 	if !settings.RegistrationCloseAt.After(settings.RegistrationOpenAt) {
 		return nil, newValidationError("registrationCloseAt must be after registrationOpenAt")
+	}
+	if req.CampStartAt != nil && !settings.CampStartAt.After(settings.RegistrationOpenAt) {
+		return nil, newValidationError("campStartAt must be after registrationOpenAt")
+	}
+
+	if req.HomeHeroMode != nil {
+		mode := *req.HomeHeroMode
+		if mode != domain.HomeHeroModeHero && mode != domain.HomeHeroModeCountdown {
+			return nil, newValidationError("homeHeroMode must be hero or countdown")
+		}
+		changed["homeHeroMode"] = map[string]string{"old": settings.HomeHeroMode, "new": mode}
+		settings.HomeHeroMode = mode
 	}
 
 	if req.MaxCapacity != nil {
