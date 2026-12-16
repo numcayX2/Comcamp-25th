@@ -3,7 +3,7 @@
 -- The homepage keeps the Hero after this runs; staff turn the countdown on in /admin.
 -- On an existing volume apply it by hand before deploying the new backend
 -- (docker-entrypoint-initdb.d only runs on an empty one):
---   psql -v ON_ERROR_STOP=1 ... < backend/migrations/000024_home_countdown.up.sql
+--   psql -v ON_ERROR_STOP=1 ... < backend/migrations/000027_home_countdown.up.sql
 
 BEGIN;
 

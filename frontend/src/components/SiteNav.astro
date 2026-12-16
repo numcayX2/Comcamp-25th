@@ -240,7 +240,7 @@ const drawerBaseIdx = sectionLinks.length + pageLinks.length;
     padding: 10px 18px;
     border-radius: 9999px;
     background: #121316;
-    color: #F9F8F4;
+    color: #F5F5F5;
     font-family: 'IBM Plex Sans Thai', system-ui, -apple-system, sans-serif;
     font-size: 0.9375rem;
     font-weight: 600;
@@ -305,6 +305,14 @@ const drawerBaseIdx = sectionLinks.length + pageLinks.length;
     .site-nav.is-home .wrap {
       width: min(1240px, calc(100% - 48px));
     }
+  }
+  /* /admin: the bar and the sidebar sit on the page canvas, like the public pages, split by hairlines. */
+  :global(html) .site-nav.is-admin,
+  :global(html) .site-nav.is-admin.is-scrolled,
+  :global(html.dark) .site-nav.is-admin.is-scrolled,
+  :global(html[data-theme="dark"]) .site-nav.is-admin.is-scrolled {
+    background: var(--bg-canvas);
+    border-bottom-color: var(--color-border);
   }
   /* /admin content is a 96rem container with px-4 / sm:px-8 gutters; the bar follows it so logo and page share one left edge. */
   .site-nav.is-admin .wrap {
@@ -583,7 +591,7 @@ const drawerBaseIdx = sectionLinks.length + pageLinks.length;
 
   .btn-secondary {
     background: #121316;
-    color: #F9F8F4;
+    color: #F5F5F5;
     border: 1px solid #121316;
   }
 
@@ -616,7 +624,7 @@ const drawerBaseIdx = sectionLinks.length + pageLinks.length;
     .btn-secondary:hover {
       border-color: #121316;
       background: #2A2D33;
-      color: #F9F8F4;
+      color: #F5F5F5;
       text-decoration: none;
     }
     .btn-primary:hover {
@@ -677,7 +685,7 @@ const drawerBaseIdx = sectionLinks.length + pageLinks.length;
       max-width: 100vw;
       margin: 0;
       padding: 96px 28px calc(20px + env(safe-area-inset-bottom));
-      background: #F9F8F4;
+      background: #F5F5F5;
       border: 0;
       border-radius: 0;
       box-shadow: none;

@@ -1,4 +1,4 @@
--- Reverts 000024. Deploy the previous backend first (the current one selects these columns).
+-- Reverts 000027. Deploy the previous backend first (the current one selects these columns).
 
 BEGIN;
 

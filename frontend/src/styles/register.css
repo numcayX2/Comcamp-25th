@@ -16,7 +16,7 @@ body.rw-page { overflow: visible; overflow-x: clip; }
 
 .rw {
   /* canvas (light) */
-  --rw-canvas: #F9F8F4;
+  --rw-canvas: #F5F5F5;
   --rw-surface: #FFFFFF;
   --rw-ink: #121316;
   --rw-ink-2: #4A4D55;
@@ -93,7 +93,7 @@ html[data-theme="dark"] .rw {
 .rw-skip {
   position: fixed; left: 16px; top: 10px; z-index: 200;
   padding: 10px 18px; border-radius: 9999px;
-  background: #121316; color: #F9F8F4; font-weight: 600; font-size: 0.9375rem; text-decoration: none;
+  background: #121316; color: #F5F5F5; font-weight: 600; font-size: 0.9375rem; text-decoration: none;
   transform: translateY(-220%);
   transition: transform 0.15s var(--rw-ease);
 }
@@ -1074,7 +1074,7 @@ html[data-theme="dark"] .rw-ticket {
    numbered rows. Light: white on #9A4608 (~6.6:1), #9A4608 on the tint (~5.9:1).
    Dark: #0B0F19 on #F59E0B (~9:1). */
 .rw-rules {
-  --rw-rules-tint: color-mix(in srgb, var(--rw-warn) 9%, var(--rw-canvas, #F9F8F4));
+  --rw-rules-tint: color-mix(in srgb, var(--rw-warn) 9%, var(--rw-canvas, #F5F5F5));
   --rw-rules-on: #FFFFFF;
   margin-top: 18px;
   overflow: hidden;

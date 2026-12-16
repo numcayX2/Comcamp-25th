@@ -44,7 +44,7 @@ export const CAMP_FIRST_DAY = '2027-02-05';
 export const CAMP_START_AT = '2027-02-05T08:00:00+07:00';
 /** Top-of-homepage section, switched by staff in /admin (`homeHeroMode`). */
 export type HomeMode = 'hero' | 'countdown';
-/** First-paint mode when the browser has no remembered value; matches migration 000024's default. */
+/** First-paint mode when the browser has no remembered value; matches migration 000027's default. */
 export const HOME_MODE_DEFAULT: HomeMode = 'hero';
 export const CAMP_DATES_TEXT = '5–7 กุมภาพันธ์ 2570';
 export const CAMP_LENGTH_TEXT = '3 วัน 2 คืน';

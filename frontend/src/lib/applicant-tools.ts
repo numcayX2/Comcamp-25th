@@ -12,6 +12,8 @@ import {
   stripZeroWidth,
   type Application,
   type ApplicationStatus,
+  type ContactStatus,
+  type ForfeitDecision,
   type ReferralCode,
   type SlipStatus,
   type WithdrawnApplicant,
@@ -23,7 +25,7 @@ export const STATUS_LABELS: Record<ApplicationStatus, string> = {
   PASSED: 'ได้สิทธิ์แล้ว',
   RESERVE: 'ตัวสำรอง',
   CONFIRMED: 'ยืนยันสิทธิ์สมบูรณ์',
-  REJECTED: 'ไม่ผ่าน',
+  REJECTED: 'สละสิทธิ์',
   REFUND_PENDING: 'รอคืนเงิน',
   REFUNDED: 'คืนเงินแล้ว',
   FORFEITED: 'หมดสิทธิ์ (ไม่ชำระตามกำหนด)',
@@ -279,7 +281,23 @@ export const CSV_HEADERS = [
   'ไซส์เดิม (ตารางเก่า)',
   'Facebook (ลิงก์)',
   'Facebook (ชื่อ)',
+  'การติดต่อ',
+  'การสละสิทธิ์',
+  'บันทึกของพี่ค่าย',
 ] as const;
+
+/** Follow-up contact state as it reads in the CSV. */
+export const CONTACT_LABELS: Record<ContactStatus, string> = {
+  PENDING: 'รอติดต่อ',
+  CONTACTED: 'ติดต่อแล้ว',
+};
+
+/** Follow-up forfeit answer as it reads in the CSV; null = not answered. */
+export const FORFEIT_LABELS: Record<ForfeitDecision, string> = {
+  AGREED: 'ตกลงสละสิทธิ์',
+  NOT_YET: 'ยังไม่สละสิทธิ์',
+};
+export const EMPTY_FORFEIT_LABEL = 'ยังไม่ระบุ';
 
 /**
  * A leading formula trigger (= + - @ |) even after whitespace/control characters,
@@ -364,6 +382,9 @@ export function buildApplicantsCsv(rows: Application[]): string {
         csvField(a.shirtSizeLegacy ?? ''),
         csvField(a.facebookUrl ?? ''),
         csvField(a.facebookName ?? ''),
+        csvField(CONTACT_LABELS[a.followUp?.contactStatus ?? 'PENDING']),
+        csvField(a.followUp?.forfeitDecision ? FORFEIT_LABELS[a.followUp.forfeitDecision] : EMPTY_FORFEIT_LABEL),
+        csvField(a.followUp?.note ?? ''),
       ].join(','),
     );
   }

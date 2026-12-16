@@ -301,11 +301,37 @@ export interface ApplicantRecord {
    */
   facebookUrl?: string;
   facebookName?: string;
+  /**
+   * Admin only: the staff follow-up record (migration 000025). Absent/null when no one has saved
+   * one yet, which reads as PENDING / not answered / empty note. Never part of a public response.
+   */
+  followUp?: ApplicantFollowUp | null;
   createdAt: string;
   updatedAt?: string;
 }
 
 export type Application = ApplicantRecord;
+
+/** Did staff contact this applicant? PENDING = not yet. */
+export type ContactStatus = 'PENDING' | 'CONTACTED';
+
+/** Did the applicant agree to give up the seat? null = not asked / not answered. */
+export type ForfeitDecision = 'AGREED' | 'NOT_YET';
+
+/**
+ * Staff-only follow-up record on an application (GET /admin/applications). AGREED is a staff note
+ * only: it never changes the application status — staff still use the normal status change.
+ */
+export interface ApplicantFollowUp {
+  contactStatus: ContactStatus;
+  forfeitDecision: ForfeitDecision | null;
+  /** Free text, max 500 characters (newlines allowed). */
+  note: string;
+  /** RFC 3339, when the record was last saved. */
+  updatedAt: string;
+  /** Username of the admin who saved it; empty when that account was removed. */
+  updatedBy: string;
+}
 
 /**
  * GET /applications/status?q=<phone> answer. It never carries the application code (no `id`,
@@ -1162,6 +1188,30 @@ export async function updatePaymentDeadline(
   return { data, source: 'LIVE GO API' };
 }
 
+/**
+ * PATCH /admin/applications/:id/follow-up — body { contactStatus, forfeitDecision, note }.
+ * All three keys are required and the call replaces the whole record (forfeitDecision null = not
+ * answered yet; note '' clears it). The record lives in its own table, so it does not touch the
+ * payment deadline, and AGREED never changes the application status. Answers with the updated
+ * admin application. A mutation: no offline fallback.
+ */
+export async function updateFollowUp(
+  token: string,
+  id: string,
+  body: { contactStatus: ContactStatus; forfeitDecision: ForfeitDecision | null; note: string },
+): Promise<ApiResult<Application>> {
+  const data = await fetchJson<Application>(`/admin/applications/${encodeURIComponent(id)}/follow-up`, {
+    method: 'PATCH',
+    headers: authHeader(token),
+    body: JSON.stringify({
+      contactStatus: body.contactStatus,
+      forfeitDecision: body.forfeitDecision,
+      note: body.note,
+    }),
+  });
+  return { data, source: 'LIVE GO API' };
+}
+
 const SLIP_PAYMENT_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
@@ -1207,7 +1257,7 @@ function createMockSlipInfo(id: string): AdminSlipInfo {
   const safeId = id.replace(/[^A-Za-z0-9_-]/g, '');
   const svg = [
     '<svg xmlns="http://www.w3.org/2000/svg" width="540" height="720" viewBox="0 0 540 720">',
-    '<rect width="540" height="720" fill="#F9F8F4"/>',
+    '<rect width="540" height="720" fill="#F5F5F5"/>',
     '<rect x="28" y="28" width="484" height="664" rx="16" fill="#FFFFFF" stroke="#1E1F24" stroke-width="2"/>',
     '<text x="270" y="92" text-anchor="middle" font-family="monospace" font-size="22" font-weight="700" fill="#1E1F24">MOCK PAYMENT SLIP (DEV)</text>',
     `<text x="270" y="142" text-anchor="middle" font-family="monospace" font-size="18" fill="#4B5563">REF: ${safeId}</text>`,
@@ -1482,6 +1532,131 @@ export async function reorderSponsors(token: string, ids: number[]): Promise<Adm
   return list.map(pickAdminSponsor).filter((s): s is AdminSponsor => s !== null);
 }
 
+
+/* ── Sponsor thank-you posters (contract: migration 000024) ─────────────────── */
+
+/** One square poster in GET /sponsor-thanks. `alt` is the only text a screen reader gets. */
+export interface SponsorThankPoster {
+  id: string;
+  alt: string;
+  /** Same-origin `/api/sponsor-thanks/:id/image?v=…` path (prefix with the API origin when cross-origin). */
+  imageUrl: string;
+  width: number;
+  height: number;
+}
+
+export interface AdminSponsorThankPoster extends SponsorThankPoster {
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const SPONSOR_THANKS_MAX_BYTES = 3 * 1024 * 1024;
+export const SPONSOR_THANKS_ALT_MAX = 160;
+export const SPONSOR_THANKS_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
+
+/** The image is always served by our API, path and version included; anything else is dropped. */
+const THANKS_IMAGE_PATH = /^\/api\/sponsor-thanks\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/image\?v=[0-9a-f]+$/;
+
+function pickSponsorThank(raw: unknown): SponsorThankPoster | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.id !== 'string' || typeof r.alt !== 'string' || typeof r.imageUrl !== 'string') return null;
+  if (!THANKS_IMAGE_PATH.test(r.imageUrl)) return null;
+  if (typeof r.width !== 'number' || typeof r.height !== 'number') return null;
+  if (r.width <= 0 || r.height <= 0) return null;
+  return { id: r.id, alt: r.alt, imageUrl: r.imageUrl, width: r.width, height: r.height };
+}
+
+function pickAdminSponsorThank(raw: unknown): AdminSponsorThankPoster | null {
+  const base = pickSponsorThank(raw);
+  if (!base) return null;
+  const r = raw as Record<string, unknown>;
+  return {
+    ...base,
+    sortOrder: typeof r.sortOrder === 'number' ? r.sortOrder : 0,
+    createdAt: typeof r.createdAt === 'string' ? r.createdAt : '',
+    updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : '',
+  };
+}
+
+/** Absolute URL for a poster image path, honouring a cross-origin PUBLIC_API_URL in dev. */
+export function sponsorThanksImageSrc(imageUrl: string): string {
+  return API_BASE.replace(/\/api\/?$/, '') + imageUrl;
+}
+
+/** GET /sponsor-thanks — public; an empty list hides the home section. No mock fallback. */
+export async function fetchSponsorThanks(): Promise<SponsorThankPoster[]> {
+  const data = await fetchJson<{ posters?: unknown }>('/sponsor-thanks', { method: 'GET' });
+  const list = Array.isArray(data?.posters) ? data.posters : [];
+  return list.map(pickSponsorThank).filter((p): p is SponsorThankPoster => p !== null);
+}
+
+export async function fetchAdminSponsorThanks(token: string): Promise<AdminSponsorThankPoster[]> {
+  const data = await fetchJson<{ posters?: unknown }>('/admin/sponsor-thanks', { method: 'GET', headers: authHeader(token) });
+  const list = Array.isArray(data?.posters) ? data.posters : [];
+  return list.map(pickAdminSponsorThank).filter((p): p is AdminSponsorThankPoster => p !== null);
+}
+
+async function sponsorThanksMultipart(
+  token: string,
+  path: string,
+  method: 'POST' | 'PATCH',
+  alt: string | undefined,
+  image: File | Blob | undefined,
+): Promise<AdminSponsorThankPoster> {
+  const form = new FormData();
+  if (alt !== undefined) form.append('alt', alt);
+  if (image) form.append('image', image);
+  const controller = new AbortController();
+  // 3 MB on a slow mobile upload: the server answers long before two minutes.
+  const timeoutId = setTimeout(() => controller.abort(), 120000);
+  try {
+    // No Content-Type header: the browser sets the multipart boundary.
+    const res = await fetch(`${API_BASE}${path}`, {
+      method,
+      body: form,
+      signal: controller.signal,
+      headers: { Accept: 'application/json', ...authHeader(token) },
+    });
+    if (!res.ok) throw await toApiError(res);
+    const p = pickAdminSponsorThank(await res.json());
+    if (!p) throw new Error('invalid sponsor thanks response');
+    return p;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+/** POST /admin/sponsor-thanks (multipart). PNG/JPG/WebP ≤ 3 MB, square, 400–4096 px. */
+export function createSponsorThank(token: string, p: { alt: string; image: File | Blob }): Promise<AdminSponsorThankPoster> {
+  return sponsorThanksMultipart(token, '/admin/sponsor-thanks', 'POST', p.alt, p.image);
+}
+
+/** PATCH /admin/sponsor-thanks/:id (multipart); omitted alt keeps its value, image replaces the poster. */
+export function updateSponsorThank(
+  token: string,
+  id: string,
+  p: { alt?: string; image?: File | Blob },
+): Promise<AdminSponsorThankPoster> {
+  return sponsorThanksMultipart(token, `/admin/sponsor-thanks/${id}`, 'PATCH', p.alt, p.image);
+}
+
+export async function deleteSponsorThank(token: string, id: string): Promise<void> {
+  await fetchJson<void>(`/admin/sponsor-thanks/${id}`, { method: 'DELETE', headers: authHeader(token) });
+}
+
+/** PUT /admin/sponsor-thanks/order — `ids` must be every poster id, in the new order. */
+export async function reorderSponsorThanks(token: string, ids: string[]): Promise<AdminSponsorThankPoster[]> {
+  const data = await fetchJson<{ posters?: unknown }>('/admin/sponsor-thanks/order', {
+    method: 'PUT',
+    headers: authHeader(token),
+    body: JSON.stringify({ ids }),
+  });
+  const list = Array.isArray(data?.posters) ? data.posters : [];
+  return list.map(pickAdminSponsorThank).filter((p): p is AdminSponsorThankPoster => p !== null);
+}
+
 /* ── Sponsor inquiries & donations (contract: migration 000015) ──────────────── */
 
 export type SponsorKind = 'money' | 'goods';
@@ -1533,26 +1708,35 @@ export async function submitSponsorInquiry(payload: SponsorInquiryPayload): Prom
 }
 
 /**
- * Body of POST /sponsor-inquiries/upload besides the files: `kind` defaults to money server-side,
- * so amount is required. Tax ID + address are required (web mode) only when no form `file` is sent.
+ * Body of POST /sponsor-inquiries/upload besides the files. `kind` defaults to money server-side.
+ * Money needs `amount` and a slip; tax ID + address are required only when no form `file` is sent.
+ * Goods needs neither amount nor slip nor form — it may still carry a `photo`.
  */
-export type SponsorFormUploadPayload = Pick<
+export type SponsorInquiryUploadPayload = Pick<
   SponsorInquiryPayload,
   'name' | 'phone' | 'email' | 'details' | 'turnstileToken' | 'website'
   | 'taxId' | 'addressLine' | 'subdistrict' | 'district' | 'province' | 'postcode'
   | 'facebookUrl' | 'facebookName'
-> & { amount: string };
+> & { kind: SponsorKind; amount?: string };
+
+export interface SponsorInquiryUploadFiles {
+  /** The optional square profile picture / logo. Sent only with `photoConsent`. */
+  photo: File | null;
+  /** The filled donation form (money, file mode). */
+  form?: File | null;
+  /** The transfer slip (money only). */
+  slip?: File | null;
+}
 
 /**
- * POST /sponsor-inquiries/upload — public multipart for every money inquiry: the transfer `slip`
- * (JPG/PNG/WebP ≤ 1.5 MB, required) plus either the filled donation form (`file`, PDF/JPG/PNG/WebP
- * ≤ 8 MB) or the typed tax ID + address. XHR for upload progress; 2 min timeout so an 8 MB scan
- * still makes it over a slow mobile uplink. No mock fallback.
+ * POST /sponsor-inquiries/upload — public multipart for every inquiry that carries a file: a money
+ * inquiry (slip required, plus either the filled form or the typed tax ID + address) and a goods
+ * inquiry with a profile photo (no slip, no form). XHR for upload progress; 2 min timeout so an
+ * 8 MB scan still makes it over a slow mobile uplink. No mock fallback.
  */
-export async function submitSponsorFormUpload(
-  payload: SponsorFormUploadPayload,
-  file: File | null,
-  slip: File,
+export async function submitSponsorInquiryUpload(
+  payload: SponsorInquiryUploadPayload,
+  files: SponsorInquiryUploadFiles,
   onProgress?: (percent: number) => void,
 ): Promise<void> {
   const form = new FormData();
@@ -1560,15 +1744,14 @@ export async function submitSponsorFormUpload(
   form.append('phone', payload.phone);
   form.append('email', payload.email ?? '');
   form.append('details', payload.details ?? '');
-  form.append('amount', payload.amount);
+  form.append('kind', payload.kind);
+  if (payload.kind === 'money') form.append('amount', payload.amount ?? '');
   // Kept in both modes (unlike the tax fields, which the attached form already carries).
   form.append('facebookUrl', payload.facebookUrl ?? '');
   form.append('facebookName', payload.facebookName ?? '');
   form.append('turnstileToken', payload.turnstileToken);
   form.append('website', payload.website ?? '');
-  if (file) {
-    form.append('file', file, file.name);
-  } else {
+  if (payload.kind === 'money' && !files.form) {
     form.append('taxId', payload.taxId ?? '');
     form.append('addressLine', payload.addressLine ?? '');
     form.append('subdistrict', payload.subdistrict ?? '');
@@ -1576,7 +1759,12 @@ export async function submitSponsorFormUpload(
     form.append('province', payload.province ?? '');
     form.append('postcode', payload.postcode ?? '');
   }
-  form.append('slip', slip, slip.name);
+  if (files.form) form.append('file', files.form, files.form.name);
+  if (files.slip) form.append('slip', files.slip, files.slip.name);
+  if (files.photo) {
+    form.append('photo', files.photo, files.photo.name);
+    form.append('photoConsent', 'true');
+  }
   await xhrUpload<{ ok?: boolean }>(`${API_BASE}/sponsor-inquiries/upload`, form, onProgress, 120000);
 }
 
@@ -1602,6 +1790,10 @@ export interface SponsorInquiry {
   file: SponsorDonationFile | null;
   /** The transfer slip sent with a money inquiry (uploadedAt = createdAt); null for goods and older rows. */
   slip: SponsorDonationFile | null;
+  /** The optional square profile picture / logo (migration 000026); null when none was sent. */
+  photo: SponsorDonationFile | null;
+  /** True only when a photo is attached: the sponsor agreed to its use on the site and social posts. */
+  photoConsent: boolean;
   handled: boolean;
   handledAt: string | null;
   createdAt: string;
@@ -1699,6 +1891,8 @@ function pickInquiry(raw: unknown): SponsorInquiry | null {
     facebookName: str(r.facebookName),
     file: pickDonationFile(r.file),
     slip: pickDonationFile(r.slip),
+    photo: pickDonationFile(r.photo),
+    photoConsent: r.photoConsent === true,
     handled: r.handled === true,
     handledAt: strOrNull(r.handledAt),
     createdAt: str(r.createdAt),
@@ -1780,7 +1974,12 @@ export function fetchSponsorInquirySlip(token: string, id: number): Promise<stri
   return fetchInquiryBlob(token, id, 'slip');
 }
 
-async function fetchInquiryBlob(token: string, id: number, part: 'file' | 'slip'): Promise<string> {
+/** GET the profile picture a sponsor attached as a blob: URL (admin-only, no-store). Revoke it when done. */
+export function fetchSponsorInquiryPhoto(token: string, id: number): Promise<string> {
+  return fetchInquiryBlob(token, id, 'photo');
+}
+
+async function fetchInquiryBlob(token: string, id: number, part: 'file' | 'slip' | 'photo'): Promise<string> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 30000);
   try {

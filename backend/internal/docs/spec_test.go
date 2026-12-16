@@ -37,6 +37,8 @@ func TestOpenAPISpec(t *testing.T) {
 		"/admin/sponsor-inquiries":                   "get",
 		"/admin/sponsor-inquiries/{id}":              "patch",
 		"/admin/sponsor-inquiries/{id}/file":         "get",
+		"/admin/sponsor-inquiries/{id}/slip":         "get",
+		"/admin/sponsor-inquiries/{id}/photo":        "get",
 		"/admin/sponsor-notify-emails":               "put",
 		"/admin/sponsor-donations":                   "post",
 		"/admin/sponsor-donations/{id}":              "delete",
@@ -76,7 +78,7 @@ func TestOpenAPISpec(t *testing.T) {
 			t.Errorf("ApplicationResponse.status enum is missing %s", s)
 		}
 	}
-	for _, name := range []string{"AdminProfileRequest", "WithdrawRequest", "WithdrawnApplicant", "PaymentDeadlineRequest"} {
+	for _, name := range []string{"AdminProfileRequest", "WithdrawRequest", "WithdrawnApplicant", "PaymentDeadlineRequest", "FollowUpRequest", "FollowUpResponse"} {
 		if _, ok := spec.Components.Schemas[name]; !ok {
 			t.Errorf("schema %s is missing", name)
 		}

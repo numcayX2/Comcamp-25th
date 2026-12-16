@@ -132,8 +132,7 @@ const venueParts = CAMP_VENUE.split(/(\d+)/);
   const INTRO_STEPS = [12, 16, 20, 24];
   const INTRO_DELAY = [0, 0.08, 0.13, 0.17];
   const INTRO_RUN = 0.8;
-  // The veil's first frames are busy and still cover the digits; the fast head of the wind-down
-  // plays once the curtain edge has passed them.
+  // A short beat after the curtain is gone, so the fast head of the wind-down is seen.
   const INTRO_CUE = 0.15;
   const ROLL = 0.4;
   const CARRY = 0.05;
@@ -188,9 +187,12 @@ const venueParts = CAMP_VENUE.split(/(\d+)/);
     let rollGlyph: ((reel: HTMLElement, ch: string, delay: number) => void) | undefined;
     let pulse: gsap.core.Tween | undefined;
     let intro: gsap.core.Tween | undefined;
+    // First visit only: repeat visits, deep links and Save-Data get `veil-skip`. The mosaic
+    // curtain is built around the Hero logo, so in countdown mode it releases the veil before
+    // this runs; the wind-down then starts on its own instead of waiting for a release.
     const veil = document.getElementById('veil');
-    let introPending = veil && !veil.hidden && !veil.classList.contains('is-done') &&
-      !document.documentElement.classList.contains('veil-skip') && dataset.homeMode === 'countdown';
+    let introPending = Boolean(veil) && !document.documentElement.classList.contains('veil-skip') &&
+      dataset.homeMode === 'countdown';
 
     function setTargetLabels() {
       if (dateNode.dateTime === target) return;
@@ -296,17 +298,18 @@ const venueParts = CAMP_VENUE.split(/(\d+)/);
         });
         rolls.set(reel, done);
       };
-      pulse = gsap.to(section.querySelector('.cd__dot'), {
-        scale: 0.8, duration: 1.2, ease: 'sine.inOut', yoyo: true, repeat: 3,
-        paused: !canTick(), clearProps: 'transform',
+      const dot = section.querySelector('.cd__dot');
+      pulse = gsap.to(dot, {
+        scale: 0.8, duration: 1.2, ease: 'sine.inOut', yoyo: true, repeat: 3, paused: !canTick(),
+        // `clearProps` in the vars leaves translate(0px, 0px) behind after a yoyo (GSAP 3.15).
+        onComplete: () => { gsap.set(dot, { clearProps: 'transform' }); },
       });
 
       let observer: MutationObserver | undefined;
       if (introPending && veil) {
         introPending = false;
-        observer = new MutationObserver(() => {
-          if (!veil.hidden && !veil.classList.contains('is-done')) return;
-          observer?.disconnect();
+        const veilGone = () => veil.hidden || veil.classList.contains('is-done');
+        const startIntro = () => {
           if (!canTick() || dataset.homeModeChanged || !['countdown', 'tomorrow', 'today'].includes(section.dataset.phase ?? '')) return;
           finishRolls();
           // A countdown should arrive counting down: the clock winds back to now with steps that
@@ -327,8 +330,21 @@ const venueParts = CAMP_VENUE.split(/(\d+)/);
             onUpdate: () => frame(clock.t),
             onComplete: () => { intro = undefined; render(Date.now() + serverOffsetMs); },
           });
-        });
-        observer.observe(veil, { attributes: true, attributeFilter: ['class', 'hidden'] });
+        };
+        if (veilGone()) {
+          // The first IntersectionObserver callback is a frame away: measure once, so the
+          // wind-down replaces the live digits before they are painted. Off screen = no intro.
+          const box = section.getBoundingClientRect();
+          if (box.bottom > 0 && box.top < window.innerHeight) inView = true;
+          startIntro();
+        } else {
+          observer = new MutationObserver(() => {
+            if (!veilGone()) return;
+            observer?.disconnect();
+            startIntro();
+          });
+          observer.observe(veil, { attributes: true, attributeFilter: ['class', 'hidden'] });
+        }
       }
       return () => {
         observer?.disconnect();
@@ -361,8 +377,10 @@ const venueParts = CAMP_VENUE.split(/(\d+)/);
     const base = import.meta.env.PUBLIC_API_URL || 'http://localhost:8000/api';
     void fetchSharedPublicSettings(base, { timeoutMs: 4000 }).then((settings) => {
       if (signal.aborted) return;
-      const serverMs = Date.parse(settings.serverTime);
-      if (Number.isFinite(serverMs)) serverOffsetMs = serverMs - Date.now();
+      // serverTime has whole-second precision: take the middle of that second, and treat a
+      // sub-second difference as rounding rather than clock skew, so seconds never step back on load.
+      const skew = Date.parse(settings.serverTime) + 500 - Date.now();
+      if (Number.isFinite(skew) && Math.abs(skew) > 1000) serverOffsetMs = skew;
 
       const { homeHeroMode: mode, campStartAt } = settings;
       if ((mode === 'hero' || mode === 'countdown') && isCampStartAt(campStartAt)) {

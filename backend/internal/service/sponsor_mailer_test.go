@@ -133,6 +133,25 @@ func TestSponsorInquiryEmail_RendersEscapedAndAudits(t *testing.T) {
 	}
 }
 
+func TestSponsorInquiryEmail_HasPhotoLine(t *testing.T) {
+	m, _, drain := newCapturingMailer(t)
+	m.EnqueueSponsorInquiry(service.SponsorInquiryEmailData{
+		InquiryID: 9, To: "staff@example.com", Name: "ร้าน", Phone: "0812345678", Kind: "goods",
+		HasPhoto: true, CreatedAt: time.Date(2026, 11, 21, 3, 0, 0, 0, time.UTC),
+	})
+	sent := drain()
+	if len(sent) != 1 {
+		t.Fatalf("sent = %d", len(sent))
+	}
+	body := decodeMIMEBodies(t, sent[0].raw)
+	if !strings.Contains(body, "มีรูปโปรไฟล์แนบ (ยินยอมให้ใช้) เปิดดูได้ในหน้าแอดมิน") {
+		t.Fatalf("email body is missing the photo line:\n%s", body)
+	}
+	if strings.Contains(body, "สลิปโอนเงิน") || strings.Contains(body, "จำนวนเงิน") {
+		t.Fatal("a goods email with a photo must not carry a slip or amount line")
+	}
+}
+
 func TestSponsorInquiryEmail_HourlyCap(t *testing.T) {
 	m, _, drain := newCapturingMailer(t)
 	for i := range service.SponsorInquiryEmailsPerHour + 5 {

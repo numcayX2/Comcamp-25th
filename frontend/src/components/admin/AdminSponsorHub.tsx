@@ -6,14 +6,16 @@ import { BTN_DARK, BTN_DARK_TEXT, FOCUS, INK_2, RULE, WARNING } from '../admin-u
 import { AdminSponsorDonations, type DonationPrefill } from './AdminSponsorDonations';
 import { AdminSponsorInquiries } from './AdminSponsorInquiries';
 import { AdminSponsorNotify } from './AdminSponsorNotify';
+import { AdminSponsorThanks } from './AdminSponsorThanks';
 import { EXPAND, FADE, FADE_EXIT, PILL_SPRING, isFinePointer } from './ui/motion';
 
-type SponsorTab = 'inquiries' | 'donations' | 'logos' | 'notify';
+type SponsorTab = 'inquiries' | 'donations' | 'logos' | 'notify' | 'thanks';
 const TABS: { key: SponsorTab; label: string }[] = [
   { key: 'inquiries', label: 'ผู้สนใจสนับสนุน' },
   { key: 'donations', label: 'รายการบริจาค' },
   { key: 'logos', label: 'ผู้สนับสนุนบนหน้าแรก' },
   { key: 'notify', label: 'อีเมลแจ้งเตือน' },
+  { key: 'thanks', label: 'ภาพขอบคุณบนหน้าแรก' },
 ];
 
 interface Props {
@@ -196,6 +198,9 @@ export function AdminSponsorHub({ token, canEdit, onAuthError, onUnhandledCount,
       </TabPanel>
       <TabPanel id="notify" active={tab === 'notify'}>
         <AdminSponsorNotify token={token} canEdit={canEdit} onAuthError={onAuthError} />
+      </TabPanel>
+      <TabPanel id="thanks" active={tab === 'thanks'}>
+        <AdminSponsorThanks token={token} canEdit={canEdit} onAuthError={onAuthError} />
       </TabPanel>
     </div>
   );

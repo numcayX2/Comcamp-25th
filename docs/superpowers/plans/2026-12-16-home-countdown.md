@@ -5,7 +5,7 @@
 
 **Goal:** พี่ค่ายสลับส่วนบนสุดของหน้าแรกได้ 2 แบบจาก `/admin` → ตั้งค่า โดยไม่ต้อง deploy: `hero` (Hero เดิมทุกอย่าง) หรือ `countdown` (section นับถอยหลังสู่วันเปิดค่าย แทน Hero ทั้งก้อน) และตั้งวัน-เวลาเป้าหมายได้จากปฏิทินใน `/admin`
 
-**Architecture:** migration `000024` เพิ่ม 2 คอลัมน์ใน `settings` (`home_hero_mode`, `camp_start_at`) → ส่งออกทาง `GET /api/settings/public` และ `GET/PATCH /api/admin/settings` (ไม่มี endpoint ใหม่) → หน้าแรก (static) ใช้สคริปต์ก่อน paint ตั้ง `html[data-home-mode]` จากค่าที่จำไว้ในเครื่อง (ไม่มี = `countdown`) แล้วแก้ตามค่าจริงเมื่อ API ตอบ; `#sec-hero` อยู่ใน DOM เสมอ (ซ่อนด้วย CSS) และ section ใหม่ `#sec-countdown` อยู่ข้างกัน; โมเดล 3D มี instance เดียว mount ใน section ที่มองเห็น
+**Architecture:** migration `000027` เพิ่ม 2 คอลัมน์ใน `settings` (`home_hero_mode`, `camp_start_at`) → ส่งออกทาง `GET /api/settings/public` และ `GET/PATCH /api/admin/settings` (ไม่มี endpoint ใหม่) → หน้าแรก (static) ใช้สคริปต์ก่อน paint ตั้ง `html[data-home-mode]` จากค่าที่จำไว้ในเครื่อง (ไม่มี = `countdown`) แล้วแก้ตามค่าจริงเมื่อ API ตอบ; `#sec-hero` อยู่ใน DOM เสมอ (ซ่อนด้วย CSS) และ section ใหม่ `#sec-countdown` อยู่ข้างกัน; โมเดล 3D มี instance เดียว mount ใน section ที่มองเห็น
 
 **Tech Stack:** Go (chi, pgx) + PostgreSQL 16 · Astro 7 + React 19 (`/admin`) · GSAP · Three.js (`hero-3d.js` เดิม) · `node:test`
 
@@ -31,7 +31,7 @@
 
 ## Contract (ทุก slice ต้องตรงกันทุกตัวอักษร)
 
-### DB — `backend/migrations/000024_home_countdown.{up,down}.sql`
+### DB — `backend/migrations/000027_home_countdown.{up,down}.sql`
 ```sql
 ALTER TABLE settings
     ADD COLUMN IF NOT EXISTS home_hero_mode VARCHAR(16) NOT NULL DEFAULT 'countdown'
@@ -92,7 +92,7 @@ down = `DROP COLUMN IF EXISTS` ทั้งสอง เพิ่มอย่า
 ## Slices (รันขนานกัน; แต่ละ slice เป็นเจ้าของไฟล์ของตัวเองเท่านั้น)
 
 ### Slice A — Backend + OpenAPI · `codex-coding-agent`
-- ไฟล์: `backend/migrations/000024_home_countdown.{up,down}.sql`, `internal/domain/setting.go`, `internal/repository/postgres/setting_postgres.go` (Get/Update), `internal/repository/memory/memory_repos.go` (ค่าเริ่มต้นตาม migration), `internal/service/setting_service.go` (+ `setting_service_test.go`), `backend/docs/openapi.json` + `backend/internal/docs/openapi.json`
+- ไฟล์: `backend/migrations/000027_home_countdown.{up,down}.sql`, `internal/domain/setting.go`, `internal/repository/postgres/setting_postgres.go` (Get/Update), `internal/repository/memory/memory_repos.go` (ค่าเริ่มต้นตาม migration), `internal/service/setting_service.go` (+ `setting_service_test.go`), `backend/docs/openapi.json` + `backend/internal/docs/openapi.json`
 - เทสต์: mode ถูก/ผิด, `campStartAt` ถูก/ผิด/ก่อน `registrationOpenAt`, public response มีทั้งสองฟิลด์, audit details, แก้เฉพาะ mode ไม่แตะ field อื่น
 - ผ่าน: `cd backend && go vet ./... && go test ./...` (integration Postgres = SKIPPED ถ้าไม่มี `TEST_DATABASE_DSN`)
 
@@ -107,7 +107,7 @@ down = `DROP COLUMN IF EXISTS` ทั้งสอง เพิ่มอย่า
 - ผ่าน: `cd frontend && npx tsc --noEmit && node --experimental-strip-types --test src/lib/countdown.test.ts`
 
 ### Slice D — เอกสาร (หลังรวม A–C) · `deepseek-coding-agent`
-- `deploy/RUNBOOK.md` บล็อก `000024` (สำรอง DB → รัน up → build → ตรวจ → ย้อนกลับ), `AGENTS.md` (§0.2 หน้าแรก/`/admin`/API contract, §3, §6.2, §8 — ไฟล์ gitignored), `backend/README.md` รายการ migration ถ้ามี
+- `deploy/RUNBOOK.md` บล็อก `000027` (สำรอง DB → รัน up → build → ตรวจ → ย้อนกลับ), `AGENTS.md` (§0.2 หน้าแรก/`/admin`/API contract, §3, §6.2, §8 — ไฟล์ gitignored), `backend/README.md` รายการ migration ถ้ามี
 
 ## Integration & verification (main agent หลังรวม)
 1. `cd backend && go vet ./... && go test ./...`
@@ -115,8 +115,8 @@ down = `DROP COLUMN IF EXISTS` ทั้งสอง เพิ่มอย่า
 3. รัน backend dev (in-memory) + `astro dev` แล้วตรวจในเบราว์เซอร์: สลับ mode จาก `/admin` → หน้าแรกเปลี่ยนตาม; เปลี่ยนวันที่ → ตัวนับเปลี่ยน; phase ทั้ง 5 (ตั้งเป้าหมายเป็นพรุ่งนี้/วันนี้/อดีต); 360/390/768/1440px; สว่าง/มืด; reduced motion; ไม่มี JS; ไม่มี horizontal overflow; CLS ของ section = 0; 3D mount เพียงตัวเดียว
 4. `impeccable detect` บนไฟล์ UI ที่เปลี่ยน (ถ้าสคริปต์รันได้)
 
-## Deploy (เจ้าของโครงการรันเอง ตามบล็อก `000024` ใน RUNBOOK)
-สำรอง DB → `git pull` → รัน `000024_home_countdown.up.sql` ด้วย psql → `docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build` → ตรวจ `curl -fsS 127.0.0.1:6000/api/settings/public` มี `homeHeroMode` + `campStartAt` → เปิด `/admin` → ตั้งค่า ตรวจ mode/วันที่
+## Deploy (เจ้าของโครงการรันเอง ตามบล็อก `000027` ใน RUNBOOK)
+สำรอง DB → `git pull` → รัน `000027_home_countdown.up.sql` ด้วย psql → `docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build` → ตรวจ `curl -fsS 127.0.0.1:6000/api/settings/public` มี `homeHeroMode` + `campStartAt` → เปิด `/admin` → ตั้งค่า ตรวจ mode/วันที่
 ย้อนกลับเร็ว: กด `Hero เดิม` ใน `/admin` (มีผลทันที) · ย้อนเต็ม: build รุ่นก่อน + รัน down
 
 ## ความเสี่ยง

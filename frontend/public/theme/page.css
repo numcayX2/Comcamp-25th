@@ -1,29 +1,8 @@
-/* Intro veil — editorial preloader, home only.
-   Full-bleed canvas, masthead top row, oversized title, hairline progress. */
-.veil{position:fixed;top:0;right:0;bottom:0;left:0;z-index:200;display:flex;flex-direction:column;overflow:hidden;background:var(--canvas-0);color:var(--ink);padding:20px 20px calc(20px + env(safe-area-inset-bottom));transition:transform .9s cubic-bezier(.76,0,.24,1)}
-.veil.is-done{transform:translateY(-101%)}
+/* Intro veil — the mosaic curtain (style K), home only.
+   One dark sheet painted before JS; scripts/intro/mosaic-intro.ts appends the canvas and
+   takes over. The animation is a failsafe, not motion: it hides the curtain if that script
+   never runs. The script sets `animation:none` once it starts, so slow devices can finish. */
+.veil{position:fixed;top:0;right:0;bottom:0;left:0;z-index:200;overflow:hidden;background:var(--veil,#0B0F19);animation:veil-failsafe 0s linear 4s forwards}
+.veil.is-done{pointer-events:none}
 .veil[hidden]{display:none}
-.veil-mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
-.veil-top{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding-bottom:14px;border-bottom:1px solid var(--rule)}
-.veil-brand{font-weight:700;font-size:1rem}
-.veil-ed{font-size:.75rem;color:var(--ink-3);letter-spacing:0}
-.veil-center{position:relative;z-index:1;margin:auto 0;padding:32px 0}
-.veil-kicker{margin:0 0 12px;font-size:.8125rem;color:var(--ink-3);letter-spacing:0;animation:veil-fade .7s ease both}
-.veil-display{margin:0;font-weight:700;font-size:clamp(3.5rem,15vw,8.5rem);line-height:.92;letter-spacing:-.03em}
-.veil-display .vl{display:block;overflow:hidden}
-.veil-display .vl i{display:block;font-style:normal;animation:veil-rise .9s cubic-bezier(.22,1,.36,1) both}
-.veil-display .vl:nth-child(2) i{animation-delay:.09s}
-.veil-display .ol{color:transparent;-webkit-text-stroke:2px var(--ink)}
-.veil-thai{margin:16px 0 0;font-weight:600;font-size:clamp(1.2rem,3.6vw,1.9rem);line-height:1.4;animation:veil-fade .7s ease .18s both}
-.veil-sub{margin:10px 0 0;font-size:.9375rem;line-height:1.75;color:var(--ink-2);animation:veil-fade .7s ease .26s both}
-.veil-sub .nowrap,.veil-thai .nowrap{white-space:nowrap}
-.veil-ghost{position:absolute;z-index:0;right:-1vw;bottom:9vh;font-family:var(--font-mono);font-weight:600;font-size:clamp(10rem,32vw,24rem);line-height:1;color:transparent;-webkit-text-stroke:1px var(--rule-strong);pointer-events:none;user-select:none}
-@keyframes veil-rise{from{transform:translateY(112%)}}
-@keyframes veil-fade{from{opacity:0;transform:translateY(10px)}}
-.veil-foot{border-top:1px solid var(--rule);padding-top:14px}
-.veil-row{display:flex;align-items:baseline;justify-content:space-between;gap:16px;font-size:.8125rem;color:var(--ink-2)}
-.veil-count{color:var(--ink-3)}
-.veil-rule{display:block;height:2px;margin-top:10px;background:var(--rule)}
-.veil-rule i{display:block;height:100%;background:var(--ink);transform:scaleX(0);transform-origin:left}
-@media(min-width:768px){.veil{padding:28px 40px calc(28px + env(safe-area-inset-bottom))}}
-@media(prefers-reduced-motion:reduce){.veil,.veil.is-done{transition:none !important;will-change:auto !important}.veil-kicker,.veil-display .vl i,.veil-thai,.veil-sub{animation:none !important}}
+@keyframes veil-failsafe{to{visibility:hidden;pointer-events:none}}

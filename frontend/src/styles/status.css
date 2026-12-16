@@ -832,7 +832,7 @@
   --color-border: rgba(18, 19, 22, 0.18);
   --color-border-subtle: rgba(18, 19, 22, 0.18);
   --color-btn-dark: #121316;
-  --color-btn-dark-text: #F9F8F4;
+  --color-btn-dark-text: #F5F5F5;
   background: var(--sd-line-lime);
   position: relative;
   isolation: isolate; /* the decoration's z-index -1 paints above the lime, below the content */

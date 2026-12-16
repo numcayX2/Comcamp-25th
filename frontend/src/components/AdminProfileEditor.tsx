@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Check, TriangleAlert } from 'lucide-react';
+import { Check, GraduationCap, HeartPulse, Megaphone, NotebookPen, TriangleAlert, UserRound, Users } from 'lucide-react';
+import { SectionHeading, SectionIcon } from './admin/ui/SectionHeading';
 import { StatefulButton } from './admin/ui/StatefulButton';
 import { useDoneSignal } from './admin/ui/motion';
 import {
@@ -53,7 +54,9 @@ import {
   INPUT_BORDER,
   PILL_GHOST,
   RULE,
+  SUCCESS,
   SURFACE_SUBTLE,
+  TECH,
   WARNING,
 } from './admin-ui';
 
@@ -334,6 +337,8 @@ export function AdminProfileEditor({
   onClose,
   onAuthError,
   onDirtyChange,
+  layout = 'inline',
+  requestCloseRef,
 }: {
   app: Application;
   token: string;
@@ -343,6 +348,10 @@ export function AdminProfileEditor({
   onAuthError: (err: unknown) => boolean;
   /** Notifies parent when the editor has unsaved changes so row switches can guard against accidental loss. */
   onDirtyChange?: (dirty: boolean) => void;
+  /** 'sheet' renders the desktop side-sheet form (title block hidden, sticky footer); default is the inline panel. */
+  layout?: 'inline' | 'sheet';
+  /** Receives the guarded close handler so the sheet's X, backdrop and Esc can request a close. */
+  requestCloseRef?: { current: ((then?: () => void) => void) | null };
 }) {
   const baseForm = useMemo(() => initialForm(app), [app]);
   const [form, setForm] = useState<Form>(() => initialForm(app));
@@ -352,6 +361,7 @@ export function AdminProfileEditor({
   const savingRef = useRef(false);
   const [saveDone, bumpSaveDone] = useDoneSignal();
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const pendingThenRef = useRef<(() => void) | null>(null);
   const firstRef = useRef<HTMLInputElement>(null);
   const keepEditingRef = useRef<HTMLButtonElement>(null);
   const pid = `pe-${app.id}`;
@@ -382,7 +392,10 @@ export function AdminProfileEditor({
   function set<K extends keyof Form>(key: K, value: Form[K]) {
     setForm((f) => ({ ...f, [key]: value }));
     setErrors((e) => (e[key] ? { ...e, [key]: undefined } : e));
-    if (confirmDiscard) setConfirmDiscard(false);
+    if (confirmDiscard) {
+      setConfirmDiscard(false);
+      pendingThenRef.current = null;
+    }
   }
 
   function toggleReferral(code: ReferralCode) {
@@ -396,17 +409,34 @@ export function AdminProfileEditor({
     if (code === 'other') {
       setErrors((e) => (e.referralOther ? { ...e, referralOther: undefined } : e));
     }
-    if (confirmDiscard) setConfirmDiscard(false);
+    if (confirmDiscard) {
+      setConfirmDiscard(false);
+      pendingThenRef.current = null;
+    }
   }
 
-  function requestClose() {
+  function requestClose(then?: () => void) {
     if (saving || savingRef.current) return;
     if (dirty) {
+      pendingThenRef.current = then ?? null;
       setConfirmDiscard(true);
       return;
     }
-    onClose();
+    (then ?? onClose)();
   }
+
+  const isSheet = layout === 'sheet';
+
+  // Point the sheet's close requests (X, backdrop, Esc) at this editor's guarded close.
+  useEffect(() => {
+    if (requestCloseRef) requestCloseRef.current = requestClose;
+  });
+  useEffect(
+    () => () => {
+      if (requestCloseRef) requestCloseRef.current = null;
+    },
+    [requestCloseRef],
+  );
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -489,6 +519,41 @@ export function AdminProfileEditor({
     };
   };
 
+  const dirtyChip = dirty ? (
+    <span
+      className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold"
+      style={{ borderColor: WARNING, color: WARNING }}
+    >
+      มีการแก้ไขที่ยังไม่บันทึก
+    </span>
+  ) : null;
+
+  const submitButton = (
+    <StatefulButton
+      type="submit"
+      busy={saving}
+      busyLabel="กำลังบันทึก…"
+      doneSignal={saveDone}
+      doneLabel="บันทึกแล้ว"
+      className={`min-h-11 rounded-full px-6 py-2.5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-50 ${FOCUS}`}
+      style={{ backgroundColor: BTN_DARK, color: BTN_DARK_TEXT }}
+    >
+      บันทึกการแก้ไข
+    </StatefulButton>
+  );
+
+  const closeButton = (
+    <button
+      type="button"
+      onClick={() => requestClose()}
+      disabled={saving}
+      className={`inline-flex min-h-11 items-center justify-center rounded-full px-4 py-2.5 text-sm underline underline-offset-4 disabled:opacity-50 ${FOCUS}`}
+      style={{ color: INK_2 }}
+    >
+      {isSheet ? 'ยกเลิก' : 'ปิด'}
+    </button>
+  );
+
   return (
     <form
       id={`profile-editor-${app.id}`}
@@ -502,32 +567,31 @@ export function AdminProfileEditor({
           e.stopPropagation();
           if (confirmDiscard) {
             setConfirmDiscard(false);
+            pendingThenRef.current = null;
             return;
           }
           requestClose();
         }
       }}
-      className="border-t py-6"
+      className={isSheet ? 'flex min-h-full flex-col' : 'border-t py-6'}
       style={{ borderColor: RULE }}
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-lg font-bold leading-[1.35]" style={{ color: INK }}>
-          แก้ไขข้อมูลผู้สมัคร
-        </h2>
-        {dirty && (
-          <span
-            className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold"
-            style={{ borderColor: WARNING, color: WARNING }}
-          >
-            มีการแก้ไขที่ยังไม่บันทึก
-          </span>
-        )}
-      </div>
-      <p className="mt-1 max-w-[62ch] text-sm leading-7" style={{ color: INK_3 }}>
-        พี่ค่ายแก้ไขได้ทุกช่อง รวมถึงเบอร์โทรและอีเมล ระบบตรวจสอบข้อมูลเหมือนตอนสมัคร และบันทึกค่าเก่า → ค่าใหม่พร้อมเหตุผลลงประวัติการใช้งาน (ช่อง Facebook บันทึกเฉพาะว่ามีการแก้ไข ไม่บันทึกค่า)
-      </p>
-
-      <div className="mt-5 grid gap-x-6 gap-y-4 md:grid-cols-2">
+      {!isSheet && (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-bold leading-[1.35]" style={{ color: INK }}>
+              แก้ไขข้อมูลผู้สมัคร
+            </h2>
+            {dirtyChip}
+          </div>
+          <p className="mt-1 max-w-[62ch] text-sm leading-7" style={{ color: INK_3 }}>
+            พี่ค่ายแก้ไขได้ทุกช่อง รวมถึงเบอร์โทรและอีเมล ระบบตรวจสอบข้อมูลเหมือนตอนสมัคร และบันทึกค่าเก่า → ค่าใหม่พร้อมเหตุผลลงประวัติการใช้งาน (ช่อง Facebook บันทึกเฉพาะว่ามีการแก้ไข ไม่บันทึกค่า)
+          </p>
+        </>
+      )}
+      <div className={isSheet ? 'flex-1 px-6 pt-5 pb-6' : undefined}>
+      <div className={isSheet ? 'grid gap-x-6 gap-y-4 md:grid-cols-2' : 'mt-5 grid gap-x-6 gap-y-4 md:grid-cols-2'}>
+        <SectionHeading first icon={UserRound} color={TECH} title="ข้อมูลผู้สมัคร" note="ชื่อ ช่องทางติดต่อ และ Facebook" />
         <Field id={`${pid}-fullName`} label="ชื่อ-นามสกุล" error={errors.fullName}>
           <input {...input('fullName', { ref: firstRef, autoComplete: 'off' })} />
         </Field>
@@ -564,6 +628,7 @@ export function AdminProfileEditor({
         <Field id={`${pid}-facebookName`} label="ชื่อใน Facebook" hint="ไม่บังคับ" error={errors.facebookName}>
           <input {...input('facebookName', { autoComplete: 'off' })} />
         </Field>
+        <SectionHeading icon={Users} color={SUCCESS} title="ผู้ปกครอง" note="ไม่บังคับ ใช้ติดต่อกรณีจำเป็น" />
         <div className="md:col-span-2">
           <Field id={`${pid}-parentName`} label="ชื่อ-นามสกุลผู้ปกครอง" hint="ไม่บังคับ" error={errors.parentName}>
             <input {...input('parentName', { autoComplete: 'off', maxLength: PARENT_NAME_MAX })} />
@@ -584,6 +649,7 @@ export function AdminProfileEditor({
             })}
           />
         </Field>
+        <SectionHeading icon={GraduationCap} color={AMBER_TEXT} title="การศึกษาและการสมัคร" note="โรงเรียน ระดับชั้น ไซส์เสื้อ และเหตุผลการสมัคร" />
         <Field id={`${pid}-school`} label="โรงเรียน / สถานศึกษา" error={errors.school}>
           <input {...input('school')} />
         </Field>
@@ -660,20 +726,26 @@ export function AdminProfileEditor({
             <textarea {...input('motivation', { rows: 3 })} />
           </Field>
         </div>
+        <SectionHeading icon={HeartPulse} color={DANGER} title="สุขภาพ" note="ข้อมูลอ่อนไหว เห็นเฉพาะพี่ค่าย" />
         <Field id={`${pid}-allergies`} label="การแพ้อาหาร" hint="ไม่บังคับ" error={errors.allergies}>
           <textarea {...input('allergies', { rows: 2, maxLength: ALLERGIES_MAX })} />
         </Field>
         <Field id={`${pid}-medicalConditions`} label="โรคประจำตัว" hint="ไม่บังคับ" error={errors.medicalConditions}>
           <textarea {...input('medicalConditions', { rows: 2, maxLength: MEDICAL_CONDITIONS_MAX })} />
         </Field>
-        <fieldset className="border-t pt-4 md:col-span-2" style={{ borderColor: RULE }}>
-          <legend className="text-sm font-semibold" style={{ color: INK }}>
-            รู้จักค่ายจาก
-            <span className="ml-2 font-normal" style={{ color: INK_3 }}>
-              ไม่บังคับ (เลือกได้หลายช่องทาง)
+        <fieldset className="mt-3 border-t pt-6 md:col-span-2" style={{ borderColor: RULE }}>
+          <legend className="float-left flex w-full items-center gap-3">
+            <SectionIcon icon={Megaphone} color={TECH} />
+            <span className="min-w-0">
+              <span className="block text-[15px] font-semibold leading-6" style={{ color: INK }}>
+                รู้จักค่ายจาก
+              </span>
+              <span className="block text-xs font-normal leading-5" style={{ color: INK_3 }}>
+                ไม่บังคับ (เลือกได้หลายช่องทาง)
+              </span>
             </span>
           </legend>
-          <div className="mt-3 flex flex-wrap items-start gap-x-4 gap-y-3">
+          <div className="clear-left flex flex-wrap items-start gap-x-4 gap-y-3 pt-4">
             {REFERRAL_GROUPS.map((group) => {
               const single = group.options.length === 1;
               return (
@@ -743,6 +815,7 @@ export function AdminProfileEditor({
             </div>
           )}
         </fieldset>
+        <SectionHeading icon={NotebookPen} color={INK_2} title="บันทึกการแก้ไข" note="ค่าเก่า → ค่าใหม่และเหตุผลจะอยู่ในประวัติการใช้งาน" />
         <div className="md:col-span-2">
           <Field id={`${pid}-reason`} label="เหตุผลการแก้ไข" hint="บันทึกในประวัติ แนะนำให้ระบุ" error={errors.reason}>
             <input {...input('reason', { placeholder: 'เช่น ผู้ปกครองแจ้งแก้ไขเบอร์โทร', maxLength: 500 })} />
@@ -773,7 +846,9 @@ export function AdminProfileEditor({
               type="button"
               onClick={() => {
                 onDirtyChange?.(false);
-                onClose();
+                const next = pendingThenRef.current ?? onClose;
+                pendingThenRef.current = null;
+                next();
               }}
               className={`inline-flex min-h-11 items-center justify-center rounded-full border px-5 py-2 text-sm font-semibold transition-colors hover:bg-[var(--color-btn-ghost-hover)] ${FOCUS}`}
               style={{ borderColor: DANGER, color: DANGER }}
@@ -783,7 +858,10 @@ export function AdminProfileEditor({
             <button
               ref={keepEditingRef}
               type="button"
-              onClick={() => setConfirmDiscard(false)}
+              onClick={() => {
+                setConfirmDiscard(false);
+                pendingThenRef.current = null;
+              }}
               className={PILL_GHOST}
               style={{ borderColor: RULE, color: INK }}
             >
@@ -792,32 +870,34 @@ export function AdminProfileEditor({
           </div>
         </div>
       )}
-
-      <div className="mt-6 flex flex-wrap items-center gap-3">
-        <StatefulButton
-          type="submit"
-          busy={saving}
-          busyLabel="กำลังบันทึก…"
-          doneSignal={saveDone}
-          doneLabel="บันทึกแล้ว"
-          className={`min-h-11 rounded-full px-6 py-2.5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-50 ${FOCUS}`}
-          style={{ backgroundColor: BTN_DARK, color: BTN_DARK_TEXT }}
-        >
-          บันทึกการแก้ไข
-        </StatefulButton>
-        <button
-          type="button"
-          onClick={requestClose}
-          disabled={saving}
-          className={`inline-flex min-h-11 items-center justify-center rounded-full px-4 py-2.5 text-sm underline underline-offset-4 disabled:opacity-50 ${FOCUS}`}
-          style={{ color: INK_2 }}
-        >
-          ปิด
-        </button>
       </div>
-      <p className="mt-4 text-xs leading-6" style={{ color: INK_3 }}>
-        กด Esc เพื่อปิดหน้าแก้ไข
-      </p>
+
+      {isSheet ? (
+        <div
+          className="sticky bottom-0 mt-auto flex flex-wrap items-center gap-3 border-t px-6 py-4"
+          style={{ borderColor: RULE, backgroundColor: 'var(--bg-card)' }}
+        >
+          {dirty ? (
+            <span className="mr-auto">{dirtyChip}</span>
+          ) : (
+            <p className="mr-auto hidden text-sm sm:block" style={{ color: INK_3 }}>
+              ตรวจครบแล้ว? บันทึกเพื่อเก็บค่าใหม่ลงประวัติ
+            </p>
+          )}
+          {closeButton}
+          {submitButton}
+        </div>
+      ) : (
+        <>
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            {submitButton}
+            {closeButton}
+          </div>
+          <p className="mt-4 text-xs leading-6" style={{ color: INK_3 }}>
+            กด Esc เพื่อปิดหน้าแก้ไข
+          </p>
+        </>
+      )}
     </form>
   );
 }

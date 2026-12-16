@@ -23,6 +23,9 @@ const (
 // fields are populated for typed money inquiries (empty for goods inquiries and uploaded forms).
 // FacebookURL (normalized) and FacebookName are the optional Facebook profile of any inquiry
 // (migration 000023, "" = not given; stored as NULL).
+// Photo is the optional square profile picture / logo of a money or goods sponsor (migration
+// 000026, nil = none); PhotoConsent records that the sponsor allowed its use in the camp's
+// thank-you images and social posts, and is always true when Photo is set. Both are staff-only.
 type SponsorInquiry struct {
 	ID           int64
 	Name         string
@@ -41,12 +44,14 @@ type SponsorInquiry struct {
 	FacebookName string
 	File         *SponsorInquiryFile
 	Slip         *SponsorInquiryFile
+	Photo        *SponsorInquiryFile
+	PhotoConsent bool
 	HandledAt    *time.Time
 	CreatedAt    time.Time
 }
 
-// SponsorInquiryFile is the stored metadata of an attached form (migration 000016) or transfer
-// slip (migration 000019). Path is
+// SponsorInquiryFile is the stored metadata of an attached form (migration 000016), transfer
+// slip (migration 000019) or profile picture (migration 000026). Path is
 // relative to UPLOAD_DIR ("sponsor-docs/<name>") and never serialized; the upload time is the
 // inquiry's CreatedAt.
 type SponsorInquiryFile struct {

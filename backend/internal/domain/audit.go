@@ -17,6 +17,9 @@ const (
 	// AuditPaymentDeadlineUpdate: staff granted, changed or cleared an applicant's payment deadline
 	// extension (PATCH /api/admin/applications/{id}/payment-deadline).
 	AuditPaymentDeadlineUpdate AuditAction = "application.payment_deadline.update"
+	// AuditFollowUpUpdate: staff saved the follow-up record of an applicant (contact status,
+	// forfeit decision, note). Details never carry the note text (migration 000025).
+	AuditFollowUpUpdate AuditAction = "application.followup.update"
 	// Confirmation email lifecycle events (no admin; Details use maskedEmail only).
 	AuditEmailRegistrationSent   AuditAction = "application.email.registration.sent"
 	AuditEmailRegistrationFailed AuditAction = "application.email.registration.failed"
@@ -55,6 +58,15 @@ const (
 	AuditTargetSponsor              = "sponsor"
 )
 
+// Sponsor thank-you posters (migration 000024). Details carry only the poster id, mime and size.
+const (
+	AuditSponsorThanksCreate  AuditAction = "sponsor.thanks.create"
+	AuditSponsorThanksUpdate  AuditAction = "sponsor.thanks.update"
+	AuditSponsorThanksDelete  AuditAction = "sponsor.thanks.delete"
+	AuditSponsorThanksReorder AuditAction = "sponsor.thanks.reorder"
+	AuditTargetSponsorThanks              = "sponsor_thanks"
+)
+
 // Sponsor inquiry / donation events (migration 000015). Mutations are written in the same
 // transaction as the change; details never carry personal data beyond what is listed per action.
 const (
@@ -63,6 +75,8 @@ const (
 	AuditSponsorInquiryDelete    AuditAction = "sponsor.inquiry.delete"
 	AuditSponsorInquiryFileView  AuditAction = "sponsor.inquiry.file.view"
 	AuditSponsorInquirySlipView  AuditAction = "sponsor.inquiry.slip.view"
+	// AuditSponsorInquiryPhotoView: staff opened the optional profile picture (migration 000026).
+	AuditSponsorInquiryPhotoView AuditAction = "sponsor.inquiry.photo.view"
 	AuditSponsorNotifyUpdate     AuditAction = "sponsor.notify.update"
 	AuditSponsorDonationCreate   AuditAction = "sponsor.donation.create"
 	AuditSponsorDonationUpdate   AuditAction = "sponsor.donation.update"

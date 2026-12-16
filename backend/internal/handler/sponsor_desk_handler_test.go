@@ -401,6 +401,7 @@ func TestSponsorDesk_AdminRoutesRequireToken(t *testing.T) {
 		{http.MethodDelete, "/api/admin/sponsor-inquiries/1"},
 		{http.MethodGet, "/api/admin/sponsor-inquiries/1/file"},
 		{http.MethodGet, "/api/admin/sponsor-inquiries/1/slip"},
+		{http.MethodGet, "/api/admin/sponsor-inquiries/1/photo"},
 		{http.MethodGet, "/api/admin/sponsor-notify-emails"},
 		{http.MethodPut, "/api/admin/sponsor-notify-emails"},
 		{http.MethodGet, "/api/admin/sponsor-donations"},

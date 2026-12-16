@@ -54,6 +54,10 @@ func cloneInquiry(i *domain.SponsorInquiry) *domain.SponsorInquiry {
 		f := *i.Slip
 		c.Slip = &f
 	}
+	if i.Photo != nil {
+		f := *i.Photo
+		c.Photo = &f
+	}
 	return &c
 }
 

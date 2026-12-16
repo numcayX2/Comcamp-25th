@@ -85,7 +85,7 @@ chmod +x deploy/postgres-init/01-run-up-migrations.sh
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
 
-ตรวจสอบสถานะ Healthcheck และ Log การรัน Migration (`000001`–`000024`):
+ตรวจสอบสถานะ Healthcheck และ Log การรัน Migration (`000001`–`000027`):
 
 ```bash
 docker compose -f docker-compose.prod.yml --env-file .env.prod ps
@@ -125,7 +125,7 @@ docker compose -f docker-compose.prod.yml --env-file .env.prod exec \
 
 เนื่องจาก `edge-proxy` ผูกพอร์ตที่ `127.0.0.1:8080` (HTTP) บนเครื่องโฮสต์ ให้ต่อ Reverse Proxy หลักของภาควิชา (เช่น Host Nginx + Let's Encrypt / Cloudflare Tunnel) เข้ามาที่ `127.0.0.1:8080` โดยตั้งค่าสำคัญ 3 จุด:
 
-1. **`client_max_body_size 10m;`** — ป้องกัน Host Proxy บล็อกไฟล์สลิปขนาด `1–5 MB` ด้วยค่าเริ่มต้น `1m`
+1. **`client_max_body_size 12m;`** — ป้องกัน Host Proxy บล็อกไฟล์สลิปขนาด `1–5 MB` ด้วยค่าเริ่มต้น `1m` (ต้อง ≥ `12m` ตั้งแต่ migration `000026` เพราะฟอร์มผู้สนับสนุนส่งแบบฟอร์ม 8 MB + สลิป 1.5 MB + รูปโปรไฟล์ 1.5 MB ได้ในคำขอเดียว)
 2. **ส่งต่อ Header IP จริง (`X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`)**
 3. **ตั้ง `TRUSTED_PROXIES` / `set_real_ip_from`** ให้ตรงกัน เพื่อไม่ให้ Go RateLimiter มองผู้ใช้ทุกคนเป็น IP เดียวกัน
 
@@ -140,7 +140,7 @@ server {
     ssl_certificate_key /etc/letsencrypt/live/comcamp.cs.science.ac.th/privkey.pem;
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
 
-    client_max_body_size 10m;
+    client_max_body_size 12m;
 
     location / {
         proxy_pass http://127.0.0.1:8080;
@@ -291,7 +291,7 @@ curl -sS -o /dev/null -w "%{http_code}\n" http://127.0.0.1:${EDGE_HTTP_PORT:-808
 > ```
 > ถ้า `nginx -t` ไม่ผ่าน ห้ามสร้าง `edge-proxy` ใหม่ (container เดิมยังทำงานต่อด้วย config เก่า)
 
-> **ถ้าการอัปเดตมี Migration ใหม่ (เช่น `000011`, `000013`, `000014`, `000015`, `000016`, `000017`, `000018`, `000019`, `000020`, `000021`, `000022`, `000023`, `000024`) ห้ามใช้คำสั่งด้านบนตรงๆ** ให้ทำตามบล็อกของ migration นั้นด้านล่าง เพราะ `docker-entrypoint-initdb.d` ไม่รัน Migration บน Volume ที่มีข้อมูลอยู่แล้ว
+> **ถ้าการอัปเดตมี Migration ใหม่ (เช่น `000011`, `000013`, `000014`, `000015`, `000016`, `000017`, `000018`, `000019`, `000020`, `000021`, `000022`, `000023`, `000024`, `000025`, `000027`) ห้ามใช้คำสั่งด้านบนตรงๆ** ให้ทำตามบล็อกของ migration นั้นด้านล่าง เพราะ `docker-entrypoint-initdb.d` ไม่รัน Migration บน Volume ที่มีข้อมูลอยู่แล้ว
 
 ### Phase 5 deploy (migration `000011`)
 
@@ -762,9 +762,10 @@ curl -fsS http://127.0.0.1:6000/api/health
 - **Build ใหม่บน Schema เก่า:** endpoint ที่โหลดใบสมัคร (สมัคร, `/status`, `/admin`) และ `/admin#sponsors` (ผู้สนใจสนับสนุน, รายการบริจาค) รวมถึงการส่งฟอร์ม `/sponsor` ตอบ `500` — แก้โดยรันข้อ 2 ทันที
 - **ย้อนกลับ:** deploy backend รุ่นก่อนหน้าก่อน แล้วจึงรัน `000023_facebook_profile.down.sql` — ลิงก์/ชื่อ Facebook ที่บันทึกไว้หายทั้งหมด (ถ้าต้องเก็บไว้ ให้ส่งออก CSV ที่ `/admin` ก่อน: สองคอลัมน์ท้ายไฟล์คือ `Facebook (ลิงก์)` และ `Facebook (ชื่อ)`); ถ้าย้อน `000022` ด้วย ให้รัน down ของ `000023` ก่อน `000022`
 
-### Migration `000024` (หน้าแรก: นับถอยหลังวันเปิดค่าย สลับจาก `/admin`)
 
-`000024_home_countdown.up.sql` **เพิ่มอย่างเดียว**: เพิ่ม 2 คอลัมน์ในแถวเดียวของ `settings` — `home_hero_mode` (`'hero'` | `'countdown'`, ค่าเริ่มต้น `'hero'` — หน้าแรกยังเป็น Hero เดิมจนกว่าพี่ค่ายจะเปิดนับถอยหลังเอง) และ `camp_start_at` (`TIMESTAMPTZ`, ค่าเริ่มต้น `2027-02-05 08:00:00+07`) ส่งออกทาง `GET /api/settings/public` (`homeHeroMode`, `campStartAt`) และ `GET`/`PATCH /api/admin/settings`; พี่ค่ายสลับส่วนบนสุดของหน้าแรก (`Hero เดิม` ↔ `นับถอยหลังวันเปิดค่าย`) และตั้งวัน-เวลาเป้าหมายได้ที่ `/admin#settings` มีผลทันทีไม่ต้อง deploy; รันซ้ำได้ — backend รุ่นก่อนหน้าไม่อ่านคอลัมน์นี้ จึงรันขณะระบบเดิมทำงานอยู่ได้ **แต่ backend ตัวใหม่อ่าน `settings` ทุกคำขอ `/api/settings/public` — ต้องรันข้อ 2 ก่อนข้อ 4 เสมอ**
+### Migration `000024` (โปสเตอร์ขอบคุณผู้สนับสนุนบนหน้าแรก)
+
+`000024_sponsor_thanks.up.sql` **สร้างตารางใหม่เท่านั้น** — `sponsor_thanks` (`id UUID PK`, `alt_text TEXT NOT NULL` 1–160 ตัวอักษร, `image_path`/`image_mime`/`image_hash`, `width`/`height`, `sort_order`, `created_at`/`updated_at`, CHECK รูปต้องเป็นสี่เหลี่ยมจัตุรัส ±3% และด้านละ 400–4096 px) ไม่แก้ตารางเดิม และรันซ้ำได้ (`CREATE TABLE IF NOT EXISTS` + `CREATE INDEX IF NOT EXISTS`). ไฟล์โปสเตอร์เก็บที่ `${UPLOAD_DIR}/sponsor-thanks/` (PNG/JPEG/WebP ≤ 3 MB, **ห้าม SVG**); แอดมินอัปโหลดที่ `/admin` → ผู้สนับสนุน → แท็บ `ภาพขอบคุณบนหน้าแรก`; หน้าแรกแสดงเป็นส่วน `#thanks` ต่อจากแกลเลอรี (ซ่อนไว้เมื่อยังไม่มีโปสเตอร์)
 
 ```bash
 cd ~/comcamp25
@@ -781,7 +782,76 @@ chmod 600 "$F"; ls -l "$F"
 $C exec -T db pg_restore -l < "$F" | head
 
 # 2. รัน 000024 up ขณะ backend เดิมยังทำงาน
-$C exec -T db psql -v ON_ERROR_STOP=1 -U "$DB_USER" -d "$DB_NAME" < backend/migrations/000024_home_countdown.up.sql
+$C exec -T db psql -v ON_ERROR_STOP=1 -U "$DB_USER" -d "$DB_NAME" < backend/migrations/000024_sponsor_thanks.up.sql
+
+# 3. ตรวจ: ต้องได้ sponsor_thanks และคอลัมน์ 10 ตัว
+$C exec db psql -U "$DB_USER" -d "$DB_NAME" -Atc "select to_regclass('public.sponsor_thanks')"
+$C exec db psql -U "$DB_USER" -d "$DB_NAME" -Atc "select count(*) from information_schema.columns where table_name = 'sponsor_thanks'"
+
+# 4. Build และเปิด backend + frontend ตัวใหม่
+$C up -d --build backend frontend
+curl -fsS http://127.0.0.1:6000/api/health
+```
+
+- หลัง deploy: `/admin` → ผู้สนับสนุน → `ภาพขอบคุณบนหน้าแรก` → อัปโหลดโปสเตอร์ทดสอบ (สี่เหลี่ยมจัตุรัส + ข้อความ alt) → เปิดหน้าแรก เลื่อนไปใต้แกลเลอรี ต้องเห็นส่วน `ขอบคุณผู้ร่วมสนับสนุนค่าย` และโปสเตอร์ (ลบรายการทดสอบทิ้งหลังตรวจ)
+- **Build ใหม่บน Schema เก่า:** `GET /api/sponsor-thanks` และแท็บใหม่ใน `/admin` ตอบ `500` (ส่วน `#thanks` บนหน้าแรกซ่อนอยู่ ระบบรับสมัครทำงานปกติ) — แก้โดยรันข้อ 2
+- **ย้อนกลับ:** deploy backend รุ่นก่อนหน้าก่อน แล้วจึงรัน `000024_sponsor_thanks.down.sql` — **โปสเตอร์ทุกรูปหายจากหน้าแรก** (แถวในฐานข้อมูลถูกลบ; ไฟล์ใน `UPLOAD_DIR/sponsor-thanks/` ยังอยู่ ลบเองถ้าไม่ต้องการ)
+
+### Migration `000025` (ติดตามผู้สมัครรายคนใน `/admin`)
+
+`000025_applicant_followups.up.sql` **สร้างตารางใหม่เท่านั้น** — `applicant_followups` (`applicant_id UUID PK` อ้าง `applicants(id)` `ON DELETE CASCADE`, `contact_status` `PENDING`/`CONTACTED`, `forfeit_decision` `AGREED`/`NOT_YET` หรือ NULL, `note` ≤ 500 ตัวอักษร, `updated_by BIGINT` อ้าง `admins(id)` `ON DELETE SET NULL`, `updated_at`) ไม่แก้ตารางเดิมและรันซ้ำได้ (`CREATE TABLE IF NOT EXISTS`) ตารางแยกนี้ทำให้การบันทึกการติดตามไม่แตะ `applicants.updated_at` (ซึ่งเป็นฐานของ grace 24 ชม. ของกำหนดชำระ) — พี่ค่ายใช้ที่ `/admin` → รายละเอียดของแถว → `การติดตามของพี่ค่าย`; `ตกลงสละสิทธิ์` เป็นเพียงบันทึก ไม่เปลี่ยนสถานะใบสมัคร (ต้องเปลี่ยนสถานะด้วยช่องเดิม) และข้อมูลนี้ไม่ปรากฏใน `/status`, `/applicants` หรืออีเมลใด ๆ
+
+```bash
+cd ~/comcamp25
+git pull --ff-only origin main
+set -a; . ./.env.prod; set +a
+C="docker compose -f docker-compose.prod.yml --env-file .env.prod"
+B="$HOME/cc25-backups/db"
+
+# 1. สำรองฐานข้อมูลก่อนเสมอ — ถ้าคำสั่งใดล้มเหลว ห้ามไปข้อ 2
+mkdir -p "$B"
+F="$B/cc25_db_pre000025_$(date +%Y%m%d_%H%M%S).dump"
+$C exec -T db pg_dump -U "$DB_USER" -d "$DB_NAME" -F c > "$F"
+chmod 600 "$F"; ls -l "$F"
+$C exec -T db pg_restore -l < "$F" | head
+
+# 2. รัน 000025 up ขณะ backend เดิมยังทำงาน
+$C exec -T db psql -v ON_ERROR_STOP=1 -U "$DB_USER" -d "$DB_NAME" < backend/migrations/000025_applicant_followups.up.sql
+
+# 3. ตรวจ: ต้องได้ applicant_followups และคอลัมน์ 6 ตัว
+$C exec db psql -U "$DB_USER" -d "$DB_NAME" -Atc "select to_regclass('public.applicant_followups')"
+$C exec db psql -U "$DB_USER" -d "$DB_NAME" -Atc "select count(*) from information_schema.columns where table_name = 'applicant_followups'"
+
+# 4. Build และเปิด backend + frontend ตัวใหม่
+$C up -d --build backend frontend
+curl -fsS http://127.0.0.1:6000/api/health
+```
+
+- หลัง deploy: `/admin#applications` → เปิด `รายละเอียด` ของใบทดสอบ → `การติดตามของพี่ค่าย` → เลือก `ติดต่อแล้ว` + พิมพ์บันทึก → `บันทึกการติดตาม` → แถวต้องขึ้นชิป `ติดต่อแล้ว` และเปิด `/status` ด้วยรหัสใบนั้นต้อง **ไม่** มีข้อมูลการติดตาม จากนั้นลบบันทึกทดสอบ (เปิดแผงเดิม เลือก `รอติดต่อ` ล้างข้อความ แล้วบันทึก) หรือลบใบทดสอบ
+- **Build ใหม่บน Schema เก่า:** `GET /api/admin/applications` ตอบ `500` (หน้า `/admin` ใช้งานไม่ได้จนรันข้อ 2) — ส่วน `/register`, `/status` และหน้าแรกทำงานปกติ
+- **ย้อนกลับ:** deploy backend รุ่นก่อนหน้าก่อน แล้วจึงรัน `000025_applicant_followups.down.sql` — บันทึกการติดตามทั้งหมดหาย (ไม่กระทบสถานะใบสมัครหรือกำหนดชำระ)
+
+
+### Migration `000027` (หน้าแรก: นับถอยหลังวันเปิดค่าย สลับจาก `/admin`)
+
+`000027_home_countdown.up.sql` **เพิ่มอย่างเดียว**: เพิ่ม 2 คอลัมน์ในแถวเดียวของ `settings` — `home_hero_mode` (`'hero'` | `'countdown'`, ค่าเริ่มต้น `'hero'` — หน้าแรกยังเป็น Hero เดิมจนกว่าพี่ค่ายจะเปิดนับถอยหลังเอง) และ `camp_start_at` (`TIMESTAMPTZ`, ค่าเริ่มต้น `2027-02-05 08:00:00+07`) ส่งออกทาง `GET /api/settings/public` (`homeHeroMode`, `campStartAt`) และ `GET`/`PATCH /api/admin/settings`; พี่ค่ายสลับส่วนบนสุดของหน้าแรก (`Hero เดิม` ↔ `นับถอยหลังวันเปิดค่าย`) และตั้งวัน-เวลาเป้าหมายได้ที่ `/admin#settings` มีผลทันทีไม่ต้อง deploy; รันซ้ำได้ — backend รุ่นก่อนหน้าไม่อ่านคอลัมน์นี้ จึงรันขณะระบบเดิมทำงานอยู่ได้ **แต่ backend ตัวใหม่อ่าน `settings` ทุกคำขอ `/api/settings/public` — ต้องรันข้อ 2 ก่อนข้อ 4 เสมอ** (ต้องมี `000024`–`000026` อยู่แล้ว)
+
+```bash
+cd ~/comcamp25
+git pull --ff-only origin main
+set -a; . ./.env.prod; set +a
+C="docker compose -f docker-compose.prod.yml --env-file .env.prod"
+B="$HOME/cc25-backups/db"
+
+# 1. สำรองฐานข้อมูลก่อนเสมอ — ถ้าคำสั่งใดล้มเหลว ห้ามไปข้อ 2
+mkdir -p "$B"
+F="$B/cc25_db_pre000027_$(date +%Y%m%d_%H%M%S).dump"
+$C exec -T db pg_dump -U "$DB_USER" -d "$DB_NAME" -F c > "$F"
+chmod 600 "$F"; ls -l "$F"
+$C exec -T db pg_restore -l < "$F" | head
+
+# 2. รัน 000027 up ขณะ backend เดิมยังทำงาน
+$C exec -T db psql -v ON_ERROR_STOP=1 -U "$DB_USER" -d "$DB_NAME" < backend/migrations/000027_home_countdown.up.sql
 
 # 3. ตรวจ: ต้องได้ 1 บรรทัด hero|2027-02-05 01:00:00+00 (เวลาแสดงเป็น UTC = 08:00 น. เวลาไทย)
 $C exec db psql -U "$DB_USER" -d "$DB_NAME" -Atc "set timezone='UTC'; select home_hero_mode, camp_start_at from settings"
@@ -793,9 +863,10 @@ curl -fsS http://127.0.0.1:6000/api/settings/public | grep -oE '"(homeHeroMode|c
 ```
 
 - หลัง deploy: หน้าแรกยังเป็น Hero เดิม (ค่าเริ่มต้น); ทดสอบ: `/admin#settings` → `หน้าแรก: ส่วนบนสุด` → กด `นับถอยหลังวันเปิดค่าย` → รีเฟรชหน้าแรกต้องเห็นตัวนับ (ปุ่ม `สมัครค่าย` ในส่วนนี้แสดงเฉพาะช่วงยังเปิดรับและหายเองเมื่อเต็ม/ปิดรับ); เปลี่ยน `วัน-เวลาเปิดค่าย (เวลาไทย)` แล้วบันทึก → ตัวนับเปลี่ยนตาม → กดกลับ `Hero เดิม` ถ้ายังไม่ต้องการเปิด
+- โหมดนับถอยหลังไม่มี intro โมเสกโลโก้ (โมเสกสร้างจากโลโก้ใน Hero ซึ่งถูกซ่อน) — ม่านหายทันทีแล้วตัวนับหมุนลงมาที่เวลาจริงแทน
 - เปิด/ปิดนับถอยหลังทำใน `/admin` เท่านั้น — **ห้ามแก้แถว `settings` ด้วย SQL เอง**
 - **Build ใหม่บน Schema เก่า:** `/api/settings/public` และ `/api/admin/settings` ตอบ `500` (หน้าแรกค้างที่สถานะโหลด, `/register` แสดงหน้าข้อผิดพลาด) — แก้โดยรันข้อ 2 ทันที
-- **ย้อนกลับ:** ปิดเฉพาะส่วนนับถอยหลัง = กด `Hero เดิม` ใน `/admin` (ไม่ต้อง deploy); ย้อนทั้งหมด = deploy backend/frontend รุ่นก่อนหน้าก่อน แล้วจึงรัน `000024_home_countdown.down.sql`
+- **ย้อนกลับ:** ปิดเฉพาะส่วนนับถอยหลัง = กด `Hero เดิม` ใน `/admin` (ไม่ต้อง deploy); ย้อนทั้งหมด = deploy backend/frontend รุ่นก่อนหน้าก่อน แล้วจึงรัน `000027_home_countdown.down.sql`
 
 ### แทนไฟล์ใบขออนุญาตผู้ปกครอง (`parent-consent.pdf`)
 
