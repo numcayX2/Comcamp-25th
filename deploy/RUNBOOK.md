@@ -85,7 +85,7 @@ chmod +x deploy/postgres-init/01-run-up-migrations.sh
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
 
-ตรวจสอบสถานะ Healthcheck และ Log การรัน Migration (`000001`–`000023`):
+ตรวจสอบสถานะ Healthcheck และ Log การรัน Migration (`000001`–`000024`):
 
 ```bash
 docker compose -f docker-compose.prod.yml --env-file .env.prod ps
@@ -291,7 +291,7 @@ curl -sS -o /dev/null -w "%{http_code}\n" http://127.0.0.1:${EDGE_HTTP_PORT:-808
 > ```
 > ถ้า `nginx -t` ไม่ผ่าน ห้ามสร้าง `edge-proxy` ใหม่ (container เดิมยังทำงานต่อด้วย config เก่า)
 
-> **ถ้าการอัปเดตมี Migration ใหม่ (เช่น `000011`, `000013`, `000014`, `000015`, `000016`, `000017`, `000018`, `000019`, `000020`, `000021`, `000022`, `000023`) ห้ามใช้คำสั่งด้านบนตรงๆ** ให้ทำตามบล็อกของ migration นั้นด้านล่าง เพราะ `docker-entrypoint-initdb.d` ไม่รัน Migration บน Volume ที่มีข้อมูลอยู่แล้ว
+> **ถ้าการอัปเดตมี Migration ใหม่ (เช่น `000011`, `000013`, `000014`, `000015`, `000016`, `000017`, `000018`, `000019`, `000020`, `000021`, `000022`, `000023`, `000024`) ห้ามใช้คำสั่งด้านบนตรงๆ** ให้ทำตามบล็อกของ migration นั้นด้านล่าง เพราะ `docker-entrypoint-initdb.d` ไม่รัน Migration บน Volume ที่มีข้อมูลอยู่แล้ว
 
 ### Phase 5 deploy (migration `000011`)
 
@@ -761,6 +761,41 @@ curl -fsS http://127.0.0.1:6000/api/health
 - ลิงก์ที่รับ: `facebook.com` / `fb.com` (รวม `www.` `m.` `web.`) แบบ `facebook.com/<ชื่อผู้ใช้>`, `profile.php?id=<ตัวเลข>`, `people/<ชื่อ>/<ตัวเลข>` หรือ `share/<รหัส>` (ลิงก์ "คัดลอกลิงก์โปรไฟล์" ของแอป) — ไม่ต้องมี `https://`; ลิงก์อื่น (เช่น `m.me`, กลุ่ม, โพสต์) ตอบ `400` และฟอร์มบอกให้แก้
 - **Build ใหม่บน Schema เก่า:** endpoint ที่โหลดใบสมัคร (สมัคร, `/status`, `/admin`) และ `/admin#sponsors` (ผู้สนใจสนับสนุน, รายการบริจาค) รวมถึงการส่งฟอร์ม `/sponsor` ตอบ `500` — แก้โดยรันข้อ 2 ทันที
 - **ย้อนกลับ:** deploy backend รุ่นก่อนหน้าก่อน แล้วจึงรัน `000023_facebook_profile.down.sql` — ลิงก์/ชื่อ Facebook ที่บันทึกไว้หายทั้งหมด (ถ้าต้องเก็บไว้ ให้ส่งออก CSV ที่ `/admin` ก่อน: สองคอลัมน์ท้ายไฟล์คือ `Facebook (ลิงก์)` และ `Facebook (ชื่อ)`); ถ้าย้อน `000022` ด้วย ให้รัน down ของ `000023` ก่อน `000022`
+
+### Migration `000024` (หน้าแรก: นับถอยหลังวันเปิดค่าย สลับจาก `/admin`)
+
+`000024_home_countdown.up.sql` **เพิ่มอย่างเดียว**: เพิ่ม 2 คอลัมน์ในแถวเดียวของ `settings` — `home_hero_mode` (`'hero'` | `'countdown'`, ค่าเริ่มต้น `'hero'` — หน้าแรกยังเป็น Hero เดิมจนกว่าพี่ค่ายจะเปิดนับถอยหลังเอง) และ `camp_start_at` (`TIMESTAMPTZ`, ค่าเริ่มต้น `2027-02-05 08:00:00+07`) ส่งออกทาง `GET /api/settings/public` (`homeHeroMode`, `campStartAt`) และ `GET`/`PATCH /api/admin/settings`; พี่ค่ายสลับส่วนบนสุดของหน้าแรก (`Hero เดิม` ↔ `นับถอยหลังวันเปิดค่าย`) และตั้งวัน-เวลาเป้าหมายได้ที่ `/admin#settings` มีผลทันทีไม่ต้อง deploy; รันซ้ำได้ — backend รุ่นก่อนหน้าไม่อ่านคอลัมน์นี้ จึงรันขณะระบบเดิมทำงานอยู่ได้ **แต่ backend ตัวใหม่อ่าน `settings` ทุกคำขอ `/api/settings/public` — ต้องรันข้อ 2 ก่อนข้อ 4 เสมอ**
+
+```bash
+cd ~/comcamp25
+git pull --ff-only origin main
+set -a; . ./.env.prod; set +a
+C="docker compose -f docker-compose.prod.yml --env-file .env.prod"
+B="$HOME/cc25-backups/db"
+
+# 1. สำรองฐานข้อมูลก่อนเสมอ — ถ้าคำสั่งใดล้มเหลว ห้ามไปข้อ 2
+mkdir -p "$B"
+F="$B/cc25_db_pre000024_$(date +%Y%m%d_%H%M%S).dump"
+$C exec -T db pg_dump -U "$DB_USER" -d "$DB_NAME" -F c > "$F"
+chmod 600 "$F"; ls -l "$F"
+$C exec -T db pg_restore -l < "$F" | head
+
+# 2. รัน 000024 up ขณะ backend เดิมยังทำงาน
+$C exec -T db psql -v ON_ERROR_STOP=1 -U "$DB_USER" -d "$DB_NAME" < backend/migrations/000024_home_countdown.up.sql
+
+# 3. ตรวจ: ต้องได้ 1 บรรทัด hero|2027-02-05 01:00:00+00 (เวลาแสดงเป็น UTC = 08:00 น. เวลาไทย)
+$C exec db psql -U "$DB_USER" -d "$DB_NAME" -Atc "set timezone='UTC'; select home_hero_mode, camp_start_at from settings"
+
+# 4. Build และเปิด backend + frontend ตัวใหม่
+$C up -d --build backend frontend
+curl -fsS http://127.0.0.1:6000/api/health
+curl -fsS http://127.0.0.1:6000/api/settings/public | grep -oE '"(homeHeroMode|campStartAt)":"[^"]*"'
+```
+
+- หลัง deploy: หน้าแรกยังเป็น Hero เดิม (ค่าเริ่มต้น); ทดสอบ: `/admin#settings` → `หน้าแรก: ส่วนบนสุด` → กด `นับถอยหลังวันเปิดค่าย` → รีเฟรชหน้าแรกต้องเห็นตัวนับ (ปุ่ม `สมัครค่าย` ในส่วนนี้แสดงเฉพาะช่วงยังเปิดรับและหายเองเมื่อเต็ม/ปิดรับ); เปลี่ยน `วัน-เวลาเปิดค่าย (เวลาไทย)` แล้วบันทึก → ตัวนับเปลี่ยนตาม → กดกลับ `Hero เดิม` ถ้ายังไม่ต้องการเปิด
+- เปิด/ปิดนับถอยหลังทำใน `/admin` เท่านั้น — **ห้ามแก้แถว `settings` ด้วย SQL เอง**
+- **Build ใหม่บน Schema เก่า:** `/api/settings/public` และ `/api/admin/settings` ตอบ `500` (หน้าแรกค้างที่สถานะโหลด, `/register` แสดงหน้าข้อผิดพลาด) — แก้โดยรันข้อ 2 ทันที
+- **ย้อนกลับ:** ปิดเฉพาะส่วนนับถอยหลัง = กด `Hero เดิม` ใน `/admin` (ไม่ต้อง deploy); ย้อนทั้งหมด = deploy backend/frontend รุ่นก่อนหน้าก่อน แล้วจึงรัน `000024_home_countdown.down.sql`
 
 ### แทนไฟล์ใบขออนุญาตผู้ปกครอง (`parent-consent.pdf`)
 
