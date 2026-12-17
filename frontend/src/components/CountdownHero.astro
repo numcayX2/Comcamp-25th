@@ -1,18 +1,24 @@
 ---
 import BookOpen from '@lucide/astro/icons/book-open';
-import { CAMP_START_AT, CAMP_VENUE, THAI_MONTHS_SHORT } from '../lib/camp-facts';
+import { CAMP_START_AT, CAMP_VENUE, REGISTRATION_CLOSE_AT, THAI_MONTHS_SHORT } from '../lib/camp-facts';
 import { countdownLabels, THAI_WEEKDAYS } from '../lib/countdown';
 import { FB_URL } from './register/model';
 
 const { weekday, date, time } = countdownLabels(CAMP_START_AT);
 const [day, month, year] = date.split(' ');
+const close = countdownLabels(REGISTRATION_CLOSE_AT);
+const [closeDay, closeMonth, closeYear] = close.date.split(' ');
 const venueParts = CAMP_VENUE.split(/(\d+)/);
 ---
 
 <section id="sec-countdown" class="cd" data-phase="countdown" aria-labelledby="countdown-title">
   <div class="cd__grid">
     <div class="cd__copy">
-      <p class="cd__eyebrow"><span class="cd__dot" aria-hidden="true">●</span> นับถอยหลังสู่วันเปิดค่าย</p>
+      <p class="cd__eyebrow">
+        <span class="cd__dot" aria-hidden="true">●</span>
+        <span data-cd-registration-only>นับถอยหลังปิดรับสมัคร</span>
+        <span data-cd-camp-only>นับถอยหลังสู่วันเปิดค่าย</span>
+      </p>
       <h1 id="countdown-title" class="cd__title">Comcamp 25th</h1>
 
       <div class="cd__display">
@@ -29,6 +35,7 @@ const venueParts = CAMP_VENUE.split(/(\d+)/);
       </div>
       <p class="sr-only" role="timer" aria-live="off">นับถอยหลังถึงวันเปิดค่าย</p>
       <div class="cd__phase">
+        <p data-cd-phase="registration">ใครสมัครก่อนได้สิทธิ์ก่อน ปิดรับทันทีเมื่อที่นั่งเต็ม</p>
         <p data-cd-phase="countdown">เตรียมตัวให้พร้อม แล้วเจอกันที่แม่โจ้</p>
         <p data-cd-phase="tomorrow">พรุ่งนี้แล้ว! เช็กของที่ต้องเตรียมให้ครบ</p>
         <p data-cd-phase="today">วันนี้แล้ว! เจอกัน <span class="font-mono tabular-nums" data-cd-time>{time}</span> น.</p>
@@ -36,47 +43,65 @@ const venueParts = CAMP_VENUE.split(/(\d+)/);
         <p data-cd-phase="started">ขอบคุณน้องๆ ทุกคนที่มาร่วมค่าย ติดตามบรรยากาศได้ที่เพจ Facebook</p>
       </div>
 
-      <p class="cd__meta">
+      <p class="cd__meta" data-cd-camp-only>
         <time datetime={CAMP_START_AT} data-cd-date><span data-cd-weekday>{weekday}</span> <span class="font-mono tabular-nums" data-cd-day>{day}</span> <span data-cd-month>{month}</span> <span class="font-mono tabular-nums" data-cd-year>{year}</span> · <span class="cd__nowrap">ลงทะเบียน <span class="font-mono tabular-nums" data-cd-time>{time}</span> น.</span></time>{' · '}<span class="cd__nowrap">{venueParts.map((part, i) => i % 2 ? <span class="font-mono tabular-nums">{part}</span> : part)}</span>
       </p>
-      <script is:inline define:vars={{ CAMP_START_AT, WEEKDAYS: THAI_WEEKDAYS, MONTHS: THAI_MONTHS_SHORT }}>
+      <p class="cd__meta" data-cd-registration-only>
+        ปิดรับสมัคร <time datetime={REGISTRATION_CLOSE_AT} data-cd-close-date><span data-cd-close-weekday>{close.weekday}</span> <span class="font-mono tabular-nums" data-cd-close-day>{closeDay}</span> <span data-cd-close-month>{closeMonth}</span> <span class="font-mono tabular-nums" data-cd-close-year>{closeYear}</span> · <span class="cd__nowrap"><span class="font-mono tabular-nums" data-cd-close-time>{close.time}</span> น.</span></time>
+      </p>
+      <script is:inline define:vars={{ CAMP_START_AT, REGISTRATION_CLOSE_AT, WEEKDAYS: THAI_WEEKDAYS, MONTHS: THAI_MONTHS_SHORT }}>
         (function () {
           var section = document.getElementById('sec-countdown');
-          var iso = document.documentElement.dataset.campStartAt || CAMP_START_AT;
-          var target = Date.parse(iso);
+          var dataset = document.documentElement.dataset;
+          var campIso = dataset.campStartAt || CAMP_START_AT;
+          var closeIso = dataset.regCloseAt;
+          var campMs = Date.parse(campIso);
+          var closeMs = Date.parse(closeIso);
           var now = Date.now();
+          var registering = now < closeMs;
           // Mirror the pure countdown math for synchronous first paint; modules run later.
           var day = function (ms) { return Math.floor((ms + 25200000) / 86400000); };
-          var days = day(target) - day(now);
-          section.dataset.phase = days > 1 ? 'countdown' : days === 1 ? 'tomorrow'
-            : days < 0 ? 'started' : now < target ? 'today' : 'arrived';
-          var seconds = Math.max(0, Math.ceil((target - now) / 1000));
-          section.querySelectorAll('[data-cd-digit]').forEach(function (el, i) {
-            var value = Math.floor(seconds / [86400, 3600, 60, 1][i]);
-            if (i) value %= i === 1 ? 24 : 60;
-            el.textContent = String(value).padStart(2, '0');
-          });
-          if (iso === CAMP_START_AT) return;
-          // A remembered target from /admin: relabel before paint so the date matches the digits.
-          var at = new Date(target + 25200000);
+          var days = day(campMs) - day(now);
+          section.dataset.phase = registering ? 'registration' : days > 1 ? 'countdown'
+            : days === 1 ? 'tomorrow' : days < 0 ? 'started' : now < campMs ? 'today' : 'arrived';
+          var seconds = Math.max(0, Math.ceil(((registering ? closeMs : campMs) - now) / 1000));
+          var divisors = [86400, 3600, 60, 1];
+          var units = [' วัน', ' ชั่วโมง', ' นาที'];
+          var parts = [];
           var pad = function (n) { return String(n).padStart(2, '0'); };
-          var set = function (sel, text) {
-            section.querySelectorAll(sel).forEach(function (el) { el.textContent = text; });
-          };
-          set('[data-cd-weekday]', WEEKDAYS[at.getUTCDay()]);
-          set('[data-cd-day]', String(at.getUTCDate()));
-          set('[data-cd-month]', MONTHS[at.getUTCMonth()]);
-          set('[data-cd-year]', String(at.getUTCFullYear() + 543));
-          set('[data-cd-time]', pad(at.getUTCHours()) + ':' + pad(at.getUTCMinutes()));
-          section.querySelector('[data-cd-date]').dateTime = iso;
+          section.querySelectorAll('[data-cd-digit]').forEach(function (el, i) {
+            var value = Math.floor(seconds / divisors[i]);
+            if (i) value %= i === 1 ? 24 : 60;
+            el.textContent = pad(value);
+            if (i < 3 && value) parts.push(value + units[i]);
+          });
+          section.querySelector('[role="timer"]').textContent = 'เหลืออีก ' +
+            (parts.join(' ') || 'ไม่ถึง 1 นาที') + (registering ? ' ถึงปิดรับสมัคร' : ' ถึงวันเปิดค่าย');
+          // Remembered targets from /admin: relabel before paint so dates match the digits.
+          function relabel(iso, target, prefix) {
+            var at = new Date(target + 25200000);
+            function set(field, text) {
+              section.querySelectorAll('[' + prefix + field + ']').forEach(function (el) { el.textContent = text; });
+            }
+            set('weekday', WEEKDAYS[at.getUTCDay()]);
+            set('day', String(at.getUTCDate()));
+            set('month', MONTHS[at.getUTCMonth()]);
+            set('year', String(at.getUTCFullYear() + 543));
+            set('time', pad(at.getUTCHours()) + ':' + pad(at.getUTCMinutes()));
+            section.querySelector('[' + prefix + 'date]').dateTime = iso;
+          }
+          if (campIso !== CAMP_START_AT) relabel(campIso, campMs, 'data-cd-');
+          if (Number.isFinite(closeMs) && closeIso !== REGISTRATION_CLOSE_AT) relabel(closeIso, closeMs, 'data-cd-close-');
         })();
       </script>
 
       <div class="cd__actions">
         <div class="cd__primary">
+          <a class="ed-pill ed-pill--primary" href="/register" data-cd-phase="registration">สมัครค่าย</a>
           <a class="ed-pill ed-pill--primary cd__status" href="/status">ตรวจสอบสถานะใบสมัคร</a>
           <a class="ed-pill ed-pill--primary" href={FB_URL} data-cd-phase="started" target="_blank" rel="noopener noreferrer">เพจ Facebook</a>
         </div>
+        <a class="ed-pill ed-pill--secondary" href="/status" data-cd-registration-only>ตรวจสอบสถานะใบสมัคร</a>
         <a class="ed-pill ed-pill--secondary cd__guide" href="/guide#checklist">
           <BookOpen size={16} stroke-width={1.5} aria-hidden="true" /> เตรียมตัวก่อนมาค่าย
         </a>
@@ -121,7 +146,7 @@ const venueParts = CAMP_VENUE.split(/(\d+)/);
 <script>
   import gsap from 'gsap';
   import { CAMP_START_AT } from '../lib/camp-facts';
-  import { countdownLabels, HOME_MODE_STORAGE_KEY, isCampStartAt, parseRememberedMode, phaseFor, splitRemainingMs } from '../lib/countdown';
+  import { countdownLabels, HOME_MODE_STORAGE_KEY, isCampStartAt, openRegistrationCloseAt, parseRememberedMode, phaseFor, splitRemainingMs } from '../lib/countdown';
   import { fetchSharedPublicSettings } from '../lib/public-settings-cache';
 
   const units = ['days', 'hours', 'minutes', 'seconds'] as const;
@@ -169,21 +194,22 @@ const venueParts = CAMP_VENUE.split(/(\d+)/);
     digits.forEach((el, i) => el.replaceChildren(...Array.from(shown[i], glyphNode)));
     const rolls = new Map<HTMLElement, () => void>();
     const timerText = section.querySelector<HTMLElement>('[role="timer"]')!;
-    const dateNode = section.querySelector<HTMLTimeElement>('[data-cd-date]')!;
-    const timeNodes = section.querySelectorAll<HTMLElement>('[data-cd-time]');
     const canObserve = 'IntersectionObserver' in window;
     let inView = !canObserve;
     let serverOffsetMs = 0;
     let timer = 0;
     let spokenMinute = -1;
-    let target = CAMP_START_AT;
+    let remembered: ReturnType<typeof parseRememberedMode> = null;
     try {
-      target = parseRememberedMode(localStorage.getItem(HOME_MODE_STORAGE_KEY))?.campStartAt ?? CAMP_START_AT;
+      remembered = parseRememberedMode(localStorage.getItem(HOME_MODE_STORAGE_KEY));
     } catch {
       // Some in-app browsers block storage.
     }
-    let targetMs = Date.parse(target);
-    let remaining = splitRemainingMs(targetMs - Date.now());
+    const campStartAt = remembered?.campStartAt ?? CAMP_START_AT;
+    const rememberedClose = remembered?.registrationCloseAt;
+    let campMs = Date.parse(campStartAt);
+    let closeMs = rememberedClose ? Date.parse(rememberedClose) : null;
+    let remaining: ReturnType<typeof splitRemainingMs>;
     let rollGlyph: ((reel: HTMLElement, ch: string, delay: number) => void) | undefined;
     let pulse: gsap.core.Tween | undefined;
     let intro: gsap.core.Tween | undefined;
@@ -194,16 +220,17 @@ const venueParts = CAMP_VENUE.split(/(\d+)/);
     let introPending = Boolean(veil) && !document.documentElement.classList.contains('veil-skip') &&
       dataset.homeMode === 'countdown';
 
-    function setTargetLabels() {
+    function setTargetLabels(target: string, prefix = 'data-cd-') {
+      const dateNode = section.querySelector<HTMLTimeElement>(`[${prefix}date]`)!;
       if (dateNode.dateTime === target) return;
       dateNode.dateTime = target;
       const { weekday, date, time } = countdownLabels(target);
       const [day, month, year] = date.split(' ');
-      dateNode.querySelector('[data-cd-weekday]')!.textContent = weekday;
-      dateNode.querySelector('[data-cd-day]')!.textContent = day;
-      dateNode.querySelector('[data-cd-month]')!.textContent = month;
-      dateNode.querySelector('[data-cd-year]')!.textContent = year;
-      timeNodes.forEach((node) => { node.textContent = time; });
+      dateNode.querySelector(`[${prefix}weekday]`)!.textContent = weekday;
+      dateNode.querySelector(`[${prefix}day]`)!.textContent = day;
+      dateNode.querySelector(`[${prefix}month]`)!.textContent = month;
+      dateNode.querySelector(`[${prefix}year]`)!.textContent = year;
+      section.querySelectorAll(`[${prefix}time]`).forEach((node) => { node.textContent = time; });
     }
 
     const canTick = () => !signal.aborted && inView && !document.hidden && dataset.homeMode === 'countdown';
@@ -243,13 +270,19 @@ const venueParts = CAMP_VENUE.split(/(\d+)/);
     }
 
     function render(now: number, animate = false) {
-      const phase = phaseFor(now, targetMs);
-      if (section.dataset.phase !== phase) section.dataset.phase = phase;
+      const phase = phaseFor(now, campMs, closeMs);
+      const previous = section.dataset.phase;
+      if (previous !== phase) {
+        section.dataset.phase = phase;
+        // A new target needs new spoken text even if the remaining minute matches.
+        if (previous === 'registration' || phase === 'registration') spokenMinute = -1;
+        if (previous === 'registration') stopIntro();
+      }
       if (phase === 'arrived' || phase === 'started') {
         stopIntro();
         return phase;
       }
-      remaining = splitRemainingMs(targetMs - now);
+      remaining = splitRemainingMs((phase === 'registration' ? closeMs! : campMs) - now);
       if (!intro) paintDigits(animate);
       const minute = (remaining.days * 24 + remaining.hours) * 60 + remaining.minutes;
       if (minute !== spokenMinute) {
@@ -258,7 +291,7 @@ const venueParts = CAMP_VENUE.split(/(\d+)/);
         if (remaining.days) parts.push(`${remaining.days} วัน`);
         if (remaining.hours) parts.push(`${remaining.hours} ชั่วโมง`);
         if (remaining.minutes) parts.push(`${remaining.minutes} นาที`);
-        timerText.textContent = `เหลืออีก ${parts.join(' ') || 'ไม่ถึง 1 นาที'} ถึงวันเปิดค่าย`;
+        timerText.textContent = `เหลืออีก ${parts.join(' ') || 'ไม่ถึง 1 นาที'} ${phase === 'registration' ? 'ถึงปิดรับสมัคร' : 'ถึงวันเปิดค่าย'}`;
       }
       return phase;
     }
@@ -277,6 +310,10 @@ const venueParts = CAMP_VENUE.split(/(\d+)/);
         timer = window.setTimeout(() => tick(true), 1000 - (now % 1000));
       }
     }
+
+    setTargetLabels(campStartAt);
+    if (rememberedClose) setTargetLabels(rememberedClose, 'data-cd-close-');
+    render(Date.now());
 
     const mm = gsap.matchMedia();
     mm.add('(prefers-reduced-motion: no-preference)', () => {
@@ -310,18 +347,22 @@ const venueParts = CAMP_VENUE.split(/(\d+)/);
         introPending = false;
         const veilGone = () => veil.hidden || veil.classList.contains('is-done');
         const startIntro = () => {
-          if (!canTick() || dataset.homeModeChanged || !['countdown', 'tomorrow', 'today'].includes(section.dataset.phase ?? '')) return;
+          if (!canTick() || dataset.homeModeChanged || !['registration', 'countdown', 'tomorrow', 'today'].includes(section.dataset.phase ?? '')) return;
           finishRolls();
           // A countdown should arrive counting down: the clock winds back to now with steps that
           // decay frame by frame, so the last frames barely move and the value lands. The day
-          // wheel stays put on the last two days, where a spinning day count would mislead.
-          const steps = INTRO_STEPS.map((n, i) => (i === 0 && section.dataset.phase !== 'countdown' ? 0 : n));
+          // wheel stays put when close to the target, where a spinning day count would mislead.
           const land = gsap.parseEase('power3.out');
-          const frame = (t: number) => paintDigits(false, units.map((unit, i) => {
-            const left = Math.round(steps[i] * (1 - land(gsap.utils.clamp(0, 1, (t - INTRO_DELAY[i]) / INTRO_RUN))));
-            const value = remaining[unit] + left;
-            return pad(WRAP[i] ? value % WRAP[i] : value);
-          }));
+          const frame = (t: number) => {
+            const phase = section.dataset.phase;
+            const spinDays = phase === 'countdown' || (phase === 'registration' && remaining.days >= 2);
+            paintDigits(false, units.map((unit, i) => {
+              if (i === 0 && !spinDays) return pad(remaining.days);
+              const left = Math.round(INTRO_STEPS[i] * (1 - land(gsap.utils.clamp(0, 1, (t - INTRO_DELAY[i]) / INTRO_RUN))));
+              const value = remaining[unit] + left;
+              return pad(WRAP[i] ? value % WRAP[i] : value);
+            }));
+          };
           const total = INTRO_DELAY[INTRO_DELAY.length - 1] + INTRO_RUN;
           const clock = { t: 0 };
           frame(0);
@@ -370,8 +411,6 @@ const venueParts = CAMP_VENUE.split(/(\d+)/);
       activeSection = null;
     }, { once: true, signal });
 
-    setTargetLabels();
-    render(Date.now());
     tick();
 
     const base = import.meta.env.PUBLIC_API_URL || 'http://localhost:8000/api';
@@ -382,24 +421,29 @@ const venueParts = CAMP_VENUE.split(/(\d+)/);
       const skew = Date.parse(settings.serverTime) + 500 - Date.now();
       if (Number.isFinite(skew) && Math.abs(skew) > 1000) serverOffsetMs = skew;
 
+      const now = Date.now() + serverOffsetMs;
+      const registrationCloseAt = openRegistrationCloseAt(settings, now);
+      closeMs = registrationCloseAt === null ? null : Date.parse(registrationCloseAt);
+      if (registrationCloseAt !== null) setTargetLabels(registrationCloseAt, 'data-cd-close-');
       const { homeHeroMode: mode, campStartAt } = settings;
       if ((mode === 'hero' || mode === 'countdown') && isCampStartAt(campStartAt)) {
-        target = campStartAt;
-        targetMs = Date.parse(target);
+        campMs = Date.parse(campStartAt);
         if ((dataset.homeMode ?? 'hero') !== mode) dataset.homeModeChanged = 'true';
         dataset.homeMode = mode;
         try {
-          localStorage.setItem(HOME_MODE_STORAGE_KEY, JSON.stringify({ v: 1, mode, campStartAt }));
+          localStorage.setItem(HOME_MODE_STORAGE_KEY, JSON.stringify({
+            v: 1, mode, campStartAt, registrationCloseAt: registrationCloseAt ?? undefined,
+          }));
         } catch {
           // The live settings still apply without browser storage.
         }
-        setTargetLabels();
+        setTargetLabels(campStartAt);
         finishRolls();
-        render(Date.now() + serverOffsetMs);
+        render(now);
         document.dispatchEvent(new CustomEvent('cc25:home-mode', { detail: { mode, campStartAt } }));
       }
       tick();
-    }, () => { /* Keep the pre-paint mode and remembered target. */ });
+    }, () => { /* Keep the pre-paint mode and remembered targets. */ });
   }
 
   mountCountdown();
@@ -460,16 +504,22 @@ const venueParts = CAMP_VENUE.split(/(\d+)/);
     border-block: 1px solid var(--hero-line);
   }
   .cd [data-cd-phase] { visibility: hidden; }
+  .cd:not([data-phase="registration"]) .cd__phase > [data-cd-phase="registration"],
   .cd:not([data-phase="countdown"]) .cd__phase > [data-cd-phase="countdown"],
   .cd:not([data-phase="tomorrow"]) .cd__phase > [data-cd-phase="tomorrow"],
   .cd:not([data-phase="today"]) .cd__phase > [data-cd-phase="today"],
   .cd:not([data-phase="arrived"]) .cd__phase > [data-cd-phase="arrived"],
   .cd:not([data-phase="started"]) .cd__phase > [data-cd-phase="started"] { display: none; }
+  .cd[data-phase="registration"] [data-cd-phase="registration"],
   .cd[data-phase="countdown"] [data-cd-phase="countdown"],
   .cd[data-phase="tomorrow"] [data-cd-phase="tomorrow"],
   .cd[data-phase="today"] [data-cd-phase="today"],
   .cd[data-phase="arrived"] [data-cd-phase="arrived"],
   .cd[data-phase="started"] [data-cd-phase="started"] { visibility: visible; }
+  .cd:not([data-phase="registration"]) [data-cd-registration-only],
+  .cd[data-phase="registration"] [data-cd-camp-only],
+  .cd[data-phase="registration"] .cd__guide,
+  .cd[data-phase="registration"] [data-register-link] { display: none; }
   /* Once the camp begins the countdown furniture goes; the headline takes the digits' place. */
   .cd[data-phase="arrived"] .cd__eyebrow,
   .cd[data-phase="started"] .cd__eyebrow,
@@ -479,6 +529,7 @@ const venueParts = CAMP_VENUE.split(/(\d+)/);
   .cd[data-phase="started"] [role="timer"],
   .cd[data-phase="started"] .cd__meta,
   .cd[data-phase="started"] .cd__guide { display: none; }
+  .cd[data-phase="registration"] .cd__status,
   .cd[data-phase="started"] .cd__status { visibility: hidden; }
   /* Registration is closed for most of the countdown, so the link stays out of layout until it
      opens; reserving its space would shift the row on every visit after the close. */

@@ -4,7 +4,9 @@ const DAY_MS = 86_400_000;
 const BANGKOK_OFFSET_MS = 7 * 3_600_000;
 export const THAI_WEEKDAYS = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
 
-export type CountdownPhase = 'countdown' | 'tomorrow' | 'today' | 'arrived' | 'started';
+// `registration` counts to the registration close while applications are accepted; the other
+// phases count to camp check-in.
+export type CountdownPhase = 'registration' | 'countdown' | 'tomorrow' | 'today' | 'arrived' | 'started';
 
 export function splitRemainingMs(ms: number) {
   // Show the final second until the target is reached.
@@ -20,7 +22,15 @@ export function splitRemainingMs(ms: number) {
 // Bangkok stays at UTC+7; use calendar boundaries, not 24-hour intervals from the target.
 const bangkokDay = (ms: number) => Math.floor((ms + BANGKOK_OFFSET_MS) / DAY_MS);
 
-export function phaseFor(nowMs: number, targetIso: string | number): CountdownPhase {
+export function phaseFor(
+  nowMs: number,
+  targetIso: string | number,
+  registrationCloseAt?: string | number | null,
+): CountdownPhase {
+  if (registrationCloseAt != null) {
+    const closeMs = typeof registrationCloseAt === 'string' ? Date.parse(registrationCloseAt) : registrationCloseAt;
+    if (nowMs < closeMs) return 'registration';
+  }
   const targetMs = typeof targetIso === 'string' ? Date.parse(targetIso) : targetIso;
   const days = bangkokDay(targetMs) - bangkokDay(nowMs);
   if (days > 1) return 'countdown';
@@ -49,12 +59,33 @@ export function isCampStartAt(value: unknown): value is string {
     new Date(`${value.slice(0, 10)}T00:00:00Z`).getUTCDate() === Number(value.slice(8, 10));
 }
 
-export function parseRememberedMode(raw: string | null): { v: 1; mode: HomeMode; campStartAt: string } | null {
+/**
+ * The registration close to count down to, or null when no application can be made now: before
+ * opening, after the close, closed by staff, or full (main.js computeHeroState OPEN/ALMOST_FULL).
+ */
+export function openRegistrationCloseAt(
+  settings: { isOpen: boolean; currentCount?: number; maxCapacity?: number; registrationCloseAt?: string },
+  nowMs: number,
+): string | null {
+  const { isOpen, currentCount = 0, maxCapacity = 0, registrationCloseAt } = settings;
+  return isOpen && currentCount < maxCapacity && isCampStartAt(registrationCloseAt) &&
+    nowMs < Date.parse(registrationCloseAt) ? registrationCloseAt : null;
+}
+
+/**
+ * `registrationCloseAt` is stored only while applications were being accepted at the last sync,
+ * so first paint can show the registration countdown; a bad value is dropped, not the entry.
+ */
+export type RememberedMode = { v: 1; mode: HomeMode; campStartAt: string; registrationCloseAt?: string };
+
+export function parseRememberedMode(raw: string | null): RememberedMode | null {
   if (raw === null) return null;
   try {
     const value = JSON.parse(raw);
     if (value?.v === 1 && (value.mode === 'hero' || value.mode === 'countdown') && isCampStartAt(value.campStartAt)) {
-      return { v: 1, mode: value.mode, campStartAt: value.campStartAt };
+      const entry: RememberedMode = { v: 1, mode: value.mode, campStartAt: value.campStartAt };
+      if (isCampStartAt(value.registrationCloseAt)) entry.registrationCloseAt = value.registrationCloseAt;
+      return entry;
     }
   } catch {
     // Ignore stale or corrupted browser storage.

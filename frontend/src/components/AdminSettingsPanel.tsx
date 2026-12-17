@@ -64,7 +64,7 @@ type FieldErrors = {
 
 const HOME_MODE_OPTIONS: ReadonlyArray<{ value: HomeMode; label: string }> = [
   { value: 'hero', label: 'Hero เดิม' },
-  { value: 'countdown', label: 'นับถอยหลังวันเปิดค่าย' },
+  { value: 'countdown', label: 'นับถอยหลัง' },
 ];
 
 interface Props {
@@ -126,7 +126,7 @@ function errorText(err: unknown, fallback: string): string {
         return 'รูปแบบวันและเวลาของวันเปิดค่ายไม่ถูกต้อง กรุณาเลือกวัน-เวลาใหม่อีกครั้ง';
       }
       if (msg.includes('homeheromode')) {
-        return 'ค่าโหมดหน้าแรกไม่ถูกต้อง กรุณาเลือก Hero เดิม หรือนับถอยหลังวันเปิดค่าย';
+        return 'ค่าโหมดหน้าแรกไม่ถูกต้อง กรุณาเลือก Hero เดิม หรือนับถอยหลัง';
       }
       if (msg.includes('registrationcloseat') || msg.includes('after registrationopenat')) {
         return 'วัน-เวลาปิดรับสมัครต้องอยู่หลังวัน-เวลาเปิดรับสมัคร';
@@ -438,7 +438,7 @@ export function AdminSettingsPanel({
         text:
           next === 'hero'
             ? 'บันทึกแล้ว: หน้าแรกแสดง Hero เดิม'
-            : 'บันทึกแล้ว: หน้าแรกแสดงการนับถอยหลังวันเปิดค่าย',
+            : 'บันทึกแล้ว: หน้าแรกแสดงการนับถอยหลัง',
       });
       refreshStatus(true);
     } catch (err) {
@@ -608,7 +608,7 @@ export function AdminSettingsPanel({
                     {campStartPreview ?? 'ยังไม่ระบุวัน-เวลาเปิดค่าย'}
                   </p>
                   <p id="camp-start-help" className="mt-1.5 text-sm leading-6" style={{ color: INK_3 }}>
-                    หน้าแรกนับถอยหลังถึงเวลานี้ (ค่าเริ่มต้น ลงทะเบียน 08:00 น.)
+                    หน้าแรกนับถอยหลังถึงเวลานี้หลังปิดรับสมัคร (ค่าเริ่มต้น ลงทะเบียน 08:00 น.)
                   </p>
                   {fieldErrors.campStartAt && (
                     <p id="camp-start-error" className="mt-1 text-sm leading-6" style={{ color: DANGER }}>
@@ -890,7 +890,8 @@ export function AdminSettingsPanel({
                     หน้าแรก: ส่วนบนสุด
                   </p>
                   <p id="home-mode-desc" className="mt-1 text-sm leading-7" style={{ color: INK_3 }}>
-                    เลือกส่วนที่จะแสดงบนสุดของหน้าแรก
+                    เลือกส่วนที่จะแสดงบนสุดของหน้าแรก — นับถอยหลังจะนับถึงเวลาปิดรับสมัครระหว่างที่ยังรับสมัครอยู่
+                    แล้วเปลี่ยนเป็นนับถึงวันเปิดค่ายเองเมื่อปิดรับหรือที่นั่งเต็ม
                   </p>
                   <div
                     role="radiogroup"

@@ -89,15 +89,19 @@ const ogImage = siteUrl ? `${siteUrl}/assets/og-cover.jpg` : '';
     root.dataset.homeMode = HOME_MODE_DEFAULT;
     try {
       var remembered = JSON.parse(localStorage.getItem(HOME_MODE_STORAGE_KEY));
-      var target = remembered && remembered.campStartAt;
       // Keep this synchronous check in step with parseRememberedMode in countdown.ts.
+      var pattern = new RegExp(CAMP_START_PATTERN);
+      function isTarget(value) {
+        return typeof value === 'string' && pattern.test(value) &&
+          Number.isFinite(Date.parse(value)) &&
+          new Date(value.slice(0, 10) + 'T00:00:00Z').getUTCDate() === Number(value.slice(8, 10));
+      }
       if (remembered && remembered.v === 1 &&
           (remembered.mode === 'hero' || remembered.mode === 'countdown') &&
-          typeof target === 'string' && new RegExp(CAMP_START_PATTERN).test(target) &&
-          Number.isFinite(Date.parse(target)) &&
-          new Date(target.slice(0, 10) + 'T00:00:00Z').getUTCDate() === Number(target.slice(8, 10))) {
+          isTarget(remembered.campStartAt)) {
         root.dataset.homeMode = remembered.mode;
-        root.dataset.campStartAt = target;
+        root.dataset.campStartAt = remembered.campStartAt;
+        if (isTarget(remembered.registrationCloseAt)) root.dataset.regCloseAt = remembered.registrationCloseAt;
       }
     } catch (e) {}
     try {
