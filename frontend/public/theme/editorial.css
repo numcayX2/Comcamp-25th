@@ -6,9 +6,9 @@
    - 02 #experience (หลักสูตร): centered masthead over a central spine; step
      cards alternate left/right of the spine on desktop, hang off a left rail
      on mobile. Surface: --sec-bg (#DEDEDE light / #26272A dark).
-   - 03 #essentials: split masthead (title | stat stack) over a raised bento
-     mosaic (7/5 · 5/7 · 7/5 brick rhythm) and the archive photo strip.
-     Surface: --sec-bg (#FFFFFF light / #18191B dark).
+   - 03 #essentials: split masthead (title | pressed-in stat tray) over a soft
+     neumorphic bento (7/5 · 5/7 · 7/5 brick rhythm) and the archive photo strip.
+     Surface: --sec-bg (--canvas-1 light / #18191B dark).
    - 04 #timeline: left masthead, a horizontal registration track (vertical
      rail on mobile) ending in a raised destination plate, then one raised
      care panel with hairline cells. Surface: --sec-bg (#DEDEDE light / #26272A dark).
@@ -70,6 +70,17 @@ html:not(.dark):not([data-theme="dark"]) #timeline {
 #essentials,
 #faq {
   --sec-bg: #FFFFFF;
+}
+/* Soft neumorphic bento: the light half of the shadow pair needs a surface darker than white to show. */
+html:not(.dark):not([data-theme="dark"]) #essentials {
+  --sec-bg: var(--canvas-1);
+  --nm-hi: #FFFFFF;
+  --nm-lo: rgba(18, 19, 22, 0.15);
+  --ink-3: #565A62;
+}
+#essentials {
+  --nm-out: 10px 10px 26px var(--nm-lo), -10px -10px 26px var(--nm-hi), inset 0 0 0 0 var(--nm-lo), inset 0 0 0 0 var(--nm-hi);
+  --nm-in: 0 0 0 0 var(--nm-lo), 0 0 0 0 var(--nm-hi), inset 4px 4px 10px var(--nm-lo), inset -4px -4px 10px var(--nm-hi);
 }
 
 .ed-sec > .wrap,
@@ -262,11 +273,25 @@ html:not(.dark):not([data-theme="dark"]) #timeline {
   color: var(--ink);
 }
 
+/* The stats sit in one pressed-in tray, the quiet counterpart of the raised tiles below. */
+#essentials .ed-metrics {
+  padding: 6px var(--ed-card-pad);
+  border: 0;
+  border-radius: 24px;
+  box-shadow: var(--nm-in);
+}
+#essentials .ed-metric:last-child { border-bottom: 0; }
+@media (min-width: 560px) {
+  #essentials .ed-metrics { padding-block: 18px; }
+  #essentials .ed-metric { padding-block: 0; }
+  #essentials .ed-metric:last-child { padding-right: 0; }
+}
+
 /* Mosaic of raised tiles. DOM order (01 → 07) is kept for reading order. */
 #essentials .bento {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: clamp(12px, 1.6vw, 20px);
+  gap: clamp(18px, 2.2vw, 28px);
   border: 0 !important;
   background: none;
 }
@@ -325,6 +350,19 @@ html:not(.dark):not([data-theme="dark"]) #timeline {
   margin-top: auto;
   align-self: flex-start;
 }
+/* Tile actions are raised pills that sink when pressed; links inside running text stay underlined. */
+#essentials .bento .card > .ed-inline-link,
+#essentials .bento .ed-card-action .ed-inline-link {
+  padding: 8px 20px;
+  border-radius: 9999px;
+  box-shadow: var(--nm-out-sm);
+  text-decoration: none;
+  transition: box-shadow 150ms var(--ease-out), color 150ms var(--ease-out);
+}
+#essentials .bento .card > .ed-inline-link:active,
+#essentials .bento .ed-card-action .ed-inline-link:active {
+  box-shadow: var(--nm-in);
+}
 
 /* Seats plate: the one dark, floating tile of the mosaic */
 #essentials .bento .card.bento-feature {
@@ -332,6 +370,8 @@ html:not(.dark):not([data-theme="dark"]) #timeline {
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   align-content: center;
+  position: relative;
+  z-index: 1; /* keeps the neighbours' light shadow off the dark plate */
   background: #121316 !important;
   box-shadow: var(--nm-out) !important;
   color: #F5F5F5 !important;
@@ -500,13 +540,28 @@ html:not(.dark):not([data-theme="dark"]) #timeline {
     border-left: 1px solid var(--rule);
   }
 }
+@media (min-width: 760px) {
+  #essentials .ed-bring-grid { gap: 20px; }
+}
+#essentials .ed-bring-grid { margin-top: 8px; }
+#essentials .ed-bring-col {
+  padding: 18px;
+  border: 0;
+  border-radius: 12px;
+  box-shadow: var(--nm-in);
+}
 #essentials .ed-ico {
   flex: none;
+  box-sizing: content-box;
+  padding: 9px;
+  border-radius: 9999px;
+  box-shadow: var(--nm-out-sm);
 }
 #essentials .ed-bring-col__title {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
+  margin-bottom: 12px;
 }
 .ed-bring-col__title {
   margin: 0 0 8px;
@@ -1485,7 +1540,7 @@ html[data-theme="dark"] #faq {
 html.dark #essentials .bento .card.bento-feature,
 html[data-theme="dark"] #essentials .bento .card.bento-feature {
   background: #182032 !important;
-  box-shadow: var(--nm-out), inset 0 0 0 1px rgba(127, 168, 255, 0.38) !important;
+  box-shadow: var(--nm-out) !important;
   color: #F5F4EF !important;
 }
 @media (min-width: 640px) {
@@ -1519,6 +1574,18 @@ html[data-theme="dark"] #essentials .bento .card.bento-feature .bento-feature__m
 html.dark #faq details.faq-item summary::after,
 html[data-theme="dark"] #faq details.faq-item summary::after {
   color: var(--ink);
+}
+
+/* Neumorphic edges are shadows only: draw real ones for people who ask for contrast. */
+@media (prefers-contrast: more), (forced-colors: active) {
+  #essentials .ed-metrics,
+  #essentials .bento .card,
+  #essentials .ed-bring-col,
+  #essentials .bento .card > .ed-inline-link,
+  #essentials .bento .ed-card-action .ed-inline-link {
+    outline: 1px solid var(--border-input);
+  }
+  #essentials .bento .ed-inline-link:focus-visible { outline: 2px solid var(--blue-600); }
 }
 
 /* Page progress hairline */
