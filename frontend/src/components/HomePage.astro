@@ -17,7 +17,7 @@ import Shirt from '@lucide/astro/icons/shirt';
 import Smartphone from '@lucide/astro/icons/smartphone';
 import Phone from '@lucide/astro/icons/phone';
 import MessageCircle from '@lucide/astro/icons/message-circle';
-import ScanLine from '@lucide/astro/icons/scan-line';
+import ArrowUp from '@lucide/astro/icons/arrow-up';
 import HandHeart from '@lucide/astro/icons/hand-heart';
 import { GALLERY_BASE_URL } from '../lib/gallery';
 import { CAMP_START_PATTERN, HOME_MODE_STORAGE_KEY } from '../lib/countdown';
@@ -608,66 +608,68 @@ const ogImage = siteUrl ? `${siteUrl}/assets/og-cover.jpg` : '';
   <footer class="ed-footer">
     <div class="wrap footer-mark" aria-hidden="true"><span>Comcamp</span> <span>25th</span></div>
     <div class="wrap footer-grid">
-      <div>
-        <p class="ed-index"><span class="ed-index__no">©</span><span class="ed-index__label"><span class="th-label">ข้อมูลโครงการ</span></span></p>
-        <div class="footer-title">ComCamp <span class="font-mono tabular-nums">#25</span> — โครงการค่ายยุวชนคอมพิวเตอร์ ครั้งที่ <span class="font-mono tabular-nums">25</span></div>
-        <p class="footer-meta">สาขาวิชาวิทยาการคอมพิวเตอร์ คณะวิทยาศาสตร์ มหาวิทยาลัยแม่โจ้ จ.เชียงใหม่</p>
+      <div class="footer-about">
+        <div class="footer-title">โครงการค่ายยุวชนคอมพิวเตอร์ ครั้งที่ <span class="font-mono tabular-nums">25</span></div>
+        <p class="footer-meta">สาขาวิชาวิทยาการคอมพิวเตอร์ <span class="ed-nw">คณะวิทยาศาสตร์</span> <span class="ed-nw">มหาวิทยาลัยแม่โจ้</span> <span class="ed-nw">จ.เชียงใหม่</span></p>
+        <figure class="fb-qr">
+          <img class="fb-qr__img" src="/assets/facebook-page-qr.svg" width="104" height="104" loading="lazy" decoding="async" alt="QR Code เพจ Facebook ComCamp (CCCSMJU)">
+          <figcaption class="fb-qr__cap">สแกนเพื่อเข้า<br />เพจ Facebook</figcaption>
+        </figure>
       </div>
-      <div class="footer-right">
-        <nav class="footer-cols" aria-label="ลิงก์ท้ายหน้า">
-          <div class="footer-col">
-            <p class="footer-col__head">การสมัคร</p>
-            <ul class="footer-links">
-              <li data-register-link><a href="/register">สมัครค่าย</a></li>
-              <li><a href="/guide">คู่มือผู้สมัคร</a></li>
-              <li><a href="/status">ตรวจสอบสถานะ</a></li>
-              <li><a href="/applicants">รายชื่อผู้สมัคร</a></li>
-              <li><a href="#main">↑ กลับขึ้นด้านบน</a></li>
-            </ul>
-          </div>
-          <div class="footer-col">
-            <p class="footer-col__head">สารบัญหน้าเว็บ</p>
-            <ul class="footer-links">
-              <li><a href="#experience">หลักสูตร</a></li>
-              <li><a href="#essentials">ข้อมูลก่อนสมัคร</a></li>
-              <li><a href="#timeline">ไทม์ไลน์และการดูแล</a></li>
-              <li><a href="#faq">คำถามที่พบบ่อย</a></li>
-              <li><a href="#gallery">แกลเลอรีค่าย</a></li>
-            </ul>
-          </div>
-          <div class="footer-col">
-            <p class="footer-col__head">ติดต่อโครงการ</p>
-            <ul class="footer-links">
+      <nav class="footer-cols" aria-label="ลิงก์ท้ายหน้า">
+        <div class="footer-col">
+          <p class="footer-col__head">การสมัคร</p>
+          <ul class="footer-links">
+            <li data-register-link><a href="/register">สมัครค่าย</a></li>
+            <li><a href="/guide">คู่มือผู้สมัคร</a></li>
+            <li><a href="/status">ตรวจสอบสถานะ</a></li>
+            <li><a href="/applicants">รายชื่อผู้สมัคร</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <p class="footer-col__head">สารบัญหน้าเว็บ</p>
+          <ul class="footer-links">
+            <li><a href="#experience">หลักสูตร</a></li>
+            <li><a href="#essentials">ข้อมูลก่อนสมัคร</a></li>
+            <li><a href="#timeline">ไทม์ไลน์และการดูแล</a></li>
+            <li><a href="#faq">คำถามที่พบบ่อย</a></li>
+            <li><a href="#gallery">แกลเลอรีค่าย</a></li>
+          </ul>
+        </div>
+        <div class="footer-col footer-col--contact">
+          <p class="footer-col__head">ติดต่อโครงการ</p>
+          <ul class="footer-links">
+            {STAFF_CONTACTS.map((c) => (
               <li>
-                <a href={FB_URL} target="_blank" rel="noopener noreferrer">
-                  <MessageCircle class="ed-ico" size={16} stroke-width={1.5} aria-hidden="true" />
-                  <span>Facebook: โครงการค่ายยุวชนคอมพิวเตอร์ ม.แม่โจ้</span>
+                <a href={`tel:${c.tel}`}>
+                  <Phone class="ed-ico" size={16} stroke-width={1.5} aria-hidden="true" />
+                  <span><span class="footer-links__main font-mono tabular-nums">{c.phone}</span> <span class="footer-links__sub">{c.name}</span></span>
                 </a>
               </li>
-              {STAFF_CONTACTS.map((c) => (
-                <li>
-                  <a href={`tel:${c.tel}`}>
-                    <Phone class="ed-ico" size={16} stroke-width={1.5} aria-hidden="true" />
-                    <span><span class="font-mono tabular-nums">{c.phone}</span> · {c.name}</span>
-                  </a>
-                </li>
-              ))}
-              <li>
-                <a href="/sponsor">
-                  <HandHeart class="ed-ico" size={16} stroke-width={1.5} aria-hidden="true" />
-                  <span>ร่วมสนับสนุนค่าย</span>
-                </a>
-              </li>
-            </ul>
-            <p class="footer-col__note"><GraduationCap class="ed-ico" size={16} stroke-width={1.5} aria-hidden="true" /><span>อาจารย์ผู้รับผิดชอบโครงการ: {PROJECT_ADVISOR}</span></p>
-            <figure class="fb-qr">
-              <img class="fb-qr__img" src="/assets/facebook-page-qr.svg" width="120" height="120" loading="lazy" decoding="async" alt="QR Code เพจ Facebook ComCamp (CCCSMJU)">
-              <figcaption class="fb-qr__cap"><ScanLine class="ed-ico" size={16} stroke-width={1.5} aria-hidden="true" />สแกนเพื่อเข้าเพจ Facebook</figcaption>
-            </figure>
-          </div>
-        </nav>
-        <p class="footer-meta footer-legal">© <span class="font-mono tabular-nums">2569</span> สาขาวิชาวิทยาการคอมพิวเตอร์ มหาวิทยาลัยแม่โจ้ · สอบถามผ่าน Facebook: โครงการค่ายยุวชนคอมพิวเตอร์ ม.แม่โจ้</p>
-      </div>
+            ))}
+            <li>
+              <a href={FB_URL} target="_blank" rel="noopener noreferrer">
+                <MessageCircle class="ed-ico" size={16} stroke-width={1.5} aria-hidden="true" />
+                <span><span class="footer-links__main">เพจ Facebook</span> <span class="footer-links__sub">โครงการค่ายยุวชนคอมพิวเตอร์ ม.แม่โจ้</span></span>
+              </a>
+            </li>
+            <li class="footer-links__static">
+              <GraduationCap class="ed-ico" size={16} stroke-width={1.5} aria-hidden="true" />
+              <span><span class="footer-links__main">{PROJECT_ADVISOR}</span> <span class="footer-links__sub">อาจารย์ผู้รับผิดชอบโครงการ</span></span>
+            </li>
+            <li>
+              <a href="/sponsor">
+                <HandHeart class="ed-ico" size={16} stroke-width={1.5} aria-hidden="true" />
+                <span class="footer-links__main">ร่วมสนับสนุนค่าย</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+      </nav>
+    </div>
+    <div class="wrap footer-base">
+      <p class="footer-meta footer-legal">© <span class="font-mono tabular-nums">2569</span> สาขาวิชาวิทยาการคอมพิวเตอร์ <span class="ed-nw">มหาวิทยาลัยแม่โจ้</span></p>
+      <a class="footer-top" href="#main"><ArrowUp class="ed-ico" size={16} stroke-width={1.5} aria-hidden="true" />กลับขึ้นด้านบน</a>
     </div>
   </footer>
 

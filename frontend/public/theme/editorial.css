@@ -1311,30 +1311,34 @@ html[data-theme="dark"] .ed-sponsors__wordmark { min-height: 72px; }
    07. FOOTER — Oversized Wordmark Colophon
    ========================================================================== */
 .ed-footer {
+  container-type: inline-size;
   padding: clamp(48px, 7vw, 96px) 0 calc(72px + env(safe-area-inset-bottom));
-  border-top: 1px solid var(--ink);
   background: var(--canvas-0);
 }
 @media (min-width: 768px) {
   .ed-footer {
-    padding-bottom: calc(40px + env(safe-area-inset-bottom));
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
   }
 }
-/* Decorative (aria-hidden); Space Grotesk 700 is already loaded for the hero title. */
+/* Decorative (aria-hidden); Space Grotesk 700 is already loaded for the hero title.
+   The wordmark is 6.8em wide, so this size makes it span the wrap edge to edge. */
 .ed-footer .footer-mark {
   display: block;
   overflow: hidden;
-  margin-bottom: clamp(32px, 5vw, 56px);
-  padding-bottom: clamp(20px, 3.5vw, 40px);
-  border-bottom: 1px solid var(--ink);
+  margin-bottom: clamp(32px, 4.5vw, 56px);
+  padding-bottom: clamp(20px, 3vw, 36px);
+  border-bottom: 1px solid var(--rule-strong);
   font-family: 'Space Grotesk', var(--font-thai);
-  font-size: clamp(2.5rem, 12.5vw, 11.5rem);
+  font-size: min(calc((100cqw - 48px) / 6.8), 182px);
   font-weight: 700;
   line-height: 0.95;
   letter-spacing: -0.035em;
   white-space: nowrap;
   color: var(--ink);
   user-select: none;
+}
+.ed-footer .footer-mark span:first-child {
+  margin-left: -0.05em; /* optical: the round C starts on the text edge */
 }
 .ed-footer .footer-mark span:last-child {
   color: transparent;
@@ -1343,54 +1347,52 @@ html[data-theme="dark"] .ed-sponsors__wordmark { min-height: 72px; }
 .ed-footer .footer-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: clamp(32px, 5vw, 56px);
+  gap: 36px;
 }
-@media (min-width: 900px) {
+@media (min-width: 1024px) {
   .ed-footer .footer-grid {
     grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
-    column-gap: var(--ed-gap);
+    column-gap: clamp(40px, 5vw, 80px);
   }
 }
 .ed-footer .footer-title {
-  max-width: 24ch;
+  max-width: 17em;
   font-size: clamp(1.2rem, 1vw + 1rem, 1.5rem);
   font-weight: 600;
   line-height: 1.4;
   letter-spacing: 0;
+  text-wrap: balance;
   color: var(--ink);
 }
 .ed-footer .footer-meta {
-  margin-top: 10px;
+  margin: 10px 0 0;
   font-size: 0.875rem;
   line-height: 1.72;
   letter-spacing: 0;
   color: var(--ink-3);
 }
-.ed-footer .footer-right {
-  min-width: 0;
-}
 .ed-footer .footer-cols {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 28px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px 20px;
+  min-width: 0;
 }
-@media (min-width: 640px) {
+.ed-footer .footer-col--contact { grid-column: 1 / -1; }
+@media (min-width: 700px) {
   .ed-footer .footer-cols {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 24px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1.75fr);
+    gap: 28px;
   }
-  .ed-footer .footer-col:not(:first-child) {
-    padding-left: 20px;
-    border-left: 1px solid var(--rule);
-  }
+  .ed-footer .footer-col--contact { grid-column: auto; }
 }
 .ed-footer .footer-col__head {
-  margin: 0 0 10px;
+  margin: 0 0 6px;
   font-family: var(--font-thai);
   font-size: 0.8125rem;
   font-weight: 600;
+  line-height: 1.5;
   letter-spacing: 0;
-  color: var(--ink);
+  color: var(--ink-3);
 }
 .ed-footer .footer-links {
   list-style: none;
@@ -1398,90 +1400,106 @@ html[data-theme="dark"] .ed-sponsors__wordmark { min-height: 72px; }
   padding: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
 }
 .ed-footer .footer-links > li {
   min-width: 0;
 }
-/* inline-flex sized to max-content and tel: links are nowrap globally, so long
-   staff/Facebook labels overflowed the 240px contact column. Let the label wrap;
-   only the phone number itself stays unbroken. */
-.ed-footer .footer-links a {
+.ed-footer .footer-links a,
+.ed-footer .footer-links__static,
+.ed-footer .footer-top {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   max-width: 100%;
   min-height: 44px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
   font-size: 0.9375rem;
+  line-height: 1.5;
   letter-spacing: 0;
-  color: var(--ink-2);
+  color: var(--ink);
+}
+.ed-footer .footer-links a,
+.ed-footer .footer-top {
   text-decoration: underline;
-  text-decoration-color: var(--rule-strong);
+  text-decoration-color: transparent;
   text-underline-offset: 4px;
   transition:
     color var(--dur-fast) var(--ease-out),
-    text-decoration-color var(--dur-fast) var(--ease-out),
-    outline-offset var(--dur-fast) var(--ease-out);
+    text-decoration-color var(--dur-fast) var(--ease-out);
 }
 @media (hover: hover) and (pointer: fine) {
-  .ed-footer .footer-links a:hover {
+  .ed-footer .footer-links a:hover,
+  .ed-footer .footer-top:hover {
     color: var(--blue-600);
-    text-decoration-color: var(--blue-600);
+    text-decoration-color: currentColor;
   }
 }
-.ed-footer .footer-links a:focus-visible {
+.ed-footer .footer-links a:focus-visible,
+.ed-footer .footer-top:focus-visible {
   outline: 2px solid var(--blue-600);
   outline-offset: 2px;
 }
+/* Contact rows: the number or name first, who it is below. */
+.ed-footer .footer-col--contact .footer-links { gap: 8px; }
+.ed-footer .footer-links__main,
+.ed-footer .footer-links__sub { display: block; }
+.ed-footer .footer-links__sub {
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  color: var(--ink-3);
+}
 .ed-footer .ed-ico {
   flex: none;
+  color: var(--ink-3);
 }
-.ed-footer .footer-col__note {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 10px 0 0;
+/* Facebook page QR: always dark-on-light (white plate) so phones can scan it in Dark Mode too.
+   Not shown on phones, which cannot scan their own screen and have the link below. */
+.ed-footer .fb-qr { display: none; }
+@media (min-width: 700px) {
+  .ed-footer .fb-qr {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin: 24px 0 0;
+  }
+}
+@media (min-width: 700px) and (max-width: 1023px) {
+  .ed-footer .footer-about { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 32px; align-content: start; }
+  .ed-footer .fb-qr { grid-area: 1 / 2 / span 2; flex-direction: row-reverse; margin: 0; text-align: right; }
+}
+.ed-footer .fb-qr__img {
+  flex: none;
+  width: 104px;
+  height: 104px;
+  padding: 8px;
+  background: #FFFFFF;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  box-sizing: content-box;
+}
+.ed-footer .fb-qr__cap {
   font-size: 0.8125rem;
   line-height: 1.7;
   letter-spacing: 0;
   color: var(--ink-3);
 }
-.ed-footer .footer-col__note .ed-ico {
-  margin-top: 0.3em;
-}
-/* Facebook page QR: always dark-on-light (white plate) so phones can scan it in Dark Mode too. */
-.ed-footer .fb-qr {
-  margin: 14px 0 0;
+/* Closing line */
+.ed-footer .footer-base {
   display: flex;
   align-items: center;
-  gap: 12px;
-}
-.ed-footer .fb-qr__img {
-  flex: none;
-  width: 120px;
-  height: 120px;
-  padding: 8px;
-  background: #FFFFFF;
-  border: 1px solid var(--rule);
-  box-sizing: content-box;
-}
-.ed-footer .fb-qr__cap {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  font-size: 0.8125rem;
-  line-height: 1.6;
-  letter-spacing: 0;
-  color: var(--ink-3);
+  justify-content: space-between;
+  gap: 8px 24px;
+  margin-top: clamp(32px, 4vw, 48px);
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
 }
 .ed-footer .footer-legal {
-  margin-top: 28px;
-  padding-top: 18px;
-  border-top: 1px solid var(--rule);
   max-width: none;
+  margin: 0;
+}
+/* Phones already have the floating back-to-top button. */
+.ed-footer .footer-top { display: none; }
+@media (min-width: 768px) {
+  .ed-footer .footer-top { display: inline-flex; flex: none; gap: 8px; }
 }
 
 /* ==========================================================================
@@ -1534,6 +1552,11 @@ html.dark #faq,
 html[data-theme="dark"] #essentials,
 html[data-theme="dark"] #faq {
   --sec-bg: #18191B;
+}
+
+html.dark .ed-footer,
+html[data-theme="dark"] .ed-footer {
+  --canvas-0: #18191B;
 }
 
 /* Dark theme seats plate */
@@ -1612,6 +1635,7 @@ html[data-theme="dark"] #faq details.faq-item summary::after {
   .ed-pill,
   .ed-photo-card__frame img,
   .ed-footer .footer-links a,
+  .ed-footer .footer-top,
   a.ed-sponsors__cell .ed-sponsors__name,
   a.ed-sponsors__cell .ed-sponsors__wordmark,
   .ed-sec .bento-big,
