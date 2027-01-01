@@ -618,28 +618,29 @@
         return r.bottom <= 0 || (hasHash && r.top < initialVh);
       };
 
+      // kill(false, true) drops only the trigger: a plain kill() also kills the animation and leaves the text hidden.
       var completeReveal = function(item){
         if (item.done) return;
         item.done = true;
-        if (item.tl.scrollTrigger) item.tl.scrollTrigger.kill();
+        if (item.tl.scrollTrigger) item.tl.scrollTrigger.kill(false, true);
         item.tl.progress(1);
       };
       var playReveal = function(item){
         if (item.done) return;
         item.done = true;
-        if (item.tl.scrollTrigger) item.tl.scrollTrigger.kill();
+        if (item.tl.scrollTrigger) item.tl.scrollTrigger.kill(false, true);
         item.tl.play();
       };
       var completeRule = function(item){
         if (item.done) return;
         item.done = true;
-        if (item.tween.scrollTrigger) item.tween.scrollTrigger.kill();
+        if (item.tween.scrollTrigger) item.tween.scrollTrigger.kill(false, true);
         item.tween.progress(1);
       };
       var playRule = function(item){
         if (item.done) return;
         item.done = true;
-        if (item.tween.scrollTrigger) item.tween.scrollTrigger.kill();
+        if (item.tween.scrollTrigger) item.tween.scrollTrigger.kill(false, true);
         item.tween.play();
       };
 
