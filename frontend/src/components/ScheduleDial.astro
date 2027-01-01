@@ -19,25 +19,33 @@ import {
 const DAYS = SCHEDULE_DAYS;
 const chapters = SCHEDULE_CHAPTERS;
 
-// Dial geometry: one chapter every STEP degrees, with an extra gap where a new day starts.
-const STEP = 15;
-const DAY_GAP = 9;
+// Dial geometry, in degrees: one chapter every STEP, with an extra gap where a new day starts. Radii are
+// thousandths of --R. Each chapter is followed by its LEDs, one per 15 minutes, so its length can be seen.
+const STEP = 18;
+const DAY_GAP = 10;
+const LED_PITCH = 1.25;
 const angles: number[] = [];
 chapters.forEach((c, i) => {
   angles.push(i === 0 ? 0 : angles[i - 1] + STEP + (c.day !== chapters[i - 1].day ? DAY_GAP : 0));
 });
-const last = angles[angles.length - 1];
-const minor: number[] = [];
-for (let a = -60; a <= last + 60; a += 3) if (!angles.includes(a)) minor.push(a);
-const dayMarks = chapters
-  .map((c, i) => (i > 0 && c.day !== chapters[i - 1].day ? { a: (angles[i - 1] + angles[i]) / 2, day: c.day } : null))
-  .filter((m): m is { a: number; day: number } => m !== null);
-const tick = (a: number, inner: number) => {
-  const r = (a * Math.PI) / 180;
-  const c = Math.cos(r);
-  const s = Math.sin(r);
-  return { x1: (1000 * c).toFixed(1), y1: (1000 * s).toFixed(1), x2: (inner * c).toFixed(1), y2: (inner * s).toFixed(1) };
+const at = (a: number, r: number) => {
+  const rad = (a * Math.PI) / 180;
+  return { x: (r * Math.cos(rad)).toFixed(1), y: (r * Math.sin(rad)).toFixed(1) };
 };
+const minutes = (t: string) => {
+  const [h, m] = t.split(':').map(Number);
+  return h * 60 + m;
+};
+const leds = chapters.flatMap((c, i) =>
+  Array.from({ length: c.e ? Math.max(1, Math.round((minutes(c.e) - minutes(c.t)) / 15)) : 1 }, (_, j) => ({
+    chapter: i,
+    day: c.day,
+    j,
+    ...at(angles[i] + 1.7 + j * LED_PITCH, 929),
+  })),
+);
+const marks = angles.map((a) => ({ from: at(a, 888), to: at(a, 966) }));
+const dayLabels = DAYS.map((d, di) => ({ d, a: angles[SCHEDULE_FIRST_CHAPTER_BY_DAY[di]] - 7 }));
 // Content hash in the URL so a regenerated illustration is never served from the browser cache.
 const shotSrc = (f: string) =>
   `/assets/schedule/${f}.webp?v=${createHash('sha256').update(readFileSync(join(process.cwd(), 'public/assets/schedule', `${f}.webp`))).digest('hex').slice(0, 10)}`;
@@ -49,7 +57,6 @@ const shotSrc = (f: string) =>
   data-dl
   data-angles={JSON.stringify(angles)}
   data-day-starts={JSON.stringify(SCHEDULE_FIRST_CHAPTER_BY_DAY)}
-  style={`--n: ${chapters.length}`}
   aria-labelledby="experience-title"
 >
   <div class="wrap">
@@ -89,23 +96,29 @@ const shotSrc = (f: string) =>
       <p class="dl-sr-only" aria-live="polite" aria-atomic="true" data-dl-live></p>
 
       <div class="dl-dial" aria-hidden="true">
-        <div class="dl-dial__rot" data-dl-rot>
-          <svg class="dl-ticks" viewBox="-1010 -1010 2020 2020">
-            <circle class="dl-ticks__inner" r="760" />
-            <circle class="dl-ticks__ring" r="1000" />
-            {minor.map((a) => { const p = tick(a, 975); return <line class="mi" {...p} />; })}
-            {angles.map((a) => { const p = tick(a, 950); return <line class="ma" {...p} />; })}
-            {dayMarks.map((m) => { const p = tick(m.a, 900); return <line class="dy" {...p} />; })}
-          </svg>
-          {chapters.map((c, i) => (
-            <span class="dl-tag" style={`--a: ${angles[i]}deg`} data-dl-tag={i}><span class="font-mono tabular-nums">{c.t}</span></span>
-          ))}
-          {[{ a: -STEP * 1.4, day: 0 }, ...dayMarks].map((m) => (
-            <span class="dl-daylab" style={`--a: ${m.a}deg`}><span>{DAYS[m.day].short} <span class="font-mono tabular-nums">{DAYS[m.day].date}</span></span></span>
-          ))}
+        <span class="dl-groove"></span>
+        <span class="dl-knob"></span>
+        <div class="dl-base">
+          <div class="dl-rot" data-dl-rot>
+            <svg class="dl-ring" viewBox="-1000 -1000 2000 2000">
+              <circle class="dl-knurl" r="809" pathLength="144" />
+              <circle class="dl-knurl dl-knurl--hi" r="809" pathLength="144" />
+              {marks.map((m) => <line x1={m.from.x} y1={m.from.y} x2={m.to.x} y2={m.to.y} />)}
+              {leds.map((l) => <circle class="dl-led" data-dl-led={l.chapter} data-day={l.day} style={`--j: ${l.j}`} cx={l.x} cy={l.y} r="8" />)}
+            </svg>
+            {chapters.map((c, i) => (
+              <span class="dl-tag" style={`--a: ${angles[i]}deg`} data-dl-tag={i}><span class="font-mono tabular-nums">{c.t}</span></span>
+            ))}
+            {dayLabels.map(({ d, a }) => (
+              <span class="dl-daylab" style={`--a: ${a}deg`}><span>{d.short} <span class="font-mono tabular-nums">{d.date}</span></span></span>
+            ))}
+          </div>
+          <span class="dl-needle" data-dl-clap></span>
+          <span class="dl-read font-mono tabular-nums" data-dl-read>{[...chapters[0].t].map((ch) => <span class="dl-digit"><b>{ch}</b></span>)}</span>
         </div>
+        <span class="dl-hit" data-dl-hit></span>
       </div>
-      <span class="dl-needle" aria-hidden="true"></span>
+      <p class="dl-key" data-dl-key><span class="dl-key__led" aria-hidden="true"></span><span>ลากหน้าปัดเพื่อหมุน · ไฟ <span class="font-mono tabular-nums">1</span> ดวงคือประมาณ <span class="font-mono tabular-nums">15</span> นาที</span></p>
 
       <ol class="dl-panels" role="list">
         {chapters.map((c, i) => (
@@ -113,6 +126,7 @@ const shotSrc = (f: string) =>
             class="dl-panel"
             data-dl-panel={i}
             data-pos={i === 0 ? 'active' : 'after'}
+            data-day={c.day}
             data-night={c.night ? '' : undefined}
             data-day-label={`${DAYS[c.day].dow} ${DAYS[c.day].date} ${DAYS[c.day].monthShort}`}
             data-time-range={formatChapterRange(c)}
@@ -216,9 +230,7 @@ const shotSrc = (f: string) =>
     <button type="button" class="dl-btn dl-close" data-dl-close>
       <X size={16} stroke-width={1.5} aria-hidden="true" />ปิด
     </button>
-    <div class="dl-scroller" data-dl-scroller>
-      <div class="dl-track" data-dl-track></div>
-    </div>
+    <div class="dl-host" data-dl-host></div>
   </dialog>
 
   <div class="wrap">
@@ -227,6 +239,12 @@ const shotSrc = (f: string) =>
 </section>
 
 <style is:global>
+  /* Registered so the knob's gradients can fade into the night palette together with the background. */
+  @property --dl-knob { syntax: '<color>'; inherits: true; initial-value: transparent; }
+  @property --dl-groove { syntax: '<color>'; inherits: true; initial-value: transparent; }
+  @property --dl-hi { syntax: '<color>'; inherits: true; initial-value: transparent; }
+  @property --dl-lo { syntax: '<color>'; inherits: true; initial-value: transparent; }
+  @property --dl-led-off { syntax: '<color>'; inherits: true; initial-value: transparent; }
   /* Without JS, with reduced motion, or with Save-Data: a plain, formal list of chapters.
      The dial is progressive enhancement and only activates in .is-dial. */
   .dl {
@@ -241,7 +259,23 @@ const shotSrc = (f: string) =>
     --dl-night-amber: #F5A524;
     --dl-night-rule: rgba(245, 244, 239, 0.1);
     --dl-night-rule-strong: rgba(245, 244, 239, 0.2);
+    /* One colour per camp day, and light and shade for the knob (owner's exception to DESIGN.md, 2027-01-01). */
+    --dl-c0: #1A5FE0; --dl-c1: #B45309; --dl-c2: #029E00;
+    --dl-on0: #FFFFFF; --dl-on1: #FFFFFF; --dl-on2: #121316;
+    --dl-needle: #C62828;
+    --dl-knob: #F9F8F4; --dl-led-off: #8A8D93; --dl-groove: rgba(0, 0, 0, 0.07);
+    --dl-hi: rgba(255, 255, 255, 0.95); --dl-lo: rgba(18, 19, 22, 0.13);
   }
+  html.dark .dl,
+  .dl .dl-stage[data-night] {
+    --dl-c0: #7FA8FF; --dl-c1: #F5A524; --dl-c2: #03B800;
+    --dl-on0: #0B0F19; --dl-on1: #121316; --dl-on2: #121316;
+    --dl-knob: #1A1D22; --dl-led-off: #7B7E86; --dl-groove: rgba(0, 0, 0, 0.3);
+    --dl-hi: rgba(255, 255, 255, 0.13); --dl-lo: rgba(0, 0, 0, 0.5);
+  }
+  .dl [data-day='0'] { --dl-day: var(--dl-c0); --dl-on-day: var(--dl-on0); }
+  .dl [data-day='1'] { --dl-day: var(--dl-c1); --dl-on-day: var(--dl-on1); }
+  .dl [data-day='2'] { --dl-day: var(--dl-c2); --dl-on-day: var(--dl-on2); }
   .dl-sr-only {
     position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
     overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
@@ -274,11 +308,11 @@ const shotSrc = (f: string) =>
   }
   .dl-note { margin: 20px 0 0; color: var(--ink-3); font-size: 0.9rem; line-height: 1.72; letter-spacing: 0; }
 
-  .dl-night, .dl-dial, .dl-needle, .dl-foot { display: none; }
+  .dl-night, .dl-dial, .dl-key, .dl-foot { display: none; }
   .dl-panels { list-style: none; margin: 0 auto; padding: 0 clamp(20px, 4vw, 48px); max-width: 1240px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
   .dl-panel { min-width: 0; padding: 22px 0; border-top: 1px solid var(--rule-strong); }
   .dl-panel__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 10px; }
-  .dl-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 9999px; background: var(--ink); color: var(--canvas-0); font-size: 0.82rem; font-weight: 600; line-height: 1.5; letter-spacing: 0; transition: background-color var(--dl-colour), color var(--dl-colour); }
+  .dl-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 9999px; background: var(--dl-day); color: var(--dl-on-day); font-size: 0.82rem; font-weight: 600; line-height: 1.5; letter-spacing: 0; transition: background-color var(--dl-colour), color var(--dl-colour); }
   .dl-panel__time { color: var(--ink); font-size: 0.92rem; transition: color var(--dl-colour); }
   .dl-panel__label { color: var(--ink-3); font-size: 0.88rem; line-height: 1.5; letter-spacing: 0; transition: color var(--dl-colour); }
   .dl-panel__title { margin: 0; color: var(--ink); font-size: clamp(1.25rem, 1vw + 1rem, 1.6rem); font-weight: 700; line-height: 1.3; letter-spacing: 0; text-wrap: balance; transition: color var(--dl-colour); }
@@ -372,21 +406,21 @@ const shotSrc = (f: string) =>
       right: max(24px, env(safe-area-inset-right));
     }
   }
-  /* No scrollbar inside the full-screen view: navigation bar shows progress. */
-  .dl-scroller { height: 100%; overflow-y: auto; overscroll-behavior: contain; container-type: size; scrollbar-width: none; }
-  .dl-scroller::-webkit-scrollbar { display: none; }
-  .dl.is-dial .dl-track { height: calc(var(--n) * 62svh + 100svh); }
+  .dl-host { height: 100%; }
   .dl.is-dial .dl-stage {
     --fw: min(1240px, calc(100vw - 48px));
-    --R: min(calc(50svh - 28px), 36vw, 600px);
-    --pw: min(680px, calc(var(--fw) - var(--R) - 208px));
-    --arcX: var(--R);
+    --R: min(calc(50svh - 44px), 35vw, 560px);
+    --arcX: calc(var(--R) * 1.12);
+    --gap: 84px;
+    --pw: min(680px, calc(var(--fw) - var(--arcX) - var(--gap) - 40px));
+    --cx: calc(var(--R) * 0.12);
+    --cy: 50%;
     --base: 0deg;
     --up: 0deg;
-    --on-accent: var(--canvas-0);
     position: relative; height: 100%; overflow: hidden; isolation: isolate;
+    transition: --dl-knob var(--dl-colour), --dl-groove var(--dl-colour), --dl-hi var(--dl-colour), --dl-lo var(--dl-colour), --dl-led-off var(--dl-colour);
   }
-  .dl.is-dial .dl-track .dl-stage { position: sticky; top: 0; height: 100cqh; }
+  .dl.is-dial .dl-host .dl-stage { touch-action: pinch-zoom; }
 
   /* Night chapters sync palette across both .dl-stage and .dl-dialog (including .dl-close & todo amber). */
   .dl.is-dial .dl-stage[data-night],
@@ -398,37 +432,79 @@ const shotSrc = (f: string) =>
   .dl.is-dial .dl-night { display: block; position: absolute; inset: 0; z-index: -1; background: var(--forest); opacity: 0; transition: opacity var(--dl-colour); }
   .dl.is-dial .dl-stage[data-night] .dl-night { opacity: 1; }
 
-  .dl.is-dial .dl-dial {
-    display: block; position: absolute; width: calc(var(--R) * 2); height: calc(var(--R) * 2);
-    left: calc(var(--arcX) - var(--R) * 2); top: calc(50% - var(--R));
+  /* The dial hangs from one point (--cx, --cy): a recessed ring for the LEDs, and a raised knob above it.
+     Only .dl-rot turns, so the light on the knob stays put. */
+  .dl.is-dial .dl-dial { display: block; position: absolute; left: var(--cx); top: var(--cy); width: 0; height: 0; }
+  .dl-groove, .dl-knob, .dl-hit, .dl-ring { position: absolute; left: calc(var(--r) * -1); top: calc(var(--r) * -1); width: calc(var(--r) * 2); height: calc(var(--r) * 2); border-radius: 9999px; }
+  .dl-groove, .dl-hit, .dl-ring { --r: var(--R); }
+  .dl-groove { background: var(--dl-groove); box-shadow: inset 0 10px 22px -8px var(--dl-lo), inset 0 2px 3px var(--dl-lo), 0 1px 0 var(--dl-hi); }
+  .dl-knob {
+    --r: calc(var(--R) * 0.84);
+    background: linear-gradient(155deg, color-mix(in srgb, var(--dl-knob), #FFFFFF 22%), var(--dl-knob) 45%, color-mix(in srgb, var(--dl-knob), #000000 26%));
+    box-shadow: 0 3px 6px var(--dl-lo), 0 26px 44px -14px var(--dl-lo), inset 0 1px 0 var(--dl-hi);
+    transition: scale 200ms var(--dl-ease-out);
   }
-  .dl-dial__rot { position: absolute; inset: 0; transform: rotate(var(--base)); }
-  .dl-ticks { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-  .dl-ticks line, .dl-ticks circle { vector-effect: non-scaling-stroke; fill: none; transition: stroke var(--dl-colour); }
-  .dl-ticks__ring { stroke: var(--rule-strong); stroke-width: 3; }
-  .dl-ticks__inner { stroke: var(--rule-strong); stroke-width: 1; stroke-dasharray: 1 6; }
-  .dl-ticks .mi { stroke: var(--rule-strong); stroke-width: 1.5; }
-  .dl-ticks .ma { stroke: var(--ink-3); stroke-width: 2; }
-  .dl-ticks .dy { stroke: var(--ink); stroke-width: 2; }
+  .dl-stage[data-grab] .dl-knob { scale: 1.012; }
+  .dl-knob::before, .dl-knob::after { content: ''; position: absolute; inset: 7.5%; border-radius: inherit; }
+  .dl-knob::before {
+    background: linear-gradient(155deg, color-mix(in srgb, var(--dl-knob), #000000 14%), var(--dl-knob) 42%, color-mix(in srgb, var(--dl-knob), #FFFFFF 11%));
+    box-shadow: 0 -1px 1px var(--dl-lo), 0 1px 0 var(--dl-hi);
+  }
+  .dl-knob::after { background: radial-gradient(circle at 62% 22%, var(--dl-hi), transparent 58%); opacity: 0.5; }
 
-  .dl-tag, .dl-daylab { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
-  .dl-tag { transform: rotate(var(--a)) translateX(calc(var(--R) * 0.95 - 16px)) rotate(var(--up)); }
-  .dl-tag > span {
-    position: absolute; left: 0; top: 0; translate: -100% -50%; transform-origin: 100% 50%;
-    color: var(--ink-3); font-size: 1.3rem; font-weight: 700; line-height: 1.2; white-space: nowrap;
-    transition: scale 0.35s var(--dl-ease-out), color var(--dl-colour);
+  .dl-base { position: absolute; left: 0; top: 0; rotate: var(--base); }
+  .dl-rot { position: absolute; left: 0; top: 0; }
+  .dl-host .dl-rot { will-change: transform; }
+  .dl-ring { max-width: none; overflow: visible; } /* its parent is a 0px point */
+  .dl-ring line { stroke: var(--ink-3); stroke-width: 4; }
+  .dl-knurl { fill: none; stroke: var(--dl-lo); stroke-width: 41; stroke-dasharray: 0.14 0.86; }
+  .dl-knurl--hi { stroke: var(--dl-hi); stroke-dasharray: 0.055 0.945; stroke-dashoffset: -0.15; }
+  .dl-led {
+    fill: var(--dl-lo); stroke: var(--dl-led-off); stroke-width: 2;
+    transition: fill 160ms var(--dl-ease-out), stroke 160ms var(--dl-ease-out), stroke-width 220ms var(--dl-ease-out);
   }
-  .dl-tag[data-on] > span { color: var(--blue-600); scale: 1.3; }
-  .dl-daylab { transform: rotate(var(--a)) translateX(calc(var(--R) + 40px)) rotate(var(--up)); }
-  .dl-daylab > span { position: absolute; left: 0; top: 0; translate: -50% -50%; color: var(--ink); font-size: 0.9rem; font-weight: 700; line-height: 1.3; white-space: nowrap; transition: color var(--dl-colour); }
+  .dl-led[data-s='past'] { fill: color-mix(in srgb, var(--dl-day), transparent 36%); stroke: transparent; }
+  .dl-led[data-s='now'] { fill: var(--dl-day); stroke: color-mix(in srgb, var(--dl-day), transparent 62%); stroke-width: 9; transition-delay: calc(var(--j) * 20ms); }
 
-  .dl.is-dial .dl-needle {
-    display: block; position: absolute; left: calc(var(--arcX) - var(--R)); top: 50%; width: max(48px, calc(var(--R) * 0.95 - 142px)); height: 10px; margin-top: -5px;
-    background: var(--ink); clip-path: polygon(0 0, 100% 50%, 0 100%); transition: background-color var(--dl-colour);
+  .dl-tag, .dl-daylab { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+  .dl-tag { transform: rotate(var(--a)) translateX(calc(var(--R) * 0.6)) rotate(var(--up)); }
+  .dl-daylab { transform: rotate(var(--a)) translateX(calc(var(--R) * 0.925)) rotate(var(--up)); }
+  .dl-tag > span, .dl-daylab > span { position: absolute; left: 0; top: 0; translate: -50% -50%; white-space: nowrap; }
+  .dl-tag > span { color: var(--ink-2); font-size: clamp(0.7rem, calc(var(--R) * 0.046), 1.2rem); font-weight: 600; line-height: 1.2; transition: opacity 160ms var(--dl-ease-out); }
+  .dl-tag[data-on] > span { opacity: 0; } /* the large readout takes its place */
+  .dl-daylab > span { color: var(--ink); font-size: clamp(0.72rem, calc(var(--R) * 0.036), 0.9rem); font-weight: 700; line-height: 1.3; letter-spacing: 0; }
+
+  .dl-needle {
+    position: absolute; left: calc(var(--R) * 0.775); top: -11px; width: calc(var(--R) * 0.108); height: 22px;
+    transform-origin: 0 50%; filter: drop-shadow(0 2px 2px var(--dl-lo));
   }
+  .dl-needle::before {
+    content: ''; position: absolute; inset: 0; clip-path: polygon(0 0, 100% 50%, 0 100%);
+    background: linear-gradient(color-mix(in srgb, var(--dl-needle), #FFFFFF 20%) 50%, var(--dl-needle) 50%);
+  }
+
+  .dl-read {
+    position: absolute; left: calc(var(--R) * 0.71); top: 0; translate: -100% -50%; display: flex; padding: 0 0.14em; margin-left: 0.14em;
+    color: var(--ink); font-size: clamp(1.5rem, calc(var(--R) * 0.15), 3.9rem); font-weight: 600; line-height: 1.8; pointer-events: none;
+    -webkit-mask: linear-gradient(transparent, #000 27%, #000 73%, transparent); mask: linear-gradient(transparent, #000 27%, #000 73%, transparent);
+  }
+  .dl-digit { position: relative; display: block; width: 0.6em; height: 1.8em; text-align: center; }
+  .dl-digit > b { position: absolute; inset: 0; font-weight: inherit; }
+
+  /* Only the full-screen dial can be turned; the preview card opens it and lets the page scroll. */
+  .dl-hit { pointer-events: none; }
+  .dl-host .dl-hit { pointer-events: auto; touch-action: pinch-zoom; cursor: grab; }
+  .dl-host .dl-stage[data-grab], .dl-host .dl-stage[data-grab] .dl-hit { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+  @media (min-width: 900px) and (min-height: 521px) {
+    .dl.is-dial .dl-host .dl-key {
+      display: flex; align-items: center; gap: 8px; position: absolute; left: 24px; bottom: 10px; margin: 0;
+      color: var(--ink-3); font-size: 0.85rem; line-height: 1.6; letter-spacing: 0; pointer-events: none;
+    }
+  }
+  .dl-key__led { flex: none; width: 9px; height: 9px; border-radius: 9999px; background: var(--dl-day); }
 
   .dl.is-dial .dl-panels {
-    position: absolute; left: calc(var(--arcX) + 160px); width: var(--pw); top: 50%; translate: 0 -50%;
+    position: absolute; left: calc(var(--arcX) + var(--gap)); width: var(--pw); top: 50%; translate: 0 -50%;
     display: grid; padding: 0; max-width: 680px; margin: 0;
   }
   /* Inside the full-screen dialog on desktop/landscape, bound the panel zone cleanly between close button and .dl-foot
@@ -441,13 +517,13 @@ const shotSrc = (f: string) =>
   }
   .dl.is-dial .dl-panel {
     grid-area: 1 / 1; padding: 0; border: 0; align-self: center; pointer-events: none;
-    opacity: 0; transform: translateY(24px);
-    transition: opacity 150ms var(--dl-ease-out), transform 150ms var(--dl-ease-out);
+    opacity: 0; transform: translateY(10px);
+    transition: opacity 120ms var(--dl-ease-out), transform 120ms var(--dl-ease-out);
   }
-  .dl.is-dial .dl-panel[data-pos='before'] { transform: translateY(-24px); }
+  .dl.is-dial .dl-panel[data-pos='before'] { transform: translateY(-10px); }
   .dl.is-dial .dl-panel[data-pos='active'] {
     opacity: 1; transform: none; pointer-events: auto;
-    transition: opacity 0.5s var(--dl-ease-out) 0.1s, transform 0.9s var(--dl-ease-out) 0.1s;
+    transition: opacity 240ms var(--dl-ease-out) 50ms, transform 280ms var(--dl-ease-out) 50ms;
   }
   .dl.is-dial .dl-panel__title {
     font-size: clamp(1.75rem, 2.4vw + 0.55rem, 3.1rem); line-height: 1.22; letter-spacing: 0;
@@ -461,7 +537,7 @@ const shotSrc = (f: string) =>
   /* Full-screen footer navigation: day switcher + 44px-tap pill steps + clickable "ถัดไป →" button. */
   .dl.is-dial .dl-foot {
     display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
-    position: absolute; left: calc(var(--arcX) + 160px); right: clamp(24px, 5vw, 80px);
+    position: absolute; left: calc(var(--arcX) + var(--gap)); right: clamp(24px, 5vw, 80px);
     bottom: clamp(16px, 3.5svh, 40px); z-index: 3;
   }
   .dl-foot__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; max-width: 100%; }
@@ -513,11 +589,11 @@ const shotSrc = (f: string) =>
   }
   .dl-step[data-done] .dl-step__pill { background: var(--ink); border-color: var(--ink); color: var(--canvas-0); }
   .dl-step[data-done] + .dl-step::before { background: var(--ink); }
-  .dl-step[data-on] .dl-step__pill { background: var(--blue-600); border-color: var(--blue-600); color: var(--on-accent); }
+  .dl-step[data-on] .dl-step__pill { background: var(--dl-day); border-color: var(--dl-day); color: var(--dl-on-day); }
   .dl-step:focus-visible { outline: none; }
   .dl-step:focus-visible .dl-step__pill { outline: 2px solid var(--blue-600); outline-offset: 3px; }
   @media (hover: hover) and (pointer: fine) {
-    .dl-step:not([data-on]):hover .dl-step__pill { border-color: var(--blue-600); color: var(--blue-600); }
+    .dl-step:not([data-on]):hover .dl-step__pill { border-color: var(--ink); color: var(--ink); }
     .dl-step[data-done]:hover .dl-step__pill { color: var(--canvas-0); }
   }
 
@@ -558,28 +634,22 @@ const shotSrc = (f: string) =>
   /* Mobile portrait: dome dial at the bottom, day switcher at top-left, prev/next pills at bottom corners. */
   @media (max-width: 899px) and (orientation: portrait) {
     .dl.is-dial .dl-home { width: calc(100% - 24px); height: min(74svh, 540px); }
-    .dl.is-dial .dl-track { height: calc(var(--n) * 55svh + 100svh); }
     /* Same --pw in both frame (336px at 360vw) and dialog (360px) so text never double-pads or re-wraps on morph. */
     .dl.is-dial .dl-stage {
-      --R: min(max(180px, 56vw), 30svh);
+      --R: min(70vw, 34svh, 420px);
       --pw: min(560px, calc(100vw - 48px));
+      --cx: 50%;
+      --cy: calc(100% + var(--R) * 0.02);
       --base: -90deg;
       --up: 90deg;
     }
-    .dl.is-dial .dl-dial { left: calc(50% - var(--R)); top: calc(100% - var(--R)); }
-    .dl.is-dial .dl-needle {
-      left: 50%; top: calc(100% - var(--R) * 0.72); width: 10px; height: calc(var(--R) * 0.72);
-      margin: 0 0 0 -5px; clip-path: polygon(50% 0, 100% 100%, 0 100%);
-    }
-    .dl-tag { transform: rotate(var(--a)) translateX(calc(var(--R) * 0.95 - 10px)) rotate(var(--up)); }
-    .dl-tag > span { translate: -50% 0; transform-origin: 50% 0; font-size: clamp(0.68rem, 1.8svh, 0.88rem); }
-    .dl-tag[data-on] > span { scale: 1.15; }
-    .dl-daylab { transform: rotate(var(--a)) translateX(calc(var(--R) + 22px)) rotate(var(--up)); }
-    .dl-daylab > span { font-size: 0.82rem; }
+    .dl.is-dial .dl-home .dl-stage { --cy: calc(100% + var(--R) * 0.12); }
+    .dl-tag[data-on] > span { opacity: 1; color: var(--ink); }
+    .dl-read { left: calc(var(--R) * 0.36); margin: 0; translate: -50% -50%; rotate: 90deg; font-size: clamp(1.5rem, calc(var(--R) * 0.13), 3rem); }
     .dl.is-dial .dl-panels { left: calc(50% - var(--pw) / 2); top: 72px; translate: none; }
     .dl.is-dial .dl-dialog .dl-panels {
       top: calc(max(12px, env(safe-area-inset-top)) + 54px);
-      bottom: calc(var(--R) + 40px);
+      bottom: calc(var(--R) + 8px);
       align-content: start;
     }
     .dl.is-dial .dl-panel { align-self: start; }
@@ -634,15 +704,22 @@ const shotSrc = (f: string) =>
 
   /* Mobile landscape: side-by-side compact dial */
   @media (max-width: 899px) and (orientation: landscape) {
-    .dl.is-dial .dl-stage { --R: min(36vw, 34svh, 600px); --pw: calc(var(--fw) - var(--R) - 110px); }
-    .dl.is-dial .dl-panels { left: calc(var(--arcX) + 64px); }
-    .dl.is-dial .dl-foot { left: calc(var(--arcX) + 64px); right: 20px; bottom: 8px; gap: 0; }
-    .dl-tag > span { transition: opacity 0.25s var(--dl-ease-out), scale 0.35s var(--dl-ease-out), color var(--dl-colour); }
-    .dl-tag:not([data-on]) > span { opacity: 0; }
+    .dl.is-dial .dl-stage { --R: min(30vw, 44svh); --gap: 40px; }
+    .dl.is-dial .dl-foot { right: 20px; bottom: 8px; gap: 0; }
   }
 
   @media (max-height: 520px) {
-    .dl.is-dial .dl-dialog .dl-panels { top: 44px; bottom: 88px; }
+    .dl.is-dial .dl-dialog .dl-panels { top: 12px; bottom: 60px; align-content: start; }
+    .dl.is-dial .dl-dialog .dl-panel { align-self: start; }
+    .dl.is-dial .dl-dialog .dl-panel__meta { margin-bottom: 4px; padding-right: 96px; }
+    .dl.is-dial .dl-dialog .dl-panel__title { font-size: 1.35rem; }
+    .dl.is-dial .dl-dialog .dl-panel__desc { margin-top: 4px; font-size: 0.9rem; line-height: 1.7; }
+    .dl.is-dial .dl-dialog .dl-panel__night { margin-top: 4px; font-size: 0.85rem; }
+    .dl.is-dial .dl-dialog .dl-story { margin-top: 8px; }
+    .dl.is-dial .dl-dialog .dl-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 12px; margin-top: 8px; padding: 6px 0; }
+    .dl.is-dial .dl-dialog .dl-fact dt { font-size: 0.78rem; }
+    .dl.is-dial .dl-dialog .dl-fact dd { font-size: 0.88rem; }
+    .dl.is-dial .dl-dialog .dl-fact__n { font-size: 1.1rem; }
     .dl.is-dial .dl-dialog .dl-shot img { height: min(15svh, 96px); }
     .dl.is-dial .dl-dialog .dl-shot figcaption { display: none; }
     .dl.is-dial .dl-dialog .dl-foot { bottom: 6px; }
@@ -654,8 +731,12 @@ const shotSrc = (f: string) =>
   }
 
   @media (max-height: 359px) {
-    .dl.is-dial .dl-dialog .dl-panel__label { display: none; }
+    .dl.is-dial .dl-dialog .dl-panel__label,
+    .dl.is-dial .dl-dialog .dl-panel__night,
+    .dl.is-dial .dl-dialog .dl-facts { display: none; }
     .dl.is-dial .dl-dialog .dl-panels { bottom: 52px; }
+    .dl.is-dial .dl-dialog .dl-panel__title { font-size: 1.1rem; }
+    .dl.is-dial .dl-dialog .dl-panel__desc { margin-top: 0; font-size: 0.82rem; }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -666,11 +747,6 @@ const shotSrc = (f: string) =>
 
 <script>
   import { gsap } from 'gsap';
-  import { ScrollTrigger } from 'gsap/ScrollTrigger';
-  import type Lenis from 'lenis';
-
-  gsap.registerPlugin(ScrollTrigger);
-  ScrollTrigger.config({ ignoreMobileResize: true });
 
   const root = document.querySelector<HTMLElement>('[data-dl]');
   if (root) {
@@ -679,16 +755,19 @@ const shotSrc = (f: string) =>
     const n = angles.length;
     const home = root.querySelector<HTMLElement>('[data-dl-home]')!;
     const dialog = root.querySelector<HTMLDialogElement>('[data-dl-dialog]')!;
-    const scroller = root.querySelector<HTMLElement>('[data-dl-scroller]')!;
-    const track = root.querySelector<HTMLElement>('[data-dl-track]')!;
+    const host = root.querySelector<HTMLElement>('[data-dl-host]')!;
     const openBtn = root.querySelector<HTMLButtonElement>('[data-dl-open]')!;
     const closeBtn = root.querySelector<HTMLButtonElement>('[data-dl-close]')!;
     const stage = root.querySelector<HTMLElement>('[data-dl-stage]')!;
     const dialEl = stage.querySelector<HTMLElement>('.dl-dial')!;
-    const needleEl = stage.querySelector<HTMLElement>('.dl-needle')!;
     const panelsEl = stage.querySelector<HTMLElement>('.dl-panels')!;
     const footEl = stage.querySelector<HTMLElement>('[data-dl-foot]')!;
+    const keyEl = stage.querySelector<HTMLElement>('[data-dl-key]')!;
+    const hit = root.querySelector<HTMLElement>('[data-dl-hit]')!;
     const rot = root.querySelector<HTMLElement>('[data-dl-rot]')!;
+    const clap = root.querySelector<HTMLElement>('[data-dl-clap]')!;
+    const cells = [...root.querySelectorAll<HTMLElement>('[data-dl-read] .dl-digit')];
+    const leds = [...root.querySelectorAll<SVGElement>('[data-dl-led]')];
     const liveEl = root.querySelector<HTMLElement>('[data-dl-live]')!;
     const tags = [...root.querySelectorAll<HTMLElement>('[data-dl-tag]')];
     const panels = [...root.querySelectorAll<HTMLElement>('[data-dl-panel]')];
@@ -706,14 +785,39 @@ const shotSrc = (f: string) =>
       return acc;
     }, []);
 
-    const supported =
-      typeof HTMLDialogElement === 'function' &&
-      'showModal' in HTMLDialogElement.prototype &&
-      CSS.supports('height: 1cqh');
+    const supported = typeof HTMLDialogElement === 'function' && 'showModal' in HTMLDialogElement.prototype;
     const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
     const saveData = Boolean(conn?.saveData);
     const html = document.documentElement;
     const mm = gsap.matchMedia();
+
+    const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
+
+    /* ---------- Dial geometry: `p` is the position in chapters, mapped to the uneven chapter angles ---------- */
+    const toAngle = (p: number) => {
+      const i = clamp(Math.floor(p), 0, n - 2);
+      return angles[i] + (angles[i + 1] - angles[i]) * (p - i);
+    };
+    const toPos = (a: number) => {
+      let i = 0;
+      while (i < n - 2 && a > angles[i + 1]) i++;
+      return i + (a - angles[i]) / (angles[i + 1] - angles[i]);
+    };
+    // Detents: near a chapter the dial resists leaving, then slips to the next one.
+    const GRIP = 0.62;
+    const detent = (p: number) => p - (GRIP * Math.sin(2 * Math.PI * p)) / (2 * Math.PI);
+    const undetent = (q: number) => {
+      let lo = q - 0.5;
+      let hi = q + 0.5;
+      for (let i = 0; i < 24; i++) {
+        const mid = (lo + hi) / 2;
+        if (detent(mid) < q) lo = mid;
+        else hi = mid;
+      }
+      return (lo + hi) / 2;
+    };
+    // Past the first or last chapter the dial stretches by at most half a step.
+    const give = (over: number) => 0.5 * (1 - 1 / (over * 1.1 + 1));
 
     mm.add('(prefers-reduced-motion: no-preference)', () => {
       if (!supported || saveData) return; // keep the plain list
@@ -745,24 +849,69 @@ const shotSrc = (f: string) =>
       };
 
       let active = -1;
-      let targetChapter = -1;
+      let announced = -1;
       let isOpen = false;
       let closing = false;
-      let openGen = 0;
+      let nudged = false;
       let intro: Animation[] = [];
 
-      const setActive = (i: number) => {
+      // Dial physics: position, velocity (chapters/s) and the chapter it springs to; needle angle and velocity.
+      let p = 0;
+      let v = 0;
+      let target = 0;
+      let needle = 0;
+      let needleV = 0;
+      let drag: { id: number; angle: number; raw: number; moved: number; log: [number, number][] } | null = null;
+      let frame = 0;
+      let lastT = 0;
+
+      /* Digits roll in the dial's direction and blur with the movement, then land sharp. The current digit
+         leaves from wherever it is, so a fast spin never jumps. */
+      const ROLL = 'cubic-bezier(0.23, 1, 0.32, 1)';
+      const BLUR = 'blur(0.085em)';
+      const rollDigit = (cell: HTMLElement, ch: string, dir: number, instant: boolean) => {
+        const old = cell.querySelector<HTMLElement>('b:not([data-out])')!;
+        if (instant) {
+          [...cell.children].forEach((e) => e !== old && e.remove());
+          old.getAnimations().forEach((a) => a.cancel());
+          old.textContent = ch;
+          return;
+        }
+        if (old.textContent === ch) return;
+        const now = getComputedStyle(old);
+        const from = { transform: now.transform, filter: now.filter === 'none' ? 'blur(0)' : now.filter, opacity: now.opacity };
+        old.getAnimations().forEach((a) => a.cancel());
+        old.dataset.out = '';
+        old
+          .animate([from, { transform: `translateY(${dir * 48}%)`, filter: BLUR, opacity: 0 }], { duration: 180, easing: ROLL, fill: 'forwards' })
+          .finished.then(() => old.remove(), () => {});
+        const next = document.createElement('b');
+        next.textContent = ch;
+        cell.append(next);
+        next.animate(
+          [{ transform: `translateY(${dir * -48}%)`, filter: BLUR, opacity: 0 }, { transform: 'none', filter: 'blur(0)', opacity: 1 }],
+          { duration: 280, easing: ROLL },
+        );
+      };
+
+      const setActive = (i: number, instant: boolean) => {
         if (i === active) return;
+        const dir = i > active ? 1 : -1;
         active = i;
         intro.forEach((a) => a.cancel());
         intro = [];
-        panels.forEach((p, k) => {
+        panels.forEach((el, k) => {
           const isAct = k === i;
-          p.setAttribute('data-pos', k < i ? 'before' : isAct ? 'active' : 'after');
-          p.inert = !isAct;
-          p.setAttribute('aria-hidden', isAct ? 'false' : 'true');
+          el.setAttribute('data-pos', k < i ? 'before' : isAct ? 'active' : 'after');
+          el.inert = !isAct;
+          el.setAttribute('aria-hidden', isAct ? 'false' : 'true');
+        });
+        leds.forEach((led) => {
+          const k = Number(led.dataset.dlLed);
+          led.dataset.s = k < i ? 'past' : k === i ? 'now' : 'off';
         });
         tags.forEach((t, k) => t.toggleAttribute('data-on', k === i));
+        [...times[i]].forEach((ch, k) => rollDigit(cells[k], ch, dir, instant));
         steps.forEach((b) => {
           const k = Number(b.dataset.dlStep);
           b.toggleAttribute('data-on', k === i);
@@ -771,11 +920,9 @@ const shotSrc = (f: string) =>
           else b.removeAttribute('aria-current');
         });
         const curDay = dayOf[i] ?? 0;
+        stage.dataset.day = String(curDay);
         dayRows.forEach((r) => r.toggleAttribute('data-on', Number(r.dataset.dlDay) === curDay));
-        dayBtns.forEach((b) => {
-          const on = Number(b.dataset.dlDayBtn) === curDay;
-          b.setAttribute('aria-pressed', on ? 'true' : 'false');
-        });
+        dayBtns.forEach((b) => b.setAttribute('aria-pressed', Number(b.dataset.dlDayBtn) === curDay ? 'true' : 'false'));
         const isNight = panels[i].hasAttribute('data-night');
         stage.toggleAttribute('data-night', isNight);
         if (isOpen) dialog.toggleAttribute('data-night', isNight);
@@ -786,40 +933,72 @@ const shotSrc = (f: string) =>
         prevBtn.disabled = i <= 0;
         mobileNextBtn.disabled = isLast;
 
-        if (isOpen) {
-          hydrateChapterImages(i);
-          announce(i);
-        }
+        // Each chapter that passes flicks the needle, harder at speed.
+        if (!instant) needleV -= dir * Math.min(620, 320 + Math.abs(v) * 30);
+        if (isOpen) hydrateChapterImages(i);
       };
 
-      function announce(i: number) {
-        const dayLabel = panels[i].dataset.dayLabel ?? '';
-        const timeRange = panels[i].dataset.timeRange ?? times[i];
-        liveEl.textContent = `ช่วงที่ ${i + 1} จาก ${n}: ${dayLabel} ${timeRange} น. ${titles[i]}`;
+      // Announced once the dial rests, so a fast spin does not flood the screen reader.
+      function announce() {
+        if (!isOpen || closing || announced === active) return;
+        announced = active;
+        const dayLabel = panels[active].dataset.dayLabel ?? '';
+        const timeRange = panels[active].dataset.timeRange ?? times[active];
+        liveEl.textContent = `ช่วงที่ ${active + 1} จาก ${n}: ${dayLabel} ${timeRange} น. ${titles[active]}`;
       }
 
-      const proxy = { p: 0 };
-      // Chapter held while the dialog resizes: the shrinking track clamps scrollTop and
-      // ScrollTrigger would otherwise render a wrong chapter before the re-sync runs.
-      let resyncKeep: number | null = null;
-      const render = () => {
-        if (resyncKeep !== null) return;
-        const raw = Math.min(Math.max(proxy.p, 0), n - 1);
-        const i = Math.min(Math.floor(raw), n - 2);
-        const f = raw - i;
-        rot.style.rotate = `${-(angles[i] + (angles[i + 1] - angles[i]) * f)}deg`;
-        setActive(f < 0.5 ? i : i + 1);
+      const paint = (instant = false) => {
+        rot.style.transform = `rotate(${-toAngle(p)}deg)`;
+        clap.style.transform = `rotate(${needle}deg)`;
+        setActive(clamp(Math.round(p), 0, n - 1), instant);
       };
-      render();
+      const rest = () => {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        p = target;
+        v = needle = needleV = 0;
+      };
+      const tick = (now: number) => {
+        let dt = Math.min(0.04, (now - lastT) / 1000);
+        lastT = now;
+        for (; dt > 0; dt -= 1 / 240) {
+          const h = Math.min(dt, 1 / 240);
+          if (!drag) {
+            v += (-240 * (p - target) - 25 * v) * h;
+            p += v * h;
+          }
+          needleV += (-1500 * needle - 26 * needleV) * h;
+          needle = clamp(needle + needleV * h, -26, 26);
+        }
+        const still = Math.abs(needle) < 0.05 && Math.abs(needleV) < 1;
+        if (!drag && still && Math.abs(p - target) < 5e-4 && Math.abs(v) < 5e-3) {
+          rest();
+          paint();
+          announce();
+          return;
+        }
+        paint();
+        frame = requestAnimationFrame(tick);
+      };
+      const wake = () => {
+        if (frame) return;
+        lastT = performance.now();
+        frame = requestAnimationFrame(tick);
+      };
+      const goTo = (k: number, instant = false) => {
+        target = clamp(k, 0, n - 1);
+        if (instant) {
+          rest();
+          paint(true);
+          announce();
+        } else {
+          hydrateChapterImages(target);
+          wake();
+        }
+      };
+      paint(true);
 
-      let lenis: Lenis | undefined;
-      let tween: gsap.core.Tween | undefined;
-      const raf = (time: number) => lenis?.raf(time * 1000);
       let morph: Animation[] = [];
-      let spin: gsap.core.Tween | undefined;
-      let resizeTimer = 0;
-      let lastDialogW = 0;
-      let lastDialogH = 0;
 
       // Measure frame inset relative to the actual dialog rect (prevents drift with mobile browser toolbars).
       const frameInset = (r: DOMRect) => {
@@ -835,10 +1014,10 @@ const shotSrc = (f: string) =>
       const OPEN: KeyframeAnimationOptions = { duration: 620, easing: DRAWER };
       const CLOSE: KeyframeAnimationOptions = { duration: 480, easing: DRAWER, fill: 'forwards' };
       const slide = (x: number, y: number) => `translate(${x}px, ${y}px)`;
-      const shared = [dialEl, needleEl, panelsEl];
+      const shared = [dialEl, panelsEl];
       const sharedRects = () =>
-        [dialEl, needleEl, panels[active].firstElementChild as HTMLElement].map((el) => el.getBoundingClientRect());
-      const extras = () => [...panels[active].querySelectorAll<HTMLElement>('.dl-shot, .dl-facts'), footEl];
+        [dialEl, panels[active].firstElementChild as HTMLElement].map((el) => el.getBoundingClientRect());
+      const extras = () => [...panels[active].querySelectorAll<HTMLElement>('.dl-shot, .dl-facts'), footEl, keyEl];
 
       const ghost = openBtn.cloneNode(true) as HTMLElement;
       ghost.removeAttribute('data-dl-open');
@@ -860,131 +1039,27 @@ const shotSrc = (f: string) =>
         html.style.removeProperty('padding-right');
       };
 
-      const goToChapter = (k: number, immediate = false) => {
-        const clamped = Math.max(0, Math.min(n - 1, k));
-        targetChapter = clamped;
-        const st = tween?.scrollTrigger;
-        if (!st) return;
-        const targetY = st.start + ((st.end - st.start) * clamped) / (n - 1);
-        if (lenis) {
-          lenis.scrollTo(targetY, { immediate });
-        } else {
-          scroller.scrollTo({ top: targetY, behavior: immediate ? 'auto' : 'smooth' });
-        }
-        if (immediate) {
-          proxy.p = clamped;
-          render();
-        }
-      };
-
-      const syncScrollToActive = () => {
-        if (!isOpen || closing) {
-          resyncKeep = null;
-          return;
-        }
-        const keep = resyncKeep ?? active;
-        if (resyncKeep === null) resyncKeep = keep;
-        ScrollTrigger.refresh();
-        const st = tween?.scrollTrigger;
-        if (!st) {
-          resyncKeep = null;
-          return;
-        }
-        const targetY = st.start + ((st.end - st.start) * keep) / (n - 1);
-        if (lenis) {
-          lenis.resize();
-          lenis.scrollTo(targetY, { immediate: true, force: true });
-        } else {
-          scroller.scrollTop = targetY;
-        }
-        proxy.p = keep;
-        resyncKeep = null;
-        render();
-      };
-
-      const startScroll = () => {
-        const gen = ++openGen;
-        const end = track.offsetHeight - scroller.clientHeight;
-        scroller.scrollTop = (end * active) / (n - 1);
-        proxy.p = active;
-        tween = gsap.fromTo(
-          proxy,
-          { p: 0 },
-          {
-            p: n - 1,
-            ease: 'none',
-            immediateRender: false,
-            onUpdate: render,
-            scrollTrigger: {
-              trigger: track,
-              scroller,
-              start: 'top top',
-              end: 'bottom bottom',
-              scrub: 0.5,
-            },
-          },
-        );
-        tween.progress(active / (n - 1));
-        const dr = dialog.getBoundingClientRect();
-        lastDialogW = dr.width;
-        lastDialogH = dr.height;
-
-        // Dynamically import Lenis only when the dialog opens so it never grows the homepage initial bundle.
-        import('lenis')
-          .then(({ default: LenisCtor }) => {
-            if (!isOpen || closing || gen !== openGen) return;
-            lenis = new LenisCtor({
-              wrapper: scroller,
-              content: track,
-              duration: 1.2,
-              easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-              smoothWheel: true,
-            });
-            lenis.on('scroll', ScrollTrigger.update);
-            gsap.ticker.add(raf);
-            gsap.ticker.lagSmoothing(0);
-          })
-          .catch(() => {
-            /* Native scroll on scroller continues to drive ScrollTrigger. */
-          });
-      };
-
-      const stopScroll = () => {
-        openGen++;
-        window.clearTimeout(resizeTimer);
-        tween?.scrollTrigger?.kill();
-        tween?.kill();
-        tween = undefined;
-        gsap.ticker.remove(raf);
-        gsap.ticker.lagSmoothing(500, 33);
-        lenis?.destroy();
-        lenis = undefined;
-      };
-
       const open = () => {
         if (isOpen) return;
         isOpen = true;
+        announced = -1;
         home.removeAttribute('data-dl-quiet-focus');
-        targetChapter = -1;
         hydrateChapterImages(active);
-        const frame = home.getBoundingClientRect();
         const from = sharedRects();
+        const card = home.getBoundingClientRect();
         const btn = openBtn.getBoundingClientRect();
         lockPage();
         dialog.toggleAttribute('data-night', panels[active].hasAttribute('data-night'));
-        track.appendChild(stage);
+        host.appendChild(stage);
         dialog.showModal();
-        startScroll();
-        // The opening chapter never passes through setActive, so announce it once the dialog label has been read.
-        window.setTimeout(() => {
-          if (isOpen && !closing) announce(active);
-        }, 400);
+        // Announce the opening chapter once the dialog label has been read.
+        window.setTimeout(announce, 400);
         const to = sharedRects();
         placeGhost(btn);
         const c = closeBtn.getBoundingClientRect();
 
         morph = [
-          dialog.animate([{ clipPath: frameInset(frame) }, { clipPath: FULL }], OPEN),
+          dialog.animate([{ clipPath: frameInset(card) }, { clipPath: FULL }], OPEN),
           ...shared.map((el, k) =>
             el.animate([{ transform: slide(from[k].left - to[k].left, from[k].top - to[k].top) }, { transform: 'none' }], OPEN),
           ),
@@ -1003,13 +1078,16 @@ const shotSrc = (f: string) =>
         morph[0].finished.then(() => {
           morph = [];
           ghost.remove();
+          // One small nudge, once per visit, shows that the dial turns.
+          if (!nudged && !drag && !frame && active < n - 1) {
+            v = 3.4;
+            wake();
+          }
+          nudged = true;
         }, () => {});
       };
 
       const finishClose = () => {
-        spin?.kill();
-        spin = undefined;
-        stopScroll();
         [...morph, ...intro].forEach((a) => a.cancel());
         morph = [];
         intro = [];
@@ -1018,36 +1096,34 @@ const shotSrc = (f: string) =>
         dialog.close();
         unlockPage();
         home.prepend(stage);
-        proxy.p = active;
-        render();
         isOpen = false;
         closing = false;
-        targetChapter = -1;
+      };
+
+      const endDrag = () => {
+        drag = null;
+        stage.removeAttribute('data-grab');
       };
 
       const close = (byKeyboard = false) => {
         if (!isOpen || closing) return;
         closing = true;
+        endDrag();
+        goTo(active); // settle on the chapter being shown while the view shrinks
         const clip = getComputedStyle(dialog).clipPath;
         const seen = sharedRects();
         [...morph, ...intro].forEach((a) => a.cancel());
         intro = [];
-        const keep = active;
-        const p0 = proxy.p;
-        stopScroll();
-        proxy.p = p0;
-        render();
-        spin = gsap.to(proxy, { p: keep, duration: (CLOSE.duration as number) / 1000, ease: 'power3.out', onUpdate: render });
         const now = sharedRects();
         home.prepend(stage);
         const to = sharedRects();
         const btn = openBtn.getBoundingClientRect();
-        const frame = home.getBoundingClientRect();
-        track.appendChild(stage);
+        const card = home.getBoundingClientRect();
+        host.appendChild(stage);
         placeGhost(btn);
         const c = closeBtn.getBoundingClientRect();
         morph = [
-          dialog.animate([{ clipPath: clip === 'none' ? FULL : clip }, { clipPath: frameInset(frame) }], CLOSE),
+          dialog.animate([{ clipPath: clip === 'none' ? FULL : clip }, { clipPath: frameInset(card) }], CLOSE),
           ...shared.map((el, k) =>
             el.animate(
               [
@@ -1076,6 +1152,96 @@ const shotSrc = (f: string) =>
 
       const ac = new AbortController();
       const on = { signal: ac.signal };
+      const live = () => isOpen && !closing;
+
+      /* ---------- Turn the dial by hand ---------- */
+      const polar = (e: PointerEvent) => {
+        const r = hit.getBoundingClientRect();
+        const x = e.clientX - r.left - r.width / 2;
+        const y = e.clientY - r.top - r.height / 2;
+        return { angle: (Math.atan2(y, x) * 180) / Math.PI, dist: Math.hypot(x, y) };
+      };
+      const turn = (d: number) => ((d + 540) % 360) - 180; // shortest signed difference
+      const domed = window.matchMedia('(max-width: 899px) and (orientation: portrait)');
+
+      hit.addEventListener('pointerdown', (e) => {
+        if (!live() || drag || e.button !== 0) return;
+        hit.setPointerCapture(e.pointerId);
+        drag = { id: e.pointerId, angle: polar(e).angle, raw: toAngle(undetent(p)), moved: 0, log: [[performance.now(), p]] };
+        v = 0;
+        nudged = true;
+        stage.setAttribute('data-grab', '');
+        wake();
+      }, on);
+      hit.addEventListener('pointermove', (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const { angle, dist } = polar(e);
+        const d = turn(angle - drag.angle);
+        drag.angle = angle;
+        if (dist < 30) return; // the angle is meaningless at the hub
+        drag.raw -= d;
+        drag.moved += Math.abs(d);
+        const q = toPos(drag.raw);
+        p = q < 0 ? -give(-q) : q > n - 1 ? n - 1 + give(q - n + 1) : detent(q);
+        const t = performance.now();
+        drag.log.push([t, p]);
+        while (drag.log.length > 2 && t - drag.log[0][0] > 90) drag.log.shift();
+      }, on);
+      const release = (e: PointerEvent) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const { log, moved } = drag;
+        endDrag();
+        if (moved < 1.5 && e.type === 'pointerup') {
+          // A tap on the dial turns it to the chapter under the finger.
+          const { angle, dist } = polar(e);
+          const d = turn(angle - (domed.matches ? -90 : 0));
+          goTo(dist > 60 ? Math.round(toPos(toAngle(p) + d)) : Math.round(p));
+          return;
+        }
+        // A flick keeps turning, then locks on the chapter it would coast to.
+        const t = performance.now();
+        const [t0, p0] = log[0];
+        const fresh = t - log[log.length - 1][0] < 60 && t > t0;
+        v = fresh ? clamp(((p - p0) / (t - t0)) * 1000, -30, 30) : 0;
+        goTo(Math.round(p + v * 0.16));
+      };
+      hit.addEventListener('pointerup', release, on);
+      hit.addEventListener('pointercancel', release, on);
+
+      /* ---------- Wheel, and swipes outside the dial: one chapter at a time ---------- */
+      let wheelSum = 0;
+      let wheelT = 0;
+      let stepT = 0;
+      dialog.addEventListener('wheel', (e) => {
+        if (e.ctrlKey) return; // pinch zoom
+        e.preventDefault();
+        if (!live() || drag) return;
+        const t = performance.now();
+        if (t - wheelT > 250) wheelSum = 0;
+        wheelT = t;
+        if (t - stepT < 90) return; // a trackpad's long coast must not race through the camp
+        const unit = e.deltaMode === 1 ? 34 : 1;
+        wheelSum += clamp((Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * unit, -100, 100);
+        if (Math.abs(wheelSum) < 90) return;
+        stepT = t;
+        goTo(target + Math.sign(wheelSum));
+        wheelSum = 0;
+      }, { passive: false, signal: ac.signal });
+
+      let swipe: { id: number; x: number; y: number } | null = null;
+      stage.addEventListener('pointerdown', (e) => {
+        if (!live() || e.pointerType === 'mouse' || (e.target as Element).closest('button, [data-dl-hit]')) return;
+        swipe = e.isPrimary ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+      }, on);
+      stage.addEventListener('pointerup', (e) => {
+        if (!swipe || e.pointerId !== swipe.id) return;
+        const dx = e.clientX - swipe.x;
+        const dy = e.clientY - swipe.y;
+        swipe = null;
+        const d = Math.abs(dx) > Math.abs(dy) ? dx : dy;
+        if (live() && Math.abs(d) > 36) goTo(target - Math.sign(d));
+      }, on);
+      stage.addEventListener('pointercancel', () => { swipe = null; }, on);
 
       // Preload active ±1 illustrations on preview hover or focus so opening the dialog never flashes blank images.
       home.addEventListener('pointerenter', () => hydrateChapterImages(active), on);
@@ -1088,129 +1254,47 @@ const shotSrc = (f: string) =>
         if (e.key === 'Tab') home.removeAttribute('data-dl-quiet-focus');
       }, on);
 
-      // Reset programmatic target chapter when user takes over with wheel or touch.
-      scroller.addEventListener('wheel', () => { targetChapter = -1; }, { passive: true, signal: ac.signal });
-      scroller.addEventListener('touchstart', () => { targetChapter = -1; }, { passive: true, signal: ac.signal });
+      // Buttons: a pointer click turns the dial, keyboard Enter/Space jumps at once (event.detail === 0).
+      const press = (btn: HTMLButtonElement, to: () => number) =>
+        btn.addEventListener('click', (e: MouseEvent) => { if (live()) goTo(to(), e.detail === 0); }, on);
+      steps.forEach((b) => press(b, () => Number(b.dataset.dlStep)));
+      dayBtns.forEach((b) => press(b, () => dayStarts[Number(b.dataset.dlDayBtn)] ?? target));
+      press(nextBtn, () => target + 1);
+      press(mobileNextBtn, () => target + 1);
+      press(prevBtn, () => target - 1);
 
-      // Step buttons (keyboard Enter/Space jumps immediately, pointer click smooth-scrolls).
-      steps.forEach((b) =>
-        b.addEventListener(
-          'click',
-          (e: MouseEvent) => goToChapter(Number(b.dataset.dlStep), e.detail === 0),
-          on,
-        ),
-      );
-
-      // Day switcher buttons (both mobile and desktop).
-      dayBtns.forEach((b) =>
-        b.addEventListener(
-          'click',
-          (e: MouseEvent) => {
-            const di = Number(b.dataset.dlDayBtn);
-            const firstIdx = dayStarts[di];
-            if (typeof firstIdx === 'number' && firstIdx >= 0) {
-              goToChapter(firstIdx, e.detail === 0);
-            }
-          },
-          on,
-        ),
-      );
-
-      // Clickable "ถัดไป →" button + mobile prev/next buttons.
-      nextBtn.addEventListener(
-        'click',
-        (e: MouseEvent) => {
-          const base = targetChapter >= 0 ? targetChapter : active;
-          if (base < n - 1) goToChapter(base + 1, e.detail === 0);
-        },
-        on,
-      );
-      prevBtn.addEventListener(
-        'click',
-        (e: MouseEvent) => {
-          const base = targetChapter >= 0 ? targetChapter : active;
-          if (base > 0) goToChapter(base - 1, e.detail === 0);
-        },
-        on,
-      );
-      mobileNextBtn.addEventListener(
-        'click',
-        (e: MouseEvent) => {
-          const base = targetChapter >= 0 ? targetChapter : active;
-          if (base < n - 1) goToChapter(base + 1, e.detail === 0);
-        },
-        on,
-      );
-
-      // Keyboard navigation inside the open dialog (Arrow keys, Home, End).
-      dialog.addEventListener(
-        'keydown',
-        (e: KeyboardEvent) => {
-          if (!isOpen || closing || e.ctrlKey || e.metaKey || e.altKey) return;
-          const base = targetChapter >= 0 ? targetChapter : active;
-          if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
-            if (base < n - 1) {
-              e.preventDefault();
-              goToChapter(base + 1, true);
-            }
-          } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
-            if (base > 0) {
-              e.preventDefault();
-              goToChapter(base - 1, true);
-            }
-          } else if (e.key === 'Home') {
-            e.preventDefault();
-            goToChapter(0, true);
-          } else if (e.key === 'End') {
-            e.preventDefault();
-            goToChapter(n - 1, true);
-          }
-        },
-        on,
-      );
-
-      // Re-sync scroll position to active chapter on resize or orientation change while dialog is open.
-      const onViewportChange = () => {
-        if (!isOpen || closing) return;
-        const dr = dialog.getBoundingClientRect();
-        const widthChanged = Math.abs(dr.width - lastDialogW) > 1;
-        const bigHeightChange = Math.abs(dr.height - lastDialogH) > 80;
-        if (!widthChanged && !bigHeightChange) return;
-        if (resyncKeep === null) resyncKeep = active;
-        lastDialogW = dr.width;
-        lastDialogH = dr.height;
-        window.clearTimeout(resizeTimer);
-        resizeTimer = window.setTimeout(syncScrollToActive, 80);
-      };
-      window.addEventListener('resize', onViewportChange, on);
-      window.addEventListener('orientationchange', () => {
-        if (!isOpen || closing) return;
-        if (resyncKeep === null) resyncKeep = active;
-        window.clearTimeout(resizeTimer);
-        resizeTimer = window.setTimeout(() => {
-          const dr = dialog.getBoundingClientRect();
-          lastDialogW = dr.width;
-          lastDialogH = dr.height;
-          syncScrollToActive();
-        }, 120);
+      // Keyboard navigation inside the open dialog (Arrow keys, Home, End): instant.
+      dialog.addEventListener('keydown', (e: KeyboardEvent) => {
+        if (!live() || drag || e.ctrlKey || e.metaKey || e.altKey) return;
+        const to = {
+          ArrowDown: target + 1,
+          ArrowRight: target + 1,
+          ArrowUp: target - 1,
+          ArrowLeft: target - 1,
+          Home: 0,
+          End: n - 1,
+        }[e.key];
+        if (to === undefined) return;
+        e.preventDefault();
+        goTo(to, true);
       }, on);
-
-      document.fonts.ready.then(() => {
-        if (isOpen) syncScrollToActive();
-      });
 
       return () => {
         ac.abort();
+        endDrag();
+        target = active;
+        rest();
         if (isOpen) finishClose();
         home.removeAttribute('data-dl-quiet-focus');
         root.classList.remove('is-dial');
-        rot.style.removeProperty('rotate');
+        rot.style.removeProperty('transform');
+        clap.style.removeProperty('transform');
         stage.removeAttribute('data-night');
         dialog.removeAttribute('data-night');
-        panels.forEach((p) => {
-          p.removeAttribute('data-pos');
-          p.inert = false;
-          p.removeAttribute('aria-hidden');
+        panels.forEach((el) => {
+          el.removeAttribute('data-pos');
+          el.inert = false;
+          el.removeAttribute('aria-hidden');
         });
         // Restore image src attributes for the plain-list fallback if reduced-motion toggles on.
         allImgs.forEach((img) => {
