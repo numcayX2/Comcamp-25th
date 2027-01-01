@@ -849,6 +849,20 @@ export function AdminSection() {
   /** The applicant and slip image that have been on screen long enough to judge: guards a double tap
    *  after auto-advance, when the next applicant's panel first renders with the previous image. */
   const [settledSlip, setSettledSlip] = useState<{ appId: string; url: string | null } | null>(null);
+  /** True while the last input was a key press: what the keyboard triggers changes at once, without motion. */
+  const viaKeyboard = useRef(false);
+  useEffect(() => {
+    const key = () => void (viaKeyboard.current = true);
+    const pointer = () => void (viaKeyboard.current = false);
+    window.addEventListener('keydown', key, true);
+    window.addEventListener('pointerdown', pointer, true);
+    return () => {
+      window.removeEventListener('keydown', key, true);
+      window.removeEventListener('pointerdown', pointer, true);
+    };
+  }, []);
+  /** Where the next slip comes from: 1 = next (enters from the right), -1 = previous, 0 = opened from its row. */
+  const slipDirection = useRef<-1 | 0 | 1>(0);
   /** Phones: the status, sort and export controls sit behind one button next to the search. */
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [autoAdvanceSlip, setAutoAdvanceSlip] = useState(true);
@@ -879,6 +893,8 @@ export function AdminSection() {
   const [editingSlipVerdict, setEditingSlipVerdict] = useState(false);
   const [verifyingAction, setVerifyingAction] = useState<'approve' | 'reject' | null>(null);
   const [slipImage, setSlipImage] = useState<{
+    /** Whose slip this is: the next applicant's panel renders once before the old image is dropped. */
+    appId?: string;
     url: string | null;
     paymentId: string | null;
     error: string | null;
@@ -1221,6 +1237,8 @@ export function AdminSection() {
   }
 
   function switchToSlipApplicant(target: Application, switchFilterToPending = false) {
+    const from = visible.findIndex((x) => x.id === inspectingId);
+    slipDirection.current = visible.findIndex((x) => x.id === target.id) < from ? -1 : 1;
     if (switchFilterToPending) {
       setFilter('SLIP_PENDING');
     }
@@ -1259,6 +1277,13 @@ export function AdminSection() {
     }, 320);
   }
 
+  /** Moves to the note and scrolls it to the top, so the ready-made reasons below it clear the action bar. */
+  function focusRejectReason() {
+    document.getElementById('verify-note')?.focus({ preventScroll: true });
+    const still = viaKeyboard.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.getElementById('verify-note-head')?.scrollIntoView({ block: 'start', behavior: still ? 'instant' : 'smooth' });
+  }
+
   function initiateSlipReject() {
     if (!slipReadyToVerify) {
       setError('ยังโหลดสลิปไม่สำเร็จหรือไม่มีรหัสสลิป (paymentId) กรุณาโหลดสลิปใหม่อีกครั้ง');
@@ -1268,7 +1293,7 @@ export function AdminSection() {
     if (!trimmed) {
       setVerifyNoteError('กรุณาระบุเหตุผลการปฏิเสธสลิป หรือเลือกข้อความสำเร็จรูปด้านล่าง');
       setConfirmRejectSlip(false);
-      document.getElementById('verify-note')?.focus();
+      focusRejectReason();
       return;
     }
     setVerifyNoteError(null);
@@ -1285,7 +1310,7 @@ export function AdminSection() {
     if (!approved && !trimmed) {
       setVerifyNoteError('กรุณาระบุเหตุผลการปฏิเสธสลิป หรือเลือกข้อความสำเร็จรูปด้านล่าง');
       setConfirmRejectSlip(false);
-      document.getElementById('verify-note')?.focus();
+      focusRejectReason();
       return;
     }
 
@@ -1348,6 +1373,7 @@ export function AdminSection() {
       setEditingSlipVerdict(false);
 
       if (nextPendingInView) {
+        slipDirection.current = 1;
         setInspectingId(nextPendingInView.id);
         focusSlipPanelAfterAdvance.current = true;
       } else {
@@ -1502,6 +1528,7 @@ export function AdminSection() {
   function openSlip(a: Application, moveToPanel = false) {
     const run = () => {
       focusSlipPanelAfterAdvance.current = moveToPanel && inspectingId !== a.id;
+      slipDirection.current = 0;
       resetDeleteConfirm(false);
       setEditingId(null);
       setEditingDirty(false);
@@ -1524,6 +1551,16 @@ export function AdminSection() {
       setEditingId(null);
       setEditingDirty(false);
       setDetailId((cur) => (cur === a.id ? null : a.id));
+      // Phones: details opened from a row low on the screen would unfold below the fold.
+      if (!sheetEdit && detailId !== a.id) {
+        window.setTimeout(() => {
+          const row = document.getElementById(`detail-btn-${a.id}`)?.closest('li');
+          const top = row?.getBoundingClientRect().top ?? 0;
+          if (!row || (top > 60 && top < window.innerHeight * 0.4)) return;
+          const still = viaKeyboard.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          row.scrollIntoView({ block: 'start', behavior: still ? 'instant' : 'smooth' });
+        }, 140);
+      }
     };
     guardProfileEditSwitch(`ดูรายละเอียดของ ${a.id}`, run);
   }
@@ -1615,6 +1652,11 @@ export function AdminSection() {
     const allTemplates = [...approveTemplates, ...REJECT_NOTE_TEMPLATES];
     const current = verificationNote.trim();
     setVerifyNoteError(null);
+    if (current === preset) {
+      setVerificationNote('');
+      setConfirmRejectSlip(false);
+      return;
+    }
 
     if (!current || allTemplates.includes(current)) {
       setVerificationNote(preset.slice(0, VERIFY_NOTE_MAX));
@@ -1666,6 +1708,16 @@ export function AdminSection() {
     setEditingSlipVerdict(false);
   }, [inspectingId]);
 
+  /* The reject button and its confirmation replace each other: carry keyboard focus across the swap. */
+  const prevConfirmReject = useRef(false);
+  useEffect(() => {
+    if (confirmRejectSlip) document.getElementById('slip-reject-confirm')?.focus({ preventScroll: true });
+    else if (prevConfirmReject.current && inspectingId && document.activeElement === document.body) {
+      document.getElementById('slip-reject-btn')?.focus({ preventScroll: true });
+    }
+    prevConfirmReject.current = confirmRejectSlip;
+  }, [confirmRejectSlip, inspectingId]);
+
   /* Slips are served only to an authenticated admin, so fetch the image with the token and show
      it from an object URL (revoked when the panel closes or retries). */
   useEffect(() => {
@@ -1677,7 +1729,7 @@ export function AdminSection() {
       .then(({ url, paymentId }) => {
         if (cancelled) return URL.revokeObjectURL(url);
         objectUrl = url;
-        setSlipImage({ url, paymentId, error: null, loading: false });
+        setSlipImage({ appId: inspectingId, url, paymentId, error: null, loading: false });
       })
       .catch((err) => {
         if (cancelled || handleAuthError(err)) return;
@@ -1993,6 +2045,11 @@ export function AdminSection() {
   const sheetEditing = Boolean(detailApp && editingId === detailApp.id && can.editProfile);
 
   /** Read-only applicant details plus the staff tools that act on them (deadline, follow-up, delete). */
+  /** Phones: the filter controls drop in from the search row (at once from the keyboard). */
+  const filterEnter = viaKeyboard.current
+    ? ''
+    : 'transition-[opacity,translate] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] max-md:starting:-translate-y-1.5 max-md:starting:opacity-0 motion-reduce:transition-none';
+
   /** Row button for a slip that waits for review; while its panel is open it closes it. */
   function renderSlipButton(a: Application, open: boolean) {
     return (
@@ -2757,7 +2814,7 @@ export function AdminSection() {
                   )}
 
                   {!isWithdrawnTab && (
-                    <div className={`relative w-full md:hidden ${filtersOpen ? '' : 'hidden'}`}>
+                    <div className={`relative w-full md:hidden ${filtersOpen ? filterEnter : 'hidden'}`}>
                 <label htmlFor="status-filter-select" className="sr-only">
                   กรองตามสถานะ
                 </label>
@@ -2788,7 +2845,7 @@ export function AdminSection() {
                   )}
 
                   {!isWithdrawnTab && (
-                    <div className={`relative w-full md:block md:w-auto md:min-w-[14.5rem] ${filtersOpen ? '' : 'hidden'}`}>
+                    <div className={`relative w-full md:block md:w-auto md:min-w-[14.5rem] ${filtersOpen ? filterEnter : 'hidden'}`}>
                       <label htmlFor="applicant-sort" className="sr-only">
                         เรียงลำดับรายการ
                       </label>
@@ -2981,16 +3038,17 @@ export function AdminSection() {
                         style={{ borderColor: RULE }}
                       >
                         {!sheetEdit && (
-                          <div className="relative flex items-center gap-3 px-4 py-3">
+                          <div className="relative flex items-center gap-3 rounded-[24px] px-4 py-3 transition-colors duration-150 has-[[id^=detail-btn]:active]:bg-[var(--color-btn-ghost-hover)] motion-reduce:transition-none">
                             <NameAvatar prefix={a.prefix} fullName={a.fullName} />
                             <div className="min-w-0 flex-1">
-                              {/* The name is the button; its ::after stretches the tap area over the whole row. */}
+                              {/* The name is the button; its ::after stretches the tap area over the whole row. It must not take the
+                                  global press scale: a scaled button contains its ::after, and the tap area shrinks mid-press. */}
                               <button
                                 id={`detail-btn-${a.id}`}
                                 type="button"
                                 aria-expanded={detailOpen}
                                 onClick={() => toggleDetail(a)}
-                                className="block max-w-full cursor-pointer truncate text-left text-sm font-semibold leading-6 outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-[var(--color-tech)]"
+                                className="block max-w-full cursor-pointer truncate [scale:none]! text-left text-sm font-semibold leading-6 outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-[var(--color-tech)]"
                                 style={{ color: INK }}
                               >
                                 <span className="sr-only">{detailOpen ? 'ซ่อนรายละเอียด ' : 'รายละเอียด '}</span>
@@ -3391,17 +3449,19 @@ export function AdminSection() {
                           <div className="grid gap-6 px-5 py-6 md:grid-cols-[minmax(0,22rem)_1fr] md:gap-8">
                         <div>
                           <div
-                            className="flex min-h-48 items-center justify-center overflow-hidden rounded-xl border"
+                            // One fixed height, so nothing below moves while the next slip loads.
+                            className="flex h-[46svh] items-center justify-center overflow-hidden rounded-xl border lg:h-[28rem]"
                             style={{ backgroundColor: SURFACE_SUBTLE, borderColor: RULE }}
                           >
-                            {slipImage.url ? (
+                            {slipImage.url && slipImage.appId === a.id ? (
                               <button
                                 type="button"
                                 onClick={() => setLightboxOpen(true)}
                                 aria-label={`ขยายดูรูปสลิปของ ${a.id}`}
-                                className={`group relative w-full cursor-zoom-in ${FOCUS}`}
+                                className={`group relative size-full cursor-zoom-in ${FOCUS}`}
                               >
                                 <img
+                                  key={slipImage.url}
                                   src={slipImage.url}
                                   alt={`สลิปโอนเงินของ ${a.id}`}
                                   onError={() =>
@@ -3412,11 +3472,12 @@ export function AdminSection() {
                                       loading: false,
                                     }))
                                   }
-                                  onLoad={() => {
+                                  onLoad={(e) => {
+                                    e.currentTarget.dataset.ready = 'true';
                                     const url = slipImage.url;
                                     window.setTimeout(() => setSettledSlip({ appId: a.id, url }), 400);
                                   }}
-                                  className="max-h-[46svh] w-full object-contain lg:max-h-[28rem]"
+                                  className="size-full object-contain opacity-0 transition-opacity duration-200 data-[ready=true]:opacity-100 motion-reduce:transition-none"
                                 />
                               </button>
                             ) : slipImage.error ? (
@@ -3435,16 +3496,17 @@ export function AdminSection() {
                                 </button>
                               </div>
                             ) : (
-                              <p className="px-4 py-10 text-center text-sm leading-7" style={{ color: INK_3 }}>
+                              <p className="animate-pulse px-4 text-center text-sm leading-7 motion-reduce:animate-none" style={{ color: INK_3 }}>
                                 {slipImage.loading ? 'กำลังโหลดรูปสลิป…' : 'กำลังเตรียมรูปสลิป…'}
                               </p>
                             )}
                           </div>
-                          {slipImage.url && (
+                          {!slipImage.error && (
                             <button
                               type="button"
+                              disabled={!slipImage.url}
                               onClick={() => setLightboxOpen(true)}
-                              className={`mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-xl py-2 text-sm font-semibold underline underline-offset-4 ${FOCUS}`}
+                              className={`mt-2 inline-flex disabled:opacity-40 min-h-11 items-center gap-1.5 rounded-xl py-2 text-sm font-semibold underline underline-offset-4 ${FOCUS}`}
                               style={{ color: TECH }}
                             >
                               <Maximize2 aria-hidden="true" size={15} strokeWidth={1.75} />
@@ -3623,7 +3685,7 @@ export function AdminSection() {
                                   </p>
                                 </div>
                               )}
-                              <div className="mb-1.5 mt-5 flex items-baseline justify-between gap-2">
+                              <div id="verify-note-head" className="mb-1.5 mt-5 flex items-baseline justify-between gap-2">
                                 <label className="text-sm font-semibold" style={{ color: INK }} htmlFor="verify-note">
                                   หมายเหตุเจ้าหน้าที่ (บังคับระบุหากปฏิเสธสลิป)
                                 </label>
@@ -3692,9 +3754,14 @@ export function AdminSection() {
                                       <button
                                         key={t}
                                         type="button"
+                                        aria-pressed={verificationNote.includes(t)}
                                         onClick={() => applyNotePreset(t)}
                                         className={`inline-flex min-h-11 items-center rounded-full border px-3.5 py-2 text-left text-xs leading-5 transition-colors hover:bg-[var(--color-btn-ghost-hover)] ${FOCUS}`}
-                                        style={{ borderColor: RULE, color: INK_2 }}
+                                        style={
+                                          verificationNote.includes(t)
+                                            ? { borderColor: INK, color: INK, backgroundColor: SURFACE_SUBTLE }
+                                            : { borderColor: RULE, color: INK_2 }
+                                        }
                                       >
                                         {t}
                                       </button>
@@ -3710,9 +3777,14 @@ export function AdminSection() {
                                       <button
                                         key={t}
                                         type="button"
+                                        aria-pressed={verificationNote.includes(t)}
                                         onClick={() => applyNotePreset(t)}
                                         className={`inline-flex min-h-11 items-center rounded-full border px-3.5 py-2 text-left text-xs leading-5 transition-colors hover:bg-[var(--color-btn-ghost-hover)] ${FOCUS}`}
-                                        style={{ borderColor: RULE, color: INK_2 }}
+                                        style={
+                                          verificationNote.includes(t)
+                                            ? { borderColor: INK, color: INK, backgroundColor: SURFACE_SUBTLE }
+                                            : { borderColor: RULE, color: INK_2 }
+                                        }
                                       >
                                         {t}
                                       </button>
@@ -3756,11 +3828,28 @@ export function AdminSection() {
                           {/* The verdict stays in reach: it sticks to the bottom edge (above the dock below xl) while
                               the slip and the note scroll. Rejecting still takes a second confirmation. */}
                           {!slipLocked && (slipPending || editingSlipVerdict) && can.verifySlip && (
-                            <div
+                            <motion.div
+                              initial={
+                                viaKeyboard.current
+                                  ? false
+                                  : slipDirection.current === 0
+                                    ? { opacity: 0, y: 12 }
+                                    : { opacity: 0, x: 16 * slipDirection.current }
+                              }
+                              animate={{ opacity: 1, x: 0, y: 0 }}
+                              transition={{ duration: 0.2, ease: EASE_OUT }}
                               className="sticky bottom-[calc(76px+env(safe-area-inset-bottom,0px))] z-10 mx-3 mb-3 rounded-[24px] bg-[var(--bg-card)] px-4 py-3 [box-shadow:var(--shadow-float)] xl:bottom-3"
                             >
+                              {/* The two states swap in place; the confirmation never plays over the buttons it replaces. */}
                               {confirmRejectSlip ? (
-                                <div
+                                <motion.div
+                                  key="confirm"
+                                  id="slip-reject-confirm"
+                                  tabIndex={-1}
+                                  initial={viaKeyboard.current ? false : { opacity: 0, y: 6 }}
+                                  animate={{ opacity: 1, y: 0 }}
+                                  transition={{ duration: 0.16, ease: EASE_OUT }}
+                                  className="outline-none"
                                   role="region"
                                   aria-label="ยืนยันการปฏิเสธสลิป"
                                 >
@@ -3795,16 +3884,28 @@ export function AdminSection() {
                                       ยืนยันปฏิเสธสลิป
                                     </StatefulButton>
                                   </div>
-                                </div>
+                                </motion.div>
                               ) : (
-                                <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
+                                <motion.div
+                                  key="verdict"
+                                  initial={viaKeyboard.current || !prevConfirmReject.current ? false : { opacity: 0, y: -6 }}
+                                  animate={{ opacity: 1, y: 0 }}
+                                  transition={{ duration: 0.16, ease: EASE_OUT }}
+                                  className="flex flex-wrap items-center gap-x-4 gap-y-2.5"
+                                >
                                   <div className="min-w-0 flex-1 basis-40">
                                     <p className="truncate text-sm font-semibold leading-6" style={{ color: INK }}>
                                       {a.prefix}
                                       {a.fullName}
                                     </p>
                                     <p className="text-xs leading-5" style={{ color: INK_3 }}>
-                                      {editingSlipVerdict ? 'กำลังแก้ผลการตรวจ' : `รอตรวจทั้งหมด ${slipsLeft} สลิป`}
+                                      {slipImage.error
+                                        ? 'โหลดรูปสลิปไม่สำเร็จ กดลองโหลดใหม่ที่ช่องรูป'
+                                        : !slipReadyToVerify
+                                          ? 'กำลังโหลดรูปสลิป…'
+                                          : editingSlipVerdict
+                                            ? 'กำลังแก้ผลการตรวจ'
+                                            : `รอตรวจทั้งหมด ${slipsLeft} สลิป`}
                                     </p>
                                   </div>
                                   {editingSlipVerdict ? (
@@ -3841,6 +3942,7 @@ export function AdminSection() {
                                   <button
                                     type="button"
                                     disabled={verifying || !slipReadyToVerify}
+                                    id="slip-reject-btn"
                                     onClick={initiateSlipReject}
                                     className={`inline-flex min-h-11 flex-1 items-center justify-center rounded-full border px-6 py-2.5 text-sm font-semibold transition-colors hover:bg-[var(--color-btn-ghost-hover)] disabled:opacity-50 sm:flex-none ${FOCUS}`}
                                     style={{ borderColor: DANGER, color: DANGER }}
@@ -3857,9 +3959,9 @@ export function AdminSection() {
                                   >
                                     อนุมัติสลิป
                                   </StatefulButton>
-                                </div>
+                                </motion.div>
                               )}
-                            </div>
+                            </motion.div>
                           )}
                           </div>
                         </RevealPanel>
@@ -4130,6 +4232,15 @@ export function AdminSection() {
                     </button>
                   </>
                 ) : (
+                  <motion.div
+                    key={filter}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.22, ease: EASE_OUT }}
+                  >
+                  {filter === 'SLIP_PENDING' && apps.length > 0 && (
+                    <CircleCheck aria-hidden="true" size={28} strokeWidth={1.5} className="mx-auto mb-3" style={{ color: SUCCESS }} />
+                  )}
                   <p className="text-base leading-[1.75]" style={{ color: INK_3 }}>
                     {apps.length === 0
                       ? 'ยังไม่มีใบสมัครเข้ามา เมื่อมีผู้สมัครรายชื่อจะแสดงที่นี่'
@@ -4139,6 +4250,7 @@ export function AdminSection() {
                           ? 'ทุกคนที่ได้สิทธิ์ส่งสลิปแล้ว'
                           : 'ไม่มีใบสมัครในสถานะนี้'}
                   </p>
+                  </motion.div>
                 )}
               </div>
             )}
