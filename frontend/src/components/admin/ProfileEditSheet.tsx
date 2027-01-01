@@ -12,14 +12,15 @@ import { EASE_OUT, EXPAND, FADE_EXIT, SIZE_SPRING } from './ui/motion';
  */
 export function ProfileEditSheet(props: {
   labelledBy: string;
-  returnFocusId: string;
+  /** Runs once the dialog has left the page and it is interactive again: move focus from here. */
+  onClosed: () => void;
   onRequestClose: () => void;
   header: ReactNode;
   actions?: ReactNode;
   bodyKey?: string;
   children: ReactNode;
 }) {
-  const { labelledBy, returnFocusId, onRequestClose, header, actions, bodyKey, children } = props;
+  const { labelledBy, onClosed, onRequestClose, header, actions, bodyKey, children } = props;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const isPresent = useIsPresent();
 
@@ -53,12 +54,14 @@ export function ProfileEditSheet(props: {
     };
   }, []);
 
-  // Runs after the dialog has left the DOM: give focus back to the row's edit button.
+  // Runs after the dialog has left the DOM (focus cannot move behind an open modal).
+  const onClosedRef = useRef(onClosed);
+  onClosedRef.current = onClosed;
   useEffect(() => {
     return () => {
-      requestAnimationFrame(() => document.getElementById(returnFocusId)?.focus());
+      requestAnimationFrame(() => onClosedRef.current());
     };
-  }, [returnFocusId]);
+  }, []);
 
   return (
     <dialog

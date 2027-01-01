@@ -22,6 +22,7 @@ import {
   RotateCcw,
   Settings2,
   Shirt,
+  SlidersHorizontal,
   Trash2,
   TriangleAlert,
   UserRound,
@@ -280,6 +281,11 @@ const REJECT_NOTE_TEMPLATES: string[] = [
 
 function isSlipPending(a: Application): boolean {
   return hasSlip(a) && (a.slipStatus ?? 'PENDING') === 'PENDING';
+}
+
+/** A slip staff can settle now. A released seat (FORFEITED, REJECTED, ...) may keep a PENDING slip that cannot be. */
+function needsSlipReview(a: Application): boolean {
+  return isSlipPending(a) && holdsSeat(a.status);
 }
 
 /** Holds a PASSED seat with nothing under review or approved: still owes the transfer + slip. */
@@ -694,21 +700,27 @@ function StatusSelect({
   );
 }
 
-/** Time left on the 5-day transfer window, shown only while the applicant still owes a slip. */
-function PaymentDue({ app, nowMs }: { app: Application; nowMs: number }) {
+/** Time left on the 5-day transfer window; null unless the applicant still owes a slip. */
+function paymentDue(app: Application, nowMs: number): { text: string; color: string; title: string } | null {
   if (!isAwaitingPayment(app)) return null;
   const d = paymentDeadline(app, nowMs);
+  return {
+    text: d.isOverdue
+      ? app.paymentExtendedUntil
+        ? 'เกินกำหนดโอนที่ขยายไว้แล้ว'
+        : `เกินกำหนดโอน ${PAYMENT_WINDOW_DAYS} วันแล้ว`
+      : d.remainingText.replace('เหลือเวลาโอนอีก', 'เหลือเวลาโอน'),
+    color: d.isOverdue ? DANGER : d.isUrgent ? AMBER_TEXT : INK_3,
+    title: `ครบกำหนดโอน ${d.deadlineText}`,
+  };
+}
+
+function PaymentDue({ app, nowMs }: { app: Application; nowMs: number }) {
+  const due = paymentDue(app, nowMs);
+  if (!due) return null;
   return (
-    <span
-      className="mt-0.5 block text-xs font-semibold leading-5"
-      style={{ color: d.isOverdue ? DANGER : d.isUrgent ? AMBER_TEXT : INK_3 }}
-      title={`ครบกำหนดโอน ${d.deadlineText}`}
-    >
-      {d.isOverdue
-        ? app.paymentExtendedUntil
-          ? 'เกินกำหนดโอนที่ขยายไว้แล้ว'
-          : `เกินกำหนดโอน ${PAYMENT_WINDOW_DAYS} วันแล้ว`
-        : d.remainingText.replace('เหลือเวลาโอนอีก', 'เหลือเวลาโอน')}
+    <span className="mt-0.5 block text-xs font-semibold leading-5" style={{ color: due.color }} title={due.title}>
+      {due.text}
     </span>
   );
 }
@@ -834,6 +846,11 @@ export function AdminSection() {
   const [inspectingId, setInspectingId] = useState<string | null>(null);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [slipRetryNonce, setSlipRetryNonce] = useState(0);
+  /** The applicant and slip image that have been on screen long enough to judge: guards a double tap
+   *  after auto-advance, when the next applicant's panel first renders with the previous image. */
+  const [settledSlip, setSettledSlip] = useState<{ appId: string; url: string | null } | null>(null);
+  /** Phones: the status, sort and export controls sit behind one button next to the search. */
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [autoAdvanceSlip, setAutoAdvanceSlip] = useState(true);
   const [localSlipVerdicts, setLocalSlipVerdicts] = useState<Record<string, LocalSlipVerdict>>({});
 
@@ -1185,7 +1202,7 @@ export function AdminSection() {
     filter === 'ALL'
       ? sorted
       : filter === 'SLIP_PENDING'
-        ? sorted.filter((a) => isSlipPending(a))
+        ? sorted.filter((a) => needsSlipReview(a))
         : filter === 'AWAITING_PAY'
           ? sorted.filter((a) => isAwaitingPayment(a))
           : filter === 'WITHDRAWN'
@@ -1200,7 +1217,7 @@ export function AdminSection() {
     const idx = withSlips.findIndex((x) => x.id === afterId);
     const ordered =
       idx >= 0 ? [...withSlips.slice(idx + 1), ...withSlips.slice(0, idx)] : withSlips;
-    return ordered.find((x) => x.id !== afterId && isSlipPending(x) && holdsSeat(x.status)) ?? null;
+    return ordered.find((x) => x.id !== afterId && needsSlipReview(x)) ?? null;
   }
 
   function switchToSlipApplicant(target: Application, switchFilterToPending = false) {
@@ -1225,7 +1242,22 @@ export function AdminSection() {
     !slipImage.loading &&
     !slipImage.error &&
     Boolean(slipImage.url) &&
+    settledSlip?.appId === inspectingId &&
+    settledSlip?.url === slipImage.url &&
     Boolean(resolvedSlipPaymentId);
+  const slipsLeft = apps.filter(needsSlipReview).length;
+
+  /** Focuses the open slip panel and brings its applicant row to the top, again once a closing panel has collapsed. */
+  function focusSlipPanel() {
+    const panel = slipPanelRef.current;
+    if (!panel) return;
+    const align = () => (panel.closest('li') ?? panel).scrollIntoView({ block: 'start', behavior: 'instant' });
+    panel.focus({ preventScroll: true });
+    align();
+    window.setTimeout(() => {
+      if (slipPanelRef.current === panel) align();
+    }, 320);
+  }
 
   function initiateSlipReject() {
     if (!slipReadyToVerify) {
@@ -1259,6 +1291,7 @@ export function AdminSection() {
 
     const currentId = inspectingApp.id;
     const nextPendingInView = autoAdvanceSlip ? findNextPendingSlip(currentId, visible) : null;
+    const othersLeft = apps.filter((x) => x.id !== currentId && needsSlipReview(x)).length;
 
     verifyingBusyRef.current = true;
     setVerifyingAction(approved ? 'approve' : 'reject');
@@ -1305,7 +1338,9 @@ export function AdminSection() {
       );
 
       setActionSuccess(
-        `${approved ? 'อนุมัติสลิปสำเร็จ' : 'ปฏิเสธสลิปแล้ว'}: ${currentId}${nextPendingInView ? ` · เปิดคิวถัดไป ${nextPendingInView.id}` : ''}`,
+        `${approved ? 'อนุมัติสลิปแล้ว' : 'ปฏิเสธสลิปแล้ว'}: ${inspectingApp.fullName} · ${
+          nextPendingInView ? `ถัดไป ${nextPendingInView.fullName}` : othersLeft > 0 ? `เหลือรอตรวจ ${othersLeft} สลิป` : 'ตรวจครบทุกสลิปแล้ว'
+        }`,
       );
       setLightboxOpen(false);
       setConfirmRejectSlip(false);
@@ -1464,8 +1499,9 @@ export function AdminSection() {
     void handleDeleteApp(a.id, a.fullName);
   }
 
-  function openSlip(a: Application) {
+  function openSlip(a: Application, moveToPanel = false) {
     const run = () => {
+      focusSlipPanelAfterAdvance.current = moveToPanel && inspectingId !== a.id;
       resetDeleteConfirm(false);
       setEditingId(null);
       setEditingDirty(false);
@@ -1792,10 +1828,13 @@ export function AdminSection() {
   useEffect(() => {
     if (focusSlipPanelAfterAdvance.current && inspectingId) {
       focusSlipPanelAfterAdvance.current = false;
-      slipPanelRef.current?.focus();
+      focusSlipPanel();
     }
     if (prevSlipId.current && !inspectingId) {
-      const opener = document.getElementById(`slip-btn-${prevSlipId.current}`);
+      // Settled slips open from the details, so their row has no slip button to return to.
+      const opener =
+        document.getElementById(`slip-btn-${prevSlipId.current}`) ??
+        document.getElementById(`detail-btn-${prevSlipId.current}`);
       if (opener) {
         opener.focus();
       } else if (listRef.current && visible.length > 0) {
@@ -1806,7 +1845,7 @@ export function AdminSection() {
         filterGroupRef.current?.focus();
       }
     }
-    if (prevDetailId.current && !detailId) {
+    if (prevDetailId.current && !detailId && !inspectingId) {
       document.getElementById(`detail-btn-${prevDetailId.current}`)?.focus();
     }
     if (prevEditId.current && !editingId) {
@@ -1834,6 +1873,12 @@ export function AdminSection() {
     }
     prevPendingId.current = id;
   }, [pendingStatus]);
+
+  // Phones pick a status inside the details, below the confirmation strip: bring the strip into view.
+  useEffect(() => {
+    if (!pendingStatus || sheetEdit) return;
+    document.getElementById(`status-confirm-${pendingStatus.appId}`)?.scrollIntoView({ block: 'center', behavior: 'instant' });
+  }, [pendingStatus, sheetEdit]);
 
   // Opening the over-capacity warning moves focus to its required reason field.
   useEffect(() => {
@@ -1881,7 +1926,7 @@ export function AdminSection() {
   }, [apps, visible.length]);
 
   const count = (s: ApplicationStatus) => apps.filter((a) => a.status === s).length;
-  const pendingSlipCount = apps.filter((a) => isSlipPending(a)).length;
+  const pendingSlipCount = slipsLeft;
   const awaitingPayCount = apps.filter((a) => isAwaitingPayment(a)).length;
   const overduePayCount = apps.filter((a) => isPaymentOverdue(a, nowMs)).length;
   /** Same rule the server uses for the seat quota: REJECTED, REFUND_PENDING and REFUNDED released theirs. */
@@ -1948,6 +1993,59 @@ export function AdminSection() {
   const sheetEditing = Boolean(detailApp && editingId === detailApp.id && can.editProfile);
 
   /** Read-only applicant details plus the staff tools that act on them (deadline, follow-up, delete). */
+  /** Row button for a slip that waits for review; while its panel is open it closes it. */
+  function renderSlipButton(a: Application, open: boolean) {
+    return (
+      <button
+        id={`slip-btn-${a.id}`}
+        type="button"
+        aria-expanded={open}
+        onClick={() => openSlip(a, true)}
+        className={`relative inline-flex min-h-11 shrink-0 items-center rounded-full text-xs font-semibold transition-colors lg:min-h-9 ${FOCUS} ${
+          !open
+            ? 'px-3 py-1 hover:opacity-90'
+            : 'px-2 py-1 underline underline-offset-4 hover:bg-[var(--bg-surface)] focus-visible:bg-[var(--bg-surface)]'
+        }`}
+        style={
+          !open
+            ? { backgroundColor: AMBER_TEXT, color: AMBER_ON }
+            : { color: TECH }
+        }
+      >
+        {open ? 'ซ่อนสลิป' : 'ตรวจสลิป'}
+      </button>
+    );
+  }
+
+  /** Status picker (and the restore shortcut): in the row on desktop, in the details on phones. Never both. */
+  function renderStatusControl(a: Application) {
+    const pendingChange = pendingStatus?.appId === a.id ? pendingStatus : null;
+    return (
+      <div className="flex flex-col items-start gap-1.5">
+        <StatusSelect
+          app={a}
+          value={pendingChange?.to ?? a.status}
+          pending={Boolean(pendingChange)}
+          disabled={patching === a.id || deletingId === a.id}
+          onChange={(status) => requestStatusChange(a, status)}
+        />
+        {a.status === 'FORFEITED' && (
+          <button
+            type="button"
+            disabled={patching === a.id || deletingId === a.id}
+            aria-pressed={pendingChange?.from === 'FORFEITED' && pendingChange?.to === 'PASSED'}
+            onClick={() => requestStatusChange(a, 'PASSED')}
+            className={`inline-flex min-h-9 items-center gap-1 px-1 text-xs font-semibold underline underline-offset-4 transition-colors hover:bg-[var(--bg-surface)] focus-visible:bg-[var(--bg-surface)] disabled:opacity-50 ${FOCUS}`}
+            style={{ color: INK_2 }}
+          >
+            <RotateCcw aria-hidden="true" size={14} strokeWidth={1.5} />
+            กู้สิทธิ์
+          </button>
+        )}
+      </div>
+    );
+  }
+
   function renderDetailBody(a: Application, layout: 'inline' | 'sheet') {
     const slip = hasSlip(a);
     const deleteStep = deleteConfirm?.appId === a.id ? deleteConfirm.step : 0;
@@ -1970,6 +2068,24 @@ export function AdminSection() {
     const section = 'mt-6 border-t pt-6';
     return (
       <>
+        {layout === 'inline' && (
+          <div className="mb-5 border-b pb-4" style={{ borderColor: RULE }}>
+            <div className="flex flex-wrap items-center justify-between gap-x-4">
+              <a
+                href={`tel:${a.phone}`}
+                className={`inline-flex min-h-11 items-center gap-2 rounded-full font-mono text-base font-semibold tabular-nums ${FOCUS}`}
+                style={{ color: INK }}
+              >
+                <Phone aria-hidden="true" size={16} strokeWidth={1.5} style={{ color: INK_3 }} />
+                {a.phone}
+              </a>
+              <span className="font-mono text-[13px] tabular-nums" style={{ color: INK_3 }}>
+                {a.id}
+              </span>
+            </div>
+            {can.changeStatus && <div className="-ml-2 mt-1">{renderStatusControl(a)}</div>}
+          </div>
+        )}
         <section>
           <SectionHeading first span="" icon={UserRound} color={TECH} title="ข้อมูลผู้สมัคร" note="สถานะ ช่องทางติดต่อ และวันที่" />
           <div className={grid}>
@@ -1994,6 +2110,17 @@ export function AdminSection() {
                   {savedNote && savedVerifiedAt ? ' · ' : ''}
                   {savedVerifiedAt ? `ตรวจเมื่อ ${formatBangkokDateTime(savedVerifiedAt)}` : ''}
                 </p>
+              )}
+              {/* On phones a slip that waits for review already has its button in the row right above. */}
+              {slip && can.viewSlip && (layout === 'sheet' || !needsSlipReview(a)) && (
+                <button
+                  type="button"
+                  onClick={() => openSlip(a, true)}
+                  className={`mt-1 inline-flex min-h-11 items-center rounded-full text-sm font-semibold underline underline-offset-4 lg:min-h-9 ${FOCUS}`}
+                  style={{ color: TECH }}
+                >
+                  {needsSlipReview(a) ? 'ตรวจสลิป' : holdsSeat(a.status) ? 'ดู/แก้ผลสลิป' : 'ดูสลิป'}
+                </button>
               )}
             </div>
             {layout === 'inline' && (
@@ -2320,7 +2447,10 @@ export function AdminSection() {
       {/* ── Floating toast feedback bar when logged in (visible anywhere on page without scrolling up) ── */}
       {token && (
         <div
-          className="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex flex-col items-end gap-2 sm:left-auto sm:right-6 sm:w-full sm:max-w-lg"
+          // While a slip is open its action bar owns the bottom edge, so messages move under the nav.
+          className={`pointer-events-none fixed inset-x-4 z-50 flex flex-col items-end gap-2 sm:left-auto sm:right-6 sm:w-full sm:max-w-lg ${
+            inspectingId ? 'top-[calc(var(--admin-nav-h,0px)+12px)]' : 'bottom-4'
+          }`}
           aria-live="polite"
         >
           <AnimatePresence initial={false}>
@@ -2580,8 +2710,54 @@ export function AdminSection() {
               className="z-20 md:sticky"
               style={{ top: 'var(--admin-nav-h, 0px)', backgroundColor: BG_CANVAS }}
             >
-              {/* Phones: one select instead of a second horizontal scroller */}
-              <div hidden={isWithdrawnTab} className="relative border-b py-3 md:hidden" style={{ borderColor: INK }}>
+              <AdminFilterTabs
+                tabs={visibleTabs}
+                active={filter}
+                onSelect={(k) => {
+                  resetDeleteConfirm(false);
+                  setFilter(k);
+                }}
+                slipKey="SLIP_PENDING"
+                awaitKey="AWAITING_PAY"
+                overduePayCount={overduePayCount}
+                hidden={isWithdrawnTab || view !== 'applications'}
+                groupRef={filterGroupRef}
+              />
+
+              {/* Search, sort, count and export */}
+              <div className="flex flex-col gap-2 py-3 md:gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex w-full flex-wrap items-center gap-2 md:flex-nowrap md:gap-3 lg:flex-1">
+                  <VanishSearchInput
+                    id="applicant-search"
+                    label={isWithdrawnTab ? 'ค้นหาผู้สมัครที่ยกเลิกเอง' : 'ค้นหาผู้สมัคร'}
+                    value={query}
+                    onChange={setQuery}
+                    placeholders={isWithdrawnTab ? WITHDRAWN_SEARCH_HINTS : SEARCH_HINTS}
+                    className="min-w-0 flex-1 basis-40 md:max-w-md"
+                    inputClassName={`${INPUT_BASE} min-h-11 rounded-full py-2 pl-10`}
+                    style={{ borderColor: INPUT_BORDER, color: INK }}
+                  />
+
+                  {!isWithdrawnTab && (
+                    <button
+                      type="button"
+                      aria-expanded={filtersOpen}
+                      onClick={() => setFiltersOpen((v) => !v)}
+                      className={`inline-flex min-h-11 max-w-[45%] shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold md:hidden ${FOCUS}`}
+                      style={
+                        filter === 'ALL'
+                          ? { borderColor: INPUT_BORDER, color: INK }
+                          : { borderColor: BTN_DARK, backgroundColor: BTN_DARK, color: BTN_DARK_TEXT }
+                      }
+                    >
+                      <SlidersHorizontal aria-hidden="true" size={16} strokeWidth={1.5} className="shrink-0" />
+                      <span className="sr-only">ตัวกรองและการเรียง: </span>
+                      <span className="truncate">{filter === 'ALL' ? 'กรอง' : visibleTabs.find((t) => t.key === filter)?.label}</span>
+                    </button>
+                  )}
+
+                  {!isWithdrawnTab && (
+                    <div className={`relative w-full md:hidden ${filtersOpen ? '' : 'hidden'}`}>
                 <label htmlFor="status-filter-select" className="sr-only">
                   กรองตามสถานะ
                 </label>
@@ -2608,37 +2784,11 @@ export function AdminSection() {
                   className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2"
                   style={{ color: INK_3 }}
                 />
-              </div>
-              <AdminFilterTabs
-                tabs={visibleTabs}
-                active={filter}
-                onSelect={(k) => {
-                  resetDeleteConfirm(false);
-                  setFilter(k);
-                }}
-                slipKey="SLIP_PENDING"
-                awaitKey="AWAITING_PAY"
-                overduePayCount={overduePayCount}
-                hidden={isWithdrawnTab || view !== 'applications'}
-                groupRef={filterGroupRef}
-              />
-
-              {/* Search, sort, count and export */}
-              <div className="flex flex-col gap-3 py-3 lg:flex-row lg:items-center lg:justify-between">
-                <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center lg:flex-1">
-                  <VanishSearchInput
-                    id="applicant-search"
-                    label={isWithdrawnTab ? 'ค้นหาผู้สมัครที่ยกเลิกเอง' : 'ค้นหาผู้สมัคร'}
-                    value={query}
-                    onChange={setQuery}
-                    placeholders={isWithdrawnTab ? WITHDRAWN_SEARCH_HINTS : SEARCH_HINTS}
-                    className="w-full sm:max-w-md"
-                    inputClassName={`${INPUT_BASE} min-h-11 rounded-full py-2 pl-10`}
-                    style={{ borderColor: INPUT_BORDER, color: INK }}
-                  />
+                    </div>
+                  )}
 
                   {!isWithdrawnTab && (
-                    <div className="relative w-full sm:w-auto sm:min-w-[14.5rem]">
+                    <div className={`relative w-full md:block md:w-auto md:min-w-[14.5rem] ${filtersOpen ? '' : 'hidden'}`}>
                       <label htmlFor="applicant-sort" className="sr-only">
                         เรียงลำดับรายการ
                       </label>
@@ -2680,7 +2830,7 @@ export function AdminSection() {
                       doneSignal={exportDone}
                       doneLabel="ส่งออกแล้ว"
                       icon={<Download aria-hidden="true" strokeWidth={1.5} size={16} />}
-                      className={pillGhost}
+                      className={`${pillGhost} ${filtersOpen ? '' : 'max-md:hidden'}`}
                       style={{ borderColor: RULE, color: INK }}
                     >
                       ส่งออก CSV
@@ -2809,6 +2959,7 @@ export function AdminSection() {
                     // On desktop the editor opens in the side sheet, so editing alone doesn't lift the row.
                     const rowExpanded = Boolean(pendingChange) || (detailOpen && !sheetEdit) || (open && can.viewSlip);
                     const statusColor = statusTone(a.status);
+                    const due = paymentDue(a, nowMs);
 
                     return (
                       <motion.li
@@ -2829,6 +2980,67 @@ export function AdminSection() {
                         }`}
                         style={{ borderColor: RULE }}
                       >
+                        {!sheetEdit && (
+                          <div className="relative flex items-center gap-3 px-4 py-3">
+                            <NameAvatar prefix={a.prefix} fullName={a.fullName} />
+                            <div className="min-w-0 flex-1">
+                              {/* The name is the button; its ::after stretches the tap area over the whole row. */}
+                              <button
+                                id={`detail-btn-${a.id}`}
+                                type="button"
+                                aria-expanded={detailOpen}
+                                onClick={() => toggleDetail(a)}
+                                className="block max-w-full cursor-pointer truncate text-left text-sm font-semibold leading-6 outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-[var(--color-tech)]"
+                                style={{ color: INK }}
+                              >
+                                <span className="sr-only">{detailOpen ? 'ซ่อนรายละเอียด ' : 'รายละเอียด '}</span>
+                                {a.prefix}
+                                {a.fullName}
+                                {a.nickname ? (
+                                  <span className="font-normal" style={{ color: INK_3 }}>
+                                    {' '}
+                                    ({a.nickname})
+                                  </span>
+                                ) : null}
+                              </button>
+                              <p className="flex flex-wrap items-center gap-x-2 text-xs leading-5">
+                                <span className="inline-flex items-center gap-1.5" style={{ color: statusColor.color }}>
+                                  <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: statusColor.dot }} />
+                                  {STATUS_LABELS[a.status]}
+                                </span>
+                                {due && (
+                                  <span className="font-semibold" style={{ color: due.color }} title={due.title}>
+                                    {slip ? 'สลิปไม่ผ่าน · ' : ''}
+                                    {due.text}
+                                  </span>
+                                )}
+                              </p>
+                              {(showFollowUp || showAllergy || showMedical || showExtended) && (
+                                <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5">
+                                  {showFollowUp && (
+                                    <ContactStatusPill contacted={followUp?.contactStatus === 'CONTACTED'} title={followUpTitle} />
+                                  )}
+                                  {showFollowUp && followUp?.forfeitDecision === 'AGREED' && <MetaNote dot={AMBER_TEXT}>สละสิทธิ์</MetaNote>}
+                                  {showAllergy && <MetaNote dot={WARNING}>แพ้อาหาร</MetaNote>}
+                                  {showMedical && <MetaNote dot={TECH}>โรคประจำตัว</MetaNote>}
+                                  {showExtended && <MetaNote dot={INK_3}>ขยายเวลา</MetaNote>}
+                                </div>
+                              )}
+                            </div>
+                            {(needsSlipReview(a) || open) && can.viewSlip ? (
+                              renderSlipButton(a, open)
+                            ) : (
+                              <ChevronDown
+                                aria-hidden="true"
+                                size={16}
+                                strokeWidth={1.5}
+                                className={`shrink-0 transition-transform duration-200 motion-reduce:transition-none ${detailOpen ? 'rotate-180' : ''}`}
+                                style={{ color: INK_3 }}
+                              />
+                            )}
+                          </div>
+                        )}
+                        {sheetEdit && (
                         <div className={`flex flex-col gap-3 px-5 py-3.5 lg:grid lg:items-start lg:gap-3 lg:py-[14px] xl:gap-4 ${ROW_GRID}`}>
                           {/* Col 1: ID + createdAt */}
                           <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 lg:block">
@@ -2911,25 +3123,8 @@ export function AdminSection() {
                           {/* Col 4: Slip badge + verify/inspect action */}
                           <div className="flex min-w-0 flex-wrap items-center gap-2 lg:flex-col lg:items-start lg:gap-1.5">
                             <SlipBadge app={a} nowMs={nowMs} />
-                            {slip && can.viewSlip && (
-                              <button
-                                id={`slip-btn-${a.id}`}
-                                type="button"
-                                aria-expanded={open}
-                                onClick={() => openSlip(a)}
-                                className={`inline-flex min-h-11 items-center rounded-full text-xs font-semibold transition-colors lg:min-h-9 ${FOCUS} ${
-                                  slipPending && !open
-                                    ? 'px-3 py-1 hover:opacity-90'
-                                    : 'px-2 py-1 underline underline-offset-4 hover:bg-[var(--bg-surface)] focus-visible:bg-[var(--bg-surface)]'
-                                }`}
-                                style={
-                                  slipPending && !open
-                                    ? { backgroundColor: AMBER_TEXT, color: AMBER_ON }
-                                    : { color: TECH }
-                                }
-                              >
-                                {open ? 'ซ่อนสลิป' : slipPending ? 'ตรวจสลิป' : 'ดู/แก้ผลสลิป'}
-                              </button>
+                            {(needsSlipReview(a) || open) && can.viewSlip && (
+                              renderSlipButton(a, open)
                             )}
                           </div>
 
@@ -2937,28 +3132,7 @@ export function AdminSection() {
                           <div className="flex min-w-0 flex-wrap items-center gap-2 lg:contents">
                           <div className="min-w-0 flex-1 basis-40">
                             {can.changeStatus ? (
-                              <div className="flex flex-col items-start gap-1.5">
-                                <StatusSelect
-                                  app={a}
-                                  value={pendingChange?.to ?? a.status}
-                                  pending={Boolean(pendingChange)}
-                                  disabled={patching === a.id || deletingId === a.id}
-                                  onChange={(status) => requestStatusChange(a, status)}
-                                />
-                                {a.status === 'FORFEITED' && (
-                                  <button
-                                    type="button"
-                                    disabled={patching === a.id || deletingId === a.id}
-                                    aria-pressed={pendingChange?.from === 'FORFEITED' && pendingChange?.to === 'PASSED'}
-                                    onClick={() => requestStatusChange(a, 'PASSED')}
-                                    className={`inline-flex min-h-9 items-center gap-1 px-1 text-xs font-semibold underline underline-offset-4 transition-colors hover:bg-[var(--bg-surface)] focus-visible:bg-[var(--bg-surface)] disabled:opacity-50 ${FOCUS}`}
-                                    style={{ color: INK_2 }}
-                                  >
-                                    <RotateCcw aria-hidden="true" size={14} strokeWidth={1.5} />
-                                    กู้สิทธิ์
-                                  </button>
-                                )}
-                              </div>
+                              renderStatusControl(a)
                             ) : (
                               <p className="inline-flex min-h-9 items-center gap-1.5 text-sm leading-6" style={{ color: statusColor.color }}>
                                 <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: statusColor.dot }} />
@@ -2993,12 +3167,14 @@ export function AdminSection() {
                           </div>
                           </div>
                         </div>
+                        )}
 
                     {/* Every status change waits for a confirm: picking a value only proposes it. */}
                     <AnimatePresence initial={false}>
                       {pendingChange && (
                         <RevealPanel key="pending">
                           <div
+                            id={`status-confirm-${a.id}`}
                             role="region"
                             aria-label={`ยืนยันการเปลี่ยนสถานะ ${a.id}`}
                             className={`border-t px-5 py-4 ${!detailOpen && !editing && !(open && can.viewSlip) ? 'rounded-b-[24px]' : ''}`}
@@ -3207,11 +3383,12 @@ export function AdminSection() {
                             }}
                             data-slip-app={a.id}
                             tabIndex={-1}
-                            className={`grid gap-8 border-t px-5 py-6 md:grid-cols-[minmax(0,22rem)_1fr] ${FOCUS}`}
+                            className={`rounded-b-[24px] border-t ${FOCUS}`}
                             style={{ borderColor: RULE }}
                             role="region"
                             aria-label={`ตรวจสอบหลักฐานการชำระเงิน ${a.id}`}
                           >
+                          <div className="grid gap-6 px-5 py-6 md:grid-cols-[minmax(0,22rem)_1fr] md:gap-8">
                         <div>
                           <div
                             className="flex min-h-48 items-center justify-center overflow-hidden rounded-xl border"
@@ -3235,7 +3412,11 @@ export function AdminSection() {
                                       loading: false,
                                     }))
                                   }
-                                  className="max-h-[28rem] w-full object-contain"
+                                  onLoad={() => {
+                                    const url = slipImage.url;
+                                    window.setTimeout(() => setSettledSlip({ appId: a.id, url }), 400);
+                                  }}
+                                  className="max-h-[46svh] w-full object-contain lg:max-h-[28rem]"
                                 />
                               </button>
                             ) : slipImage.error ? (
@@ -3454,7 +3635,7 @@ export function AdminSection() {
                                 <input
                                   id="verify-note"
                                   maxLength={VERIFY_NOTE_MAX}
-                                  className={`${inputCls} ${verificationNote ? 'pr-12' : ''}`}
+                                  className={`${inputCls} scroll-mb-56 ${verificationNote ? 'pr-12' : ''}`}
                                   style={{
                                     borderColor: verifyNoteError ? DANGER : INPUT_BORDER,
                                     color: INK,
@@ -3550,19 +3731,41 @@ export function AdminSection() {
                                 <span>เปิดดูสลิปรอตรวจคนถัดไปอัตโนมัติหลังบันทึกผล</span>
                               </label>
 
-                              {/* Step 2 inline confirmation for reject only; approve submits in 1 click */}
+                            </>
+                          )}
+                          {(slipLocked || (!slipPending && !editingSlipVerdict) || !can.verifySlip) && (
+                            <div className="mt-6">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setLightboxOpen(false);
+                                  setInspectingId(null);
+                                }}
+                                className={`inline-flex min-h-11 items-center justify-center rounded-full border px-6 py-2.5 text-sm font-semibold transition-colors hover:bg-[var(--color-btn-ghost-hover)] ${FOCUS}`}
+                                style={{ borderColor: RULE, color: INK }}
+                              >
+                                ปิด
+                              </button>
+                            </div>
+                          )}
+                          <p className="mt-4 text-xs leading-6" style={{ color: INK_3 }}>
+                            กด Esc เพื่อปิดหน้าตรวจสลิป
+                          </p>
+                        </div>
+                          </div>
+                          {/* The verdict stays in reach: it sticks to the bottom edge (above the dock below xl) while
+                              the slip and the note scroll. Rejecting still takes a second confirmation. */}
+                          {!slipLocked && (slipPending || editingSlipVerdict) && can.verifySlip && (
+                            <div
+                              className="sticky bottom-[calc(76px+env(safe-area-inset-bottom,0px))] z-10 mx-3 mb-3 rounded-[24px] bg-[var(--bg-card)] px-4 py-3 [box-shadow:var(--shadow-float)] xl:bottom-3"
+                            >
                               {confirmRejectSlip ? (
                                 <div
                                   role="region"
                                   aria-label="ยืนยันการปฏิเสธสลิป"
-                                  className="mt-4 rounded-xl border p-4"
-                                  style={{
-                                    borderColor: DANGER,
-                                    backgroundColor: SURFACE_SUBTLE,
-                                  }}
                                 >
                                   <p className="text-sm font-semibold leading-6" style={{ color: INK }}>
-                                    {`ยืนยันปฏิเสธสลิปของ ${a.id} (${a.fullName})?`}
+                                    {`ยืนยันปฏิเสธสลิปของ ${a.fullName}?`}
                                   </p>
                                   <p className="mt-1 text-sm leading-6" style={{ color: INK_2 }}>
                                     สถานะใบสมัครจะกลับเป็น “ได้สิทธิ์แล้ว” เพื่อให้ผู้สมัครอัปโหลดสลิปใหม่
@@ -3570,49 +3773,40 @@ export function AdminSection() {
                                       ? ` · หมายเหตุ: “${stripZeroWidth(verificationNote).trim()}”`
                                       : ''}
                                   </p>
-                                  <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                                  {/* Cancel sits where the reject button was, so a double tap cannot confirm the rejection. */}
+                                  <div className="mt-3 flex flex-wrap items-center gap-2 sm:justify-end">
+                                    <button
+                                      type="button"
+                                      disabled={verifying}
+                                      onClick={() => setConfirmRejectSlip(false)}
+                                      className={`inline-flex min-h-11 items-center flex-1 justify-center rounded-full px-4 py-2 text-sm underline underline-offset-4 disabled:opacity-50 sm:flex-none ${FOCUS}`}
+                                      style={{ color: INK_2 }}
+                                    >
+                                      ยกเลิก
+                                    </button>
                                     <StatefulButton
                                       disabled={verifying || !slipReadyToVerify}
                                       busy={verifyingAction === 'reject'}
                                       busyLabel="กำลังปฏิเสธ…"
                                       onClick={() => void handleVerifySlip(false)}
-                                      className={`min-h-11 rounded-full px-6 py-2.5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-50 ${FOCUS}`}
+                                      className={`min-h-11 flex-1 rounded-full px-6 py-2.5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-50 sm:flex-none ${FOCUS}`}
                                       style={{ border: `1px solid ${DANGER}`, color: DANGER, backgroundColor: 'transparent' }}
                                     >
                                       ยืนยันปฏิเสธสลิป
                                     </StatefulButton>
-                                    <button
-                                      type="button"
-                                      disabled={verifying}
-                                      onClick={() => setConfirmRejectSlip(false)}
-                                      className={`inline-flex min-h-11 items-center justify-center rounded-full px-4 py-2 text-sm underline underline-offset-4 disabled:opacity-50 ${FOCUS}`}
-                                      style={{ color: INK_2 }}
-                                    >
-                                      ยกเลิก
-                                    </button>
                                   </div>
                                 </div>
                               ) : (
-                                <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
-                                  <StatefulButton
-                                    disabled={verifying || !slipReadyToVerify}
-                                    busy={verifyingAction === 'approve'}
-                                    busyLabel="กำลังอนุมัติ…"
-                                    onClick={() => void handleVerifySlip(true)}
-                                    className={`min-h-11 rounded-full px-6 py-2.5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-50 ${FOCUS}`}
-                                    style={{ backgroundColor: BTN_DARK, color: BTN_DARK_TEXT }}
-                                  >
-                                    อนุมัติสลิป
-                                  </StatefulButton>
-                                  <button
-                                    type="button"
-                                    disabled={verifying || !slipReadyToVerify}
-                                    onClick={initiateSlipReject}
-                                    className={`inline-flex min-h-11 items-center justify-center rounded-full border px-6 py-2.5 text-sm font-semibold transition-colors hover:bg-[var(--color-btn-ghost-hover)] disabled:opacity-50 ${FOCUS}`}
-                                    style={{ borderColor: DANGER, color: DANGER }}
-                                  >
-                                    {verifyingAction === 'reject' ? 'กำลังปฏิเสธ…' : 'ปฏิเสธสลิป'}
-                                  </button>
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
+                                  <div className="min-w-0 flex-1 basis-40">
+                                    <p className="truncate text-sm font-semibold leading-6" style={{ color: INK }}>
+                                      {a.prefix}
+                                      {a.fullName}
+                                    </p>
+                                    <p className="text-xs leading-5" style={{ color: INK_3 }}>
+                                      {editingSlipVerdict ? 'กำลังแก้ผลการตรวจ' : `รอตรวจทั้งหมด ${slipsLeft} สลิป`}
+                                    </p>
+                                  </div>
                                   {editingSlipVerdict ? (
                                     <button
                                       type="button"
@@ -3642,29 +3836,31 @@ export function AdminSection() {
                                       ปิด
                                     </button>
                                   )}
+                                  {/* Phones: name and close on one line, the two verdicts below it. */}
+                                  <span aria-hidden="true" className="h-0 basis-full sm:hidden" />
+                                  <button
+                                    type="button"
+                                    disabled={verifying || !slipReadyToVerify}
+                                    onClick={initiateSlipReject}
+                                    className={`inline-flex min-h-11 flex-1 items-center justify-center rounded-full border px-6 py-2.5 text-sm font-semibold transition-colors hover:bg-[var(--color-btn-ghost-hover)] disabled:opacity-50 sm:flex-none ${FOCUS}`}
+                                    style={{ borderColor: DANGER, color: DANGER }}
+                                  >
+                                    {verifyingAction === 'reject' ? 'กำลังปฏิเสธ…' : 'ปฏิเสธสลิป'}
+                                  </button>
+                                  <StatefulButton
+                                    disabled={verifying || !slipReadyToVerify}
+                                    busy={verifyingAction === 'approve'}
+                                    busyLabel="กำลังอนุมัติ…"
+                                    onClick={() => void handleVerifySlip(true)}
+                                    className={`min-h-11 flex-1 rounded-full px-6 py-2.5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-50 sm:flex-none ${FOCUS}`}
+                                    style={{ backgroundColor: BTN_DARK, color: BTN_DARK_TEXT }}
+                                  >
+                                    อนุมัติสลิป
+                                  </StatefulButton>
                                 </div>
                               )}
-                            </>
-                          )}
-                          {(slipLocked || (!slipPending && !editingSlipVerdict) || !can.verifySlip) && (
-                            <div className="mt-6">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setLightboxOpen(false);
-                                  setInspectingId(null);
-                                }}
-                                className={`inline-flex min-h-11 items-center justify-center rounded-full border px-6 py-2.5 text-sm font-semibold transition-colors hover:bg-[var(--color-btn-ghost-hover)] ${FOCUS}`}
-                                style={{ borderColor: RULE, color: INK }}
-                              >
-                                ปิด
-                              </button>
                             </div>
                           )}
-                          <p className="mt-4 text-xs leading-6" style={{ color: INK_3 }}>
-                            กด Esc เพื่อปิดหน้าตรวจสลิป
-                          </p>
-                        </div>
                           </div>
                         </RevealPanel>
                       )}
@@ -3784,7 +3980,7 @@ export function AdminSection() {
                               aria-controls={confirming ? `purge-strip-${w.id}` : undefined}
                               aria-label={`ลบใบสมัคร ${w.id} (${w.fullName}) ถาวร`}
                               onClick={() => (confirming ? cancelPurge(w.id) : setPurgeConfirmId(w.id))}
-                              className={`max-w-full text-left ${PILL_DANGER}`}
+                              className={`shrink-0 ${PILL_DANGER}`}
                               style={{
                                 borderColor: DANGER,
                                 color: DANGER,
@@ -3794,7 +3990,7 @@ export function AdminSection() {
                               }}
                             >
                               <Trash2 size={16} strokeWidth={1.5} aria-hidden="true" className="shrink-0" />
-                              <span>ลบถาวร</span>
+                              <span className="whitespace-nowrap">ลบถาวร</span>
                             </button>
                           </div>
                         )}
@@ -3963,7 +4159,10 @@ export function AdminSection() {
               <ProfileEditSheet
                 key={detailApp.id}
                 labelledBy={`sheet-title-${detailApp.id}`}
-                returnFocusId={`detail-btn-${detailApp.id}`}
+                onClosed={() => {
+                  if (slipPanelRef.current) focusSlipPanel();
+                  else document.getElementById(`detail-btn-${detailApp.id}`)?.focus();
+                }}
                 bodyKey={sheetEditing ? 'edit' : 'view'}
                 onRequestClose={() => {
                   if (sheetEditing) editCloseRef.current?.(closeApplicantView);
