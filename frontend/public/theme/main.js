@@ -40,7 +40,7 @@
 
     // Build-time fallbacks from src/lib/camp-facts.ts (injected by HomePage.astro); the live values
     // come from GET /api/settings/public.
-    var DEFAULTS = window.__CC25_DEFAULTS__ || { openAt: '', closeAt: '', maxCapacity: 40 };
+    var DEFAULTS = window.__CC25_DEFAULTS__ || { openAt: '', closeAt: '', maxCapacity: 50 };
     var OPEN_AT = DEFAULTS.openAt;
     var CLOSE_AT = DEFAULTS.closeAt;
     var MAX = DEFAULTS.maxCapacity;

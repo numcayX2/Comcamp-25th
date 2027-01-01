@@ -8,7 +8,7 @@
 export const REGISTRATION_OPEN_AT = '2026-11-19T09:00:00+07:00';
 // Owner extended the close date in /admin on 2026-11-20 (was 18 ธ.ค. 23:59:59).
 export const REGISTRATION_CLOSE_AT = '2026-12-19T23:59:00+07:00';
-export const MAX_CAPACITY = 40;
+export const MAX_CAPACITY = 50;
 export const CAMP_FEE = 1200;
 /** "1,200" — fallback text until the live campFee arrives. */
 export const CAMP_FEE_TEXT = CAMP_FEE.toLocaleString('en-US');
